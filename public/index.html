@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spielesammlung</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Spielesammlung</h1>
+    <p class="sub">Kleine Multiplayer-Spiele für zwischendurch.</p>
+
+    <section id="lobby" class="card">
+      <label for="name">Dein Name</label>
+      <input id="name" maxlength="20" autocomplete="nickname" placeholder="z. B. Anna">
+
+      <button id="create" class="primary">Neuen Raum erstellen</button>
+
+      <div class="join">
+        <input id="code" maxlength="4" placeholder="Raumcode" autocapitalize="characters">
+        <button id="join">Beitreten</button>
+      </div>
+      <p id="error" class="error" hidden></p>
+    </section>
+
+    <section id="room" class="card" hidden>
+      <p class="code-line">Raum <strong id="room-code"></strong></p>
+      <button id="share">Einladungslink kopieren</button>
+      <h2>Mitspieler</h2>
+      <ul id="players"></ul>
+      <p class="hint">Spiele folgen bald.</p>
+      <button id="leave">Raum verlassen</button>
+    </section>
+
+    <p id="status" class="status">Verbinde …</p>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
