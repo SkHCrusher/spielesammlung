@@ -14,8 +14,10 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
     npm run typecheck
 
 ## Deploy
-Push auf `main` → GitHub-Webhook → Coolify (Projekt „Spielesammlung“) baut das Dockerfile und
-startet den Container neu. Domain und HTTPS verwaltet Coolify.
+Push auf `main` → GitHub-Webhook (`https://coolify.hallow-tech.de/webhooks/…`) → Coolify
+(Projekt „Spielesammlung“) baut das Dockerfile und startet den Container neu, sobald `/health` antwortet.
+Domain und HTTPS verwaltet Coolify. Öffentlich ist nur der Webhook-Pfad, die Coolify-Oberfläche
+ist nur über Tailscale erreichbar.
 
 ## Aufbau
 - `src/server.ts` – HTTP-Server, Socket.IO-Events
