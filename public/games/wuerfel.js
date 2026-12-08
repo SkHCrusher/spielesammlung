@@ -356,28 +356,7 @@
     felt.append(banner);
     setTimeout(() => banner.remove(), 2200);
 
-    const colors = ['#f6c453', '#5ec8f2', '#f2708a', '#7ee0a1', '#b892ff', '#ff9f5a', '#ffffff'];
-    const layer = document.createElement('div');
-    layer.className = 'confetti';
-    layer.setAttribute('aria-hidden', 'true');
-    const rect = felt.getBoundingClientRect();
-    layer.style.setProperty('--ox', `${rect.left + rect.width / 2}px`);
-    layer.style.setProperty('--oy', `${rect.top + rect.height * 0.4}px`);
-    for (let i = 0; i < 60; i++) {
-      const piece = document.createElement('i');
-      const angle = Math.random() * Math.PI * 2;
-      const power = 120 + Math.random() * 220;
-      piece.style.setProperty('--dx', `${Math.cos(angle) * power}px`);
-      piece.style.setProperty('--dy', `${Math.sin(angle) * power - 160}px`);
-      piece.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
-      piece.style.setProperty('--delay', `${Math.random() * 120}ms`);
-      piece.style.setProperty('--dur', `${1300 + Math.random() * 900}ms`);
-      piece.style.background = colors[i % colors.length];
-      if (i % 3 === 0) piece.style.borderRadius = '50%';
-      layer.append(piece);
-    }
-    document.body.append(layer);
-    setTimeout(() => layer.remove(), 2600);
+    app.confetti(felt, { count: 60 });
   }
 
   // ---- Eingaben ----------------------------------------------------------------------------------

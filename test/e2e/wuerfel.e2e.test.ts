@@ -125,8 +125,11 @@ describe('Würfelglück im Browser', () => {
 
     // Eintragen unten im Bogen → nächste Person ist dran → zurück nach oben zu den Würfeln
     await roll(page, [1, 2, 3, 4, 6]);
-    await page.locator('#sheet [data-pick="chance"]').scrollIntoViewIfNeeded();
-    assert.ok(await page.evaluate(() => window.scrollY) > 50);
+    // Der Bogen kann nach dem Wurf noch einmal neu gezeichnet werden: Element erst beim Scrollen suchen
+    await page.waitForFunction(() => {
+      document.querySelector('#sheet [data-pick="chance"]')?.scrollIntoView({ block: 'center' });
+      return window.scrollY > 50;
+    });
     await page.click('#sheet [data-pick="chance"]');
     await page.click('#confirm-ok');
     await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
@@ -270,6 +273,48 @@ describe('Würfelglück im Browser', () => {
     await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(overflow <= 0, `seitlicher Überlauf ${overflow}px`);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Siegerehrung: Krone für den Gewinner, Regenwolke für die anderen, Punkte zählen hoch', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await addSeat(page, 'Ben');
+    await startGame(page);
+    for (let turn = 0; turn < 26; turn++) {
+      if (turn === 25) {
+        // Ab dem letzten Zug aufzeichnen, welche Ebenen in die oberste Ebene kommen
+        // (Konfetti lebt nur kurz; auf langsamen Geräten wäre es beim Nachsehen schon weg)
+        await page.evaluate(() => {
+          const w = window as unknown as { pops: string[] };
+          w.pops = [];
+          const show = HTMLElement.prototype.showPopover;
+          HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+            show.call(this);
+            w.pops.push(`${this.className}:${this.matches(':popover-open')}:${!!document.querySelector('#finish-dialog[open]')}`);
+          };
+        });
+      }
+      // Anna würfelt immer Sechsen, Ben immer Einsen → Anna gewinnt
+      await roll(page, turn % 2 === 0 ? [6, 6, 6, 6, 6] : [1, 1, 1, 1, 1]);
+      await page.click('#sheet [data-pick]:not([disabled]) >> nth=0');
+      await page.click('#confirm-ok');
+      await page.locator('#confirm-bar').waitFor({ state: 'hidden' });
+    }
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.match(await page.textContent('#winner-line') ?? '', /Anna gewinnt/);
+    assert.equal(await page.locator('#podium li.winner .crown').count(), 1);
+    assert.match(await page.textContent('#podium li.winner') ?? '', /Anna/);
+    assert.equal(await page.locator('#podium li.loser .rain').count(), 1);
+    assert.match(await page.textContent('#podium li.loser') ?? '', /Ben/);
+    // Konfetti liegt über dem Dialog (oberste Ebene); ggf. zusätzlich noch das vom letzten Fünferpasch
+    await page.waitForFunction(() => (window as unknown as { pops: string[] }).pops.includes('confetti:true:true'));
+    // Punkte zählen hoch und enden beim richtigen Stand
+    const totals = await page.evaluate(() => (window as unknown as { Sammlung: { room: { game: { ranking: { total: number }[] } } } }).Sammlung.room.game.ranking.map((r) => String(r.total)));
+    await page.waitForFunction((expected) => [...document.querySelectorAll('#podium b')].map((b) => b.textContent).join() === expected.join(), totals);
+    // Kein Fokusrahmen auf einem Knopf
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'finish-dialog');
+    await page.waitForFunction(() => !document.querySelector('.confetti'), null, { timeout: 5000 });
     assert.deepEqual(page.errors, []);
   });
 

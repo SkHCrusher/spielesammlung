@@ -336,7 +336,66 @@ body.syncing[data-view="lobby"] .sync-veil {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px;
   background: var(--panel); border: 1px solid var(--panel-border);
 }
-.podium li:first-child { border-color: var(--accent); background: rgba(246, 196, 83, .1); }
+.podium li.winner { border-color: var(--accent); background: rgba(246, 196, 83, .1); }
+.finish-dialog:focus, #finish-dialog:focus { outline: none; }
+
+/* ---- Siegerehrung: Gewinner feiern, Verlierer bekommen eine kleine Regenwolke ------------- */
+.finish h2 { animation: title-pop .6s cubic-bezier(.2, 1.5, .4, 1) .1s both; }
+@keyframes title-pop { from { transform: scale(.6); opacity: 0; } }
+.podium li { animation: row-in .45s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.2s + var(--i, 0) * .14s); }
+@keyframes row-in { from { transform: translateY(14px); opacity: 0; } }
+.podium-avatar { position: relative; display: inline-grid; }
+/* Gewinner: Zeile leuchtet, Krone fällt auf den Avatar und wippt */
+.podium li.winner {
+  animation: row-in .45s cubic-bezier(.2, 1.2, .4, 1) both, winner-glow 1.8s ease-in-out 1s infinite;
+  animation-delay: calc(.2s + var(--i, 0) * .14s), 1s;
+}
+@keyframes winner-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(246, 196, 83, 0); }
+  50% { box-shadow: 0 0 22px 2px rgba(246, 196, 83, .45); }
+}
+.crown {
+  position: absolute; left: 50%; top: -13px; font-size: 1.05rem; line-height: 1;
+  transform: translateX(-50%); pointer-events: none;
+  animation: crown-drop .7s cubic-bezier(.3, 1.6, .5, 1) .75s both, crown-wiggle 2.4s ease-in-out 1.6s infinite;
+}
+@keyframes crown-drop { from { transform: translate(-50%, -40px) rotate(-30deg); opacity: 0; } }
+@keyframes crown-wiggle { 0%, 100% { transform: translateX(-50%) rotate(-8deg); } 50% { transform: translateX(-50%) rotate(8deg); } }
+.podium li.winner .avatar { animation: winner-hop .5s ease-out 1.25s 2; }
+@keyframes winner-hop { 50% { transform: translateY(-5px) scale(1.08); } }
+/* Verlierer: Zeile sackt ein wenig ein, Wolke zieht auf und es tröpfelt */
+.podium li.loser { animation: row-in .45s cubic-bezier(.2, 1.2, .4, 1) both, loser-slump .8s ease-in-out forwards; animation-delay: calc(.2s + var(--i, 0) * .14s), calc(1.1s + var(--i, 0) * .14s); }
+@keyframes loser-slump { to { filter: saturate(.55); transform: translateY(1px) rotate(-.6deg); } }
+.rain { position: absolute; left: 50%; top: -13px; width: 26px; height: 30px; transform: translateX(-50%); pointer-events: none; }
+.rain .cloud { position: absolute; left: 50%; top: 0; transform: translateX(-50%); font-size: .95rem; line-height: 1; animation: cloud-in .6s ease-out calc(1.1s + var(--i, 0) * .14s) both; }
+@keyframes cloud-in { from { transform: translate(-90%, -6px); opacity: 0; } }
+.rain i {
+  position: absolute; top: 12px; width: 2.5px; height: 7px; border-radius: 2px; background: #8fd0ff; opacity: 0;
+  animation: drop .9s linear infinite; animation-delay: calc(1.6s + var(--d, 0s));
+}
+.rain i:nth-of-type(1) { left: 8px; --d: 0s; }
+.rain i:nth-of-type(2) { left: 13px; --d: .3s; }
+.rain i:nth-of-type(3) { left: 18px; --d: .6s; }
+@keyframes drop { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(14px); opacity: 0; } }
+.podium li.loser .avatar { animation: loser-sigh .9s ease-in-out calc(1.2s + var(--i, 0) * .14s) both; }
+@keyframes loser-sigh { 40% { transform: translateY(2px) scale(.94); } 100% { transform: translateY(1px) scale(.96); } }
+/* Abstand nach oben, damit Krone und Wolke nicht am Zeilenrand kleben */
+.podium li { padding-top: 14px; }
+
+/* Konfetti (gemeinsam für alle Spiele; als Popover über offenen Dialogen) */
+.confetti, .confetti[popover] {
+  position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden;
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent;
+}
+.confetti i {
+  position: absolute; left: var(--ox); top: var(--oy); width: 9px; height: 14px; border-radius: 2px;
+  opacity: 0; animation: confetti var(--dur) cubic-bezier(.15, .7, .4, 1) var(--delay) forwards;
+}
+@keyframes confetti {
+  0% { transform: translate(-50%, -50%) rotate(0); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 260px)) rotate(var(--rot)); opacity: 0; }
+}
 .podium .place { width: 1.8em; font-size: 1.2rem; text-align: center; }
 .podium .pname { flex: 1; font-weight: 700; }
 .podium .pdetail { color: var(--muted); font-size: .8rem; }
@@ -375,7 +434,7 @@ body.syncing[data-view="lobby"] .sync-veil {
 @media (max-height: 700px) {
   .finish h2 { font-size: 1.5rem; margin-bottom: 10px; }
   .podium { gap: 6px; }
-  .podium li { padding: 7px 12px; }
+  .podium li { padding: 13px 12px 8px; }
 }
 
 /* ---- Querformat auf Handys: flache Kopfzeile, wenig Rand ------------------------------------ */
