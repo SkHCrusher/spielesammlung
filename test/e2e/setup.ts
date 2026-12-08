@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before } from 'node:test';
 import { chromium, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { createGameServer } from '../../src/app.js';
+import { CATEGORIES } from '../../src/games/wuerfel/scoring.js';
 import { scriptedDice } from '../helpers.js';
 
 export const browserName = process.env.E2E_BROWSER === 'webkit' ? 'webkit' : 'chromium';
@@ -80,3 +81,22 @@ export async function roll(page: Page, values: number[]) {
 
 export const pipCounts = (page: Page) =>
   page.$$eval('#dice .die', (els) => els.map((el) => el.querySelectorAll('.pip').length));
+
+/**
+ * Spielt Züge direkt auf dem Server (ohne Oberfläche), damit Tests einer ganzen Partie schnell
+ * zum Ende kommen: je Zug einmal würfeln (`diceFor(zug)`) und ins erste freie Feld eintragen.
+ */
+export async function fastForward(page: Page, turns: number, diceFor: (turn: number) => number[]) {
+  const code = await page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
+  const room = server.rooms.get(code);
+  if (!room) throw new Error(`Raum ${code} nicht gefunden`);
+  for (let turn = 0; turn < turns; turn++) {
+    dice.push(...diceFor(turn));
+    const error = room.game.move('roll', {});
+    if (error) throw new Error(error);
+    if (!CATEGORIES.some((category) => room.game.move('score', { category }) === null)) {
+      throw new Error('Kein Feld frei');
+    }
+  }
+  server.lobby.broadcast(room);
+}
