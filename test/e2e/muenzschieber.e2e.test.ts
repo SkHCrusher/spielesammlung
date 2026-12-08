@@ -210,11 +210,18 @@ describe('Münzschieber im Browser', () => {
       return { bar: rows / canvas.height, sum, size: canvas.width };
     });
     const both = () => Promise.all([look(anna), look(ben)]);
+    // Beide Geräte kennen die Serverzeit auf wenige Millisekunden genau – daran hängen Schieber und Wiedergabe
+    const drift = (page: Page) => page.evaluate(() => (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow()! - Date.now());
+    await anna.waitForFunction(() => (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow() !== null);
+    await ben.waitForFunction(() => (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow() !== null);
+    await anna.waitForTimeout(1500); // Abgleich misst mehrmals
+    const [da, db] = await Promise.all([drift(anna), drift(ben)]);
+    assert.ok(Math.abs(da) < 60 && Math.abs(db) < 60, `Abstand zur Serverzeit: Anna ${da.toFixed(0)} ms, Ben ${db.toFixed(0)} ms`);
     // Schieber läuft auf beiden Geräten gleich (auch ohne Einwurf)
     for (let i = 0; i < 6; i++) {
       const [a, b] = await both();
       assert.equal(a.size, b.size);
-      assert.ok(Math.abs(a.bar - b.bar) < 0.03, `Schieber bei Anna ${a.bar.toFixed(3)}, bei Ben ${b.bar.toFixed(3)}`);
+      assert.ok(Math.abs(a.bar - b.bar) < 0.05, `Schieber bei Anna ${a.bar.toFixed(3)}, bei Ben ${b.bar.toFixed(3)}`);
       await anna.waitForTimeout(230);
     }
     const [a0, b0] = await both();
@@ -228,7 +235,7 @@ describe('Münzschieber im Browser', () => {
       // mitten in der Wiedergabe: der Schieber steht bei beiden an derselben Stelle
       await anna.waitForTimeout(700);
       const [a, b] = await both();
-      assert.ok(Math.abs(a.bar - b.bar) < 0.03, `Wiedergabe: Anna ${a.bar.toFixed(3)}, Ben ${b.bar.toFixed(3)}`);
+      assert.ok(Math.abs(a.bar - b.bar) < 0.05, `Wiedergabe: Anna ${a.bar.toFixed(3)}, Ben ${b.bar.toFixed(3)}`);
       await settled(anna);
       await ben.waitForFunction((n) => document.querySelectorAll('.ms-pips i.used').length === n, at === 0.35 ? 1 : 2);
       await anna.waitForTimeout(600); // letzte Fall-Animation

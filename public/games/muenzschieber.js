@@ -248,12 +248,13 @@
 
   /** Serverzeit jetzt (ms), geschätzt. */
   function serverNow() {
-    return performance.now() - (clockOffset ?? 0);
+    // Genau: der Uhrenabgleich der App. Bis der steht, die Schätzung aus den Spielnachrichten.
+    return app?.serverNow?.() ?? performance.now() - (clockOffset ?? 0);
   }
 
   /** Stellung des Schiebers jetzt (Sekunden im Hub). Ohne Bewegung (reduzierte Animation) steht er hinten. */
   function phase() {
-    if (clockOffset === null || reduced()) return 0;
+    if ((clockOffset === null && app?.serverNow?.() == null) || reduced()) return 0;
     return (serverNow() / 1000) % game.board.period;
   }
 

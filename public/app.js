@@ -57,8 +57,32 @@ window.Sammlung = (() => {
   let build = null;
   let finishDismissed = false;
   let toastTimer;
+  /** Abstand der eigenen Uhr zur Serverzeit (performance.now() − Serverzeit), aus der schnellsten Messung. */
+  let clockOffset = null;
+  let clockRtt = Infinity;
+
+  /** Misst ein paar Mal die Laufzeit zum Server; die schnellste Antwort ergibt die genaueste Uhr. */
+  function syncClock(rounds = 6) {
+    if (!socket?.connected || rounds <= 0) return;
+    const sent = performance.now();
+    socket.timeout(3000).emit('app:time', (error, serverTime) => {
+      const now = performance.now();
+      if (!error && typeof serverTime === 'number' && now - sent <= clockRtt) {
+        clockRtt = now - sent;
+        clockOffset = (sent + now) / 2 - serverTime;
+      }
+      setTimeout(() => syncClock(rounds - 1), 200);
+    });
+  }
 
   const app = {
+    /**
+     * Serverzeit jetzt (ms) – oder null, solange der Abgleich noch läuft. Für alles, was auf allen
+     * Geräten im selben Moment gleich aussehen soll.
+     */
+    serverNow() {
+      return clockOffset === null ? null : performance.now() - clockOffset;
+    },
     /** Öffentliche Kennung dieses Geräts (vom Server) – so heißt es im Raumzustand (hostId, ownerId, players). */
     clientId: null,
     room: null, // letzter room:state
@@ -684,6 +708,8 @@ window.Sammlung = (() => {
 
     socket.on('connect', () => {
       $('status').textContent = '';
+      clockRtt = Infinity; // neue Verbindung, neu messen (die alte Uhr gilt, bis eine Messung da ist)
+      syncClock();
       // Der Server hat uns schon wieder in den Raum gesetzt (auth.room); join holt Zustand und Bestätigung.
       const code = resumeCode();
       if (!code) return setSynced(true);

@@ -101,6 +101,12 @@ export function createGameServer(options: GameServerOptions = {}) {
       const ack = typeof args.at(-1) === 'function' ? args.pop() : undefined;
       client.handle(event, args[0], ack);
     });
+    // Uhrenabgleich: Clients messen damit den Abstand ihrer Uhr zur Serverzeit (z. B. damit der
+    // Schieber im Münzschieber auf allen Geräten gleich läuft).
+    let timeAsked = 0;
+    socket.on('app:time', (ack: unknown) => {
+      if (typeof ack === 'function' && ++timeAsked <= 200) ack(Date.now());
+    });
     socket.on('disconnect', () => client.disconnect());
   });
 
