@@ -1,25 +1,52 @@
 // Room management shared by all games: players join a room via a short code,
 // the server is the single source of truth for who is in which room.
+//
+// Players are identified by a stable client id (kept in the browser's localStorage), not by the
+// socket id. That way a phone that locks its screen or loses Wi-Fi for a moment simply reconnects
+// and keeps its place in a running game.
+
+import { WuerfelGame } from './games/wuerfel/game.js';
 
 export interface Player {
-  id: string; // socket id
+  id: string; // client id
   name: string;
+  connected: boolean;
 }
+
+export type GameType = 'wuerfel';
+export type Game = WuerfelGame;
 
 export interface Room {
   code: string;
   players: Map<string, Player>;
   createdAt: number;
+  /** Zeitpunkt, seit dem niemand mehr verbunden ist (für das Aufräumen). */
+  emptySince: number | null;
+  game: Game;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion with 1/0
 const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 8;
+/** Leere Räume bleiben so lange erhalten, damit man nach einem Verbindungsabbruch zurückkommt. */
+export const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
+
+export function isGameType(value: unknown): value is GameType {
+  return value === 'wuerfel';
+}
+
+export type Random = (min: number, max: number) => number;
+
+function createGame(_type: GameType, random?: Random): Game {
+  return new WuerfelGame(random);
+}
 
 export class RoomStore {
   private rooms = new Map<string, Room>();
 
-  create(): Room {
+  constructor(private readonly random?: Random) {}
+
+  create(type: GameType): Room {
     let code: string;
     do {
       code = Array.from(
@@ -28,7 +55,13 @@ export class RoomStore {
       ).join('');
     } while (this.rooms.has(code));
 
-    const room: Room = { code, players: new Map(), createdAt: Date.now() };
+    const room: Room = {
+      code,
+      players: new Map(),
+      createdAt: Date.now(),
+      emptySince: null,
+      game: createGame(type, this.random),
+    };
     this.rooms.set(code, room);
     return room;
   }
@@ -37,16 +70,41 @@ export class RoomStore {
     return this.rooms.get(normalizeCode(code));
   }
 
-  join(room: Room, player: Player): void {
-    room.players.set(player.id, player);
+  join(room: Room, id: string, name: string): void {
+    room.players.set(id, { id, name, connected: true });
+    room.emptySince = null;
   }
 
-  /** Removes the player from the room and deletes the room once it is empty. */
+  /** Verbindung weg, Platz bleibt erhalten. */
+  disconnect(room: Room, playerId: string): void {
+    const player = room.players.get(playerId);
+    if (player) player.connected = false;
+    this.markIfEmpty(room);
+  }
+
+  /** Bewusst verlassen: Spieler wird entfernt, in der Einrichtung auch seine Plätze. */
   leave(room: Room, playerId: string): void {
     room.players.delete(playerId);
-    if (room.players.size === 0) {
-      this.rooms.delete(room.code);
+    room.game.removeSeatsOf(playerId);
+    this.markIfEmpty(room);
+  }
+
+  connectedIds(room: Room): Set<string> {
+    return new Set([...room.players.values()].filter((p) => p.connected).map((p) => p.id));
+  }
+
+  /** Löscht Räume, in denen schon länger niemand mehr verbunden ist. */
+  sweep(now = Date.now()): void {
+    for (const room of this.rooms.values()) {
+      if (room.emptySince !== null && now - room.emptySince > EMPTY_ROOM_TTL_MS) {
+        this.rooms.delete(room.code);
+      }
     }
+  }
+
+  private markIfEmpty(room: Room): void {
+    const anyoneConnected = [...room.players.values()].some((p) => p.connected);
+    if (!anyoneConnected && room.emptySince === null) room.emptySince = Date.now();
   }
 
   get size(): number {
@@ -61,4 +119,9 @@ export function normalizeCode(code: string): string {
 export function sanitizeName(name: unknown): string | null {
   const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
   return clean.length > 0 ? clean : null;
+}
+
+export function sanitizeClientId(id: unknown): string | null {
+  const clean = String(id ?? '');
+  return /^[A-Za-z0-9-]{8,64}$/.test(clean) ? clean : null;
 }
