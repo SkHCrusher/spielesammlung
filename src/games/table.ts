@@ -178,6 +178,14 @@ export abstract class TableGame<View extends object = object> {
   /** Ein Schritt des Computer-Spielers, der gerade dran ist. */
   abstract botStep(): ActionResult;
 
+  /**
+   * Zusätzliche Pause vor dem nächsten Computer-Zug (ms, bezogen auf die normale Pause von 1,1 s),
+   * z. B. solange beim Client eine Animation läuft.
+   */
+  botPauseMs(): number {
+    return 0;
+  }
+
   /** Spielspezifischer Teil der Ansicht für die Clients. */
   protected abstract gameView(connected: ReadonlySet<string>): View;
 

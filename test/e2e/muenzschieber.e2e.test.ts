@@ -1,0 +1,187 @@
+// Browser-Tests für den „Münzschieber“: Regal, Zielen und Einwerfen, Wiedergabe, Gewinn, Spielende,
+// Computer-Zug, online zu zweit und Layout auf kleinen Handys (hoch und quer).
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { devices, type Page } from 'playwright';
+import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
+import { COIN_R, EDGE, PUSHER_BACK, PUSHER_STROKE } from '../../src/games/muenzschieber/physics.js';
+import { createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+
+const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
+
+async function machine(page: Page) {
+  return (await serverRoom(page)).game as MuenzschieberGame;
+}
+
+/** Gerade Kette bei x: nur eine eingeworfene Münze schiebt sie an, dann fällt vorne eine herunter. */
+function chain(x: number, goldFront = false) {
+  const coins = [];
+  for (let y = EDGE - 0.03; y - COIN_R > PUSHER_BACK + PUSHER_STROKE + 0.02; y -= 2 * COIN_R) coins.unshift({ x, y, gold: false });
+  if (goldFront) coins[coins.length - 1].gold = true;
+  return coins;
+}
+
+/** Wartet, bis die Wiedergabe vorbei ist und der Knopf wieder geht (oder ein anderer dran ist). */
+async function settled(page: Page) {
+  await page.waitForFunction(() => {
+    const module = (window as unknown as { Sammlung: { room: { type: string } } }).Sammlung;
+    return module.room && !document.querySelector('.ms-drop[disabled]');
+  });
+}
+
+const coinsOf = async (page: Page, name: string) =>
+  Number(await page.locator('.ms-player', { hasText: name }).locator('.ms-pcoins b').textContent());
+
+describe('Münzschieber im Browser', () => {
+  test('Regal → Spielseite → gegen den Computer: Automat, Spieler und Einwerfen', async () => {
+    const page = await phone();
+    await page.goto(env.url);
+    await page.click('#shelf .box[data-game="muenzschieber"]');
+    await page.locator('#game-page:not([hidden])').waitFor();
+    assert.match(await page.textContent('#game-title') ?? '', /Münzschieber/);
+    await page.click('#modes [data-mode="solo"]');
+    await page.fill('#name-input', 'Anna');
+    await page.press('#name-input', 'Enter');
+    await page.locator('#lobby:not([hidden])').waitFor();
+    assert.equal(await page.locator('#seat-list .seat').count(), 2, 'ein Computer spielt mit');
+    assert.equal(await page.textContent('#lobby-settings .on'), '5 Runden');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    assert.ok(await page.locator('#ms-canvas').isVisible());
+    assert.equal(await coinsOf(page, 'Anna'), 20);
+    assert.equal(await page.locator('.ms-pips i').count(), 3);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Runde 1 von 5 · Gold zählt 5/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('zielen per Tippen, einwerfen: Wiedergabe, Münze fällt vorne, Gewinn wird gezählt', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    const game = await machine(page);
+    game.setCoins(chain(0.3, true)); // vorne liegt Gold
+    game.forceGold(false, false, false);
+    // Tippen bei 30 % der Breite setzt die Einwurfstelle
+    const box = (await page.locator('#ms-canvas').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
+    await page.click('[data-drop]');
+    assert.equal(await page.locator('[data-drop]').isDisabled(), true, 'während der Wiedergabe gesperrt');
+    // Während der Wiedergabe zeigt der Zähler noch nicht den Gewinn
+    assert.equal(await coinsOf(page, 'Anna'), 19);
+    await page.locator('.ms-pop.gold').waitFor();
+    await settled(page);
+    const drop = game.view(new Set()).lastDrop!;
+    assert.ok(Math.abs(drop.x - 0.3) < 0.02, `eingeworfen bei ${drop.x}`);
+    assert.ok(drop.gain >= 5);
+    assert.equal(await coinsOf(page, 'Anna'), 19 + drop.gain);
+    assert.equal(await page.locator('.ms-pips i.used').count(), 1);
+    // ◀ ▶ verschieben die Einwurfstelle in kleinen Schritten
+    await page.click('[data-nudge="1"]');
+    await page.click('[data-drop]');
+    await settled(page);
+    assert.ok(Math.abs(game.view(new Set()).lastDrop!.x - 0.35) < 0.02);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Computer wirft nach drei Würfen selbst ein, dann ist man wieder dran', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'muenzschieber');
+    await startGame(page);
+    const game = await machine(page);
+    game.forceGold(false, false, false, false, false, false);
+    for (let i = 0; i < 3; i++) {
+      await page.locator('[data-drop]:not([disabled])').waitFor();
+      await page.click('[data-drop]');
+    }
+    await page.locator('.ms-wait', { hasText: 'Robbi wirft ein' }).waitFor();
+    assert.equal(await page.locator('[data-drop]').count(), 0);
+    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 20_000 });
+    assert.match(await page.textContent('#ms-foot') ?? '', /Runde 2 von 5/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Spielende: Ergebnis erst, wenn die letzten Münzen gefallen sind', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    const game = await machine(page);
+    const anna = game.seats[0].id;
+    game.setSupply(anna, 1);
+    game.setCoins(chain(0.5));
+    game.forceGold(false);
+    // Letzte Münze; die Kette bringt eine zurück → noch nicht vorbei. Danach leerer Automat → Schluss.
+    await page.click('[data-drop]');
+    await settled(page);
+    game.setCoins([]);
+    game.setSupply(anna, 1);
+    await page.click('[data-drop]');
+    await page.locator('#ms-controls', { hasText: 'Letzte Münzen rollen' }).waitFor();
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'Ergebnis wartet die Wiedergabe ab');
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.match(await page.textContent('#podium') ?? '', /gewonnen/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('online: nur wer dran ist, wirft ein; die anderen sehen die Wiedergabe mit', async () => {
+    const anna = await phone();
+    await createRoom(anna, 'Anna', 'online', 'muenzschieber');
+    const ben = await phone(devices['Pixel 7']);
+    await ben.goto(anna.url());
+    await ben.fill('#invite-name', 'Ben');
+    await ben.press('#invite-name', 'Enter');
+    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await anna.click('#start');
+    await anna.locator('[data-drop]').waitFor();
+    await ben.locator('.ms-wait', { hasText: 'Anna wirft ein' }).waitFor();
+    const game = await machine(anna);
+    game.setCoins(chain(0.5));
+    game.forceGold(false);
+    await anna.click('[data-drop]');
+    // Ben sieht die gefallene Münze und danach Annas neuen Stand
+    await ben.locator('.ms-pop').first().waitFor();
+    const gain = game.view(new Set()).lastDrop!.gain;
+    await ben.waitForFunction((n) => document.querySelector('.ms-player .ms-pcoins b')?.textContent === String(n), 19 + gain);
+    assert.equal(await ben.locator('[data-drop]').count(), 0);
+    assert.equal(await ben.locator('[data-end]').count(), 0, 'nur die Spielleitung beendet');
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('„Verbinde …“ deckt den ganzen Automaten samt Bedienung ab', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    await page.evaluate(() => document.body.classList.add('syncing'));
+    const hits = await page.evaluate(() => ['#ms-canvas', '#ms-controls'].map((sel) => {
+      const box = document.querySelector(sel)!.getBoundingClientRect();
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.className;
+    }));
+    assert.deepEqual(hits, ['sync-veil', 'sync-veil']);
+  });
+
+  for (const name of ['iPhone SE', 'iPhone 17 Pro landscape'] as const) {
+    test(`Layout ${name}: alles ohne Scrollen sichtbar, Knöpfe groß genug`, async () => {
+      const page = await phone(devices[name]);
+      await createRoom(page, 'Maximilian', 'local', 'muenzschieber');
+      await startGame(page);
+      await page.locator('[data-drop]').waitFor();
+      const view = page.viewportSize()!;
+      const overflow = await page.evaluate(() => [
+        document.documentElement.scrollWidth - window.innerWidth,
+        document.documentElement.scrollHeight - window.innerHeight,
+      ]);
+      assert.deepEqual(overflow.map((n) => Math.max(0, n)), [0, 0], 'kein Überlauf');
+      for (const sel of ['#ms-canvas', '[data-drop]', '[data-nudge="-1"]', '[data-nudge="1"]']) {
+        const box = (await page.locator(sel).boundingBox())!;
+        assert.ok(box.y >= 0 && box.y + box.height <= view.height + 1, `${sel} sichtbar`);
+        if (sel !== '#ms-canvas') assert.ok(box.height >= 44, `${sel} hoch genug`);
+      }
+      const canvas = (await page.locator('#ms-canvas').boundingBox())!;
+      assert.ok(canvas.height > 200, `Automat ${Math.round(canvas.height)}px hoch`);
+      assert.deepEqual(page.errors, []);
+    });
+  }
+});
