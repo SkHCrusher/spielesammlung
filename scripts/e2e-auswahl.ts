@@ -2,6 +2,7 @@
 //
 // Regel: Ändert sich nur ein Spiel, laufen nur dessen Browser-Tests. Dateien eines Spiels:
 //   src/games/<spiel>/…   public/games/<spiel>.js|.css   public/games/<spiel>/…   test/e2e/<spiel>[-…].e2e.test.ts
+//   und Hilfsdateien test/e2e/<spiel>-….ts
 // Alles Gemeinsame (Lobby, Rahmen, Server, test/e2e/setup.ts, package.json …) → alle Browser-Tests.
 // Reine Doku (*.md) → keine.
 //
@@ -22,6 +23,8 @@ export function gameOf(file: string): string | null {
     /^public\/games\/([a-z0-9-]+)\//,
     /^public\/games\/([a-z0-9-]+)\.(js|css)$/,
     /^test\/e2e\/([a-z0-9]+)(?:-[a-z0-9-]+)?\.e2e\.test\.ts$/,
+    // gemeinsame Hilfsdateien eines Spiels, z. B. test/e2e/wuerfel-geraete.ts (setup.ts bleibt gemeinsam)
+    /^test\/e2e\/([a-z0-9]+)-[a-z0-9-]+\.ts$/,
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(file);
