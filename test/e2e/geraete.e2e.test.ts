@@ -81,8 +81,18 @@ describe('Layout auf Handys', () => {
       assert.equal(codeLines, 1, 'Raumcode in einer Zeile');
       const chipHeight = await page.$eval('#room-tools .chip', (el) => el.getBoundingClientRect().height);
       assert.ok(chipHeight < 44, `Raumcode bricht um (${chipHeight}px hoch)`);
-      // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium
+      // Zusatzknöpfe gleich breit nebeneinander, Start-Knopf volle Breite
+      const actions = await page.$$eval('.lobby-actions .btn:not([hidden]), #start', (els) => els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: Math.round(r.top), width: Math.round(r.width), left: Math.round(r.left) };
+      }));
+      const [bot, shuffle, start] = actions;
+      assert.equal(bot.top, shuffle.top, 'Computer dazu und Reihenfolge auslosen nebeneinander');
+      assert.ok(Math.abs(bot.width - shuffle.width) <= 1, 'beide gleich breit');
+      assert.ok(Math.abs(start.left - bot.left) <= 1 && start.width >= bot.width * 2, 'Start-Knopf über die ganze Breite');
+      // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium; breitester Raumcode
       const topbarSlack = await page.evaluate(() => {
+        document.getElementById('room-code')!.textContent = 'WWMW';
         const bar = document.querySelector('.topbar')!;
         const style = getComputedStyle(bar);
         const inner = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);

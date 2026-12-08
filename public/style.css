@@ -71,6 +71,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .chip svg { width: 16px; height: 16px; }
 .chip { white-space: nowrap; }
 .chip strong { letter-spacing: .14em; color: var(--accent); }
+@media (max-width: 360px) { .chip-label { display: none; } }
 .icon-btn {
   width: 36px; height: 36px; display: grid; place-items: center; flex: none;
   border-radius: 50%; border: 1px solid var(--panel-border); background: var(--panel);
@@ -257,8 +258,9 @@ input::placeholder { color: #5f6878; }
 .seat-text strong { font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat-device { color: var(--muted); font-size: .82rem; }
 .seat-device.offline { color: var(--danger); }
-.lobby-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.lobby-actions .btn { flex: 1 1 auto; }
+/* Zusatzknöpfe immer gleich breit nebeneinander; ist nur einer sichtbar, nimmt er die ganze Zeile. */
+.lobby-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
+.lobby-actions .btn { min-width: 0; padding-inline: 10px; white-space: normal; text-wrap: balance; line-height: 1.25; }
 .lobby-actions svg { width: 20px; height: 20px; }
 .btn.start { width: 100%; }
 @media (max-width: 420px) {
