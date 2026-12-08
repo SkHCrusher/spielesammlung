@@ -332,11 +332,11 @@ describe('Einundzwanzig über den Server', () => {
     const benSeat = seats.find((x) => x.ownerId === ben.id)!.id;
     // Ben setzt für sich, nicht für Anna
     assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: annaSeat, amount: 10 }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
-    assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: benSeat, amount: 50 }), { ok: true });
+    assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: benSeat, amount: 5 }), { ok: true });
     assert.deepEqual(await ben.emit('game:end'), denied);
     assert.deepEqual(await host.emit('game:end'), { ok: true });
     const done = await ben.waitFor((s) => s.game.phase === 'finished');
-    assert.deepEqual(done.game.ranking.map((r) => r.total), [1000, 1000], 'Einsatz zurück');
+    assert.deepEqual(done.game.ranking.map((r) => r.total), [75, 75], 'Einsatz zurück');
   });
 
   test('gegen den Computer: nur du gegen den Geber, kein Computer-Mitspieler', async () => {

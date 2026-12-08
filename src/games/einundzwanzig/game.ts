@@ -16,8 +16,10 @@ import {
 import { advise, botBet, type Decision } from './strategy.js';
 
 export const MAX_SEATS = 6;
-export const START_CHIPS = 1000;
-export const MIN_BET = 10;
+/** Startgeld in Euro. */
+export const START_CHIPS = 75;
+/** Mindesteinsatz in Euro (Einsätze in ganzen Euro, Blackjack zahlt 3:2 auch in 50 Cent). */
+export const MIN_BET = 3;
 /** Höchstens so viele Hände nach dem Teilen. */
 export const MAX_HANDS = 4;
 
@@ -198,9 +200,9 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     const p = this.players.get(seatId);
     if (!p) return 'Diesen Platz gibt es nicht.';
     if (p.bet !== null) return 'Der Einsatz steht schon.';
-    if (p.chips < MIN_BET) return 'Keine Chips mehr – du setzt aus.';
-    if (!Number.isInteger(amount) || (amount as number) < MIN_BET) return `Der Einsatz ist mindestens ${MIN_BET}.`;
-    if ((amount as number) > p.chips) return 'So viele Chips hast du nicht.';
+    if (p.chips < MIN_BET) return 'Kein Geld mehr – du setzt aus.';
+    if (!Number.isInteger(amount) || (amount as number) < MIN_BET) return `Der Einsatz ist mindestens ${MIN_BET} € (in ganzen Euro).`;
+    if ((amount as number) > p.chips) return 'So viel Geld hast du nicht.';
     p.chips -= amount as number;
     p.bet = amount as number;
     this.note(seatId, 'bet');
@@ -414,7 +416,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
         else if (total === dealer) result = 'push';
         else result = 'lose';
         hand.result = result;
-        hand.payout = result === 'blackjack' ? hand.bet + Math.floor((hand.bet * 3) / 2)
+        hand.payout = result === 'blackjack' ? hand.bet + (hand.bet * 3) / 2
           : result === 'win' ? hand.bet * 2
           : result === 'push' ? hand.bet
           : 0;

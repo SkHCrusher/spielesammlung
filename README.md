@@ -26,12 +26,14 @@ Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fü
 - Ist ein Gerät offline, dürfen die anderen dessen Züge übernehmen, damit das Spiel nicht hängt.
 
 ### Einundzwanzig
-Alle gegen den Kartengeber: näher an 21 als der Geber, ohne darüber. 6 Decks, Start mit 1000 Chips,
-Mindesteinsatz 10.
+Alle gegen den Kartengeber: näher an 21 als der Geber, ohne darüber. Start mit 75 €,
+Mindesteinsatz 3 € (Einsätze in ganzen Euro, Chips zu 1/2/5/10 €).
+- Gespielt wird aus einem Schlitten mit 6 Decks (312 Karten); gemischt wird erst neu, wenn weniger als 78 Karten
+  übrig sind – gezogene Karten kommen bis dahin nicht zurück.
 - Einsätze setzen alle gleichzeitig; dann reihum Karte, Halten, Verdoppeln, Teilen (bis 4 Hände, geteilte Asse je eine Karte).
-- Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2.
+- Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2 (bei 3 € also 4,50 €).
 - Spieldauer stellt die Spielleitung in der Lobby ein: 5/10/20 Runden oder offen (Spielleitung beendet).
-  Wer unter 10 Chips fällt, setzt aus. Die meisten Chips gewinnen.
+  Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.
 - Computer-Mitspieler und ★ Tipp nach der Grundstrategie.
 
 ## Entwickeln
@@ -84,5 +86,5 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
    Optional: Einstellungen für die Lobby (`SettingSpec`), vorzeitiges Ende (`onEnd`), gleichzeitige Züge (`actingSeat`).
 3. `public/games/<spiel>.js` mit `Sammlung.registerGame({ id, title, art, rules, mount, render })` und
    `public/games/<spiel>.css` mit den Farben unter `[data-game="<spiel>"]`; beides in `index.html` einbinden.
-   Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Chips“), `rankingDetail`.
+   Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Punkte“), `formatTotal` (Beträge formatieren, z. B. Euro), `rankingDetail`.
 4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.

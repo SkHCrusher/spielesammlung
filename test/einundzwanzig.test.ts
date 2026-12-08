@@ -21,7 +21,7 @@ const seatId = (game: EinundzwanzigGame, i = 0) => game.seats[i].id;
 const bet = (game: EinundzwanzigGame, i: number, amount: number) => game.move('bet', { seatId: seatId(game, i), amount });
 
 /** Runde mit einer Person: Karten in Ausgabereihenfolge Spieler, Geber, Spieler, Geber, danach Nachzieher. */
-function dealOne(game: EinundzwanzigGame, cards: string[], amount = 100) {
+function dealOne(game: EinundzwanzigGame, cards: string[], amount = 10) {
   game.stackShoe(cards);
   assert.equal(bet(game, 0, amount), null);
 }
@@ -66,9 +66,10 @@ describe('Grundstrategie', () => {
   });
 
   test('Computer setzt etwa ein Zehntel, mindestens den Mindesteinsatz', () => {
-    assert.equal(botBet(1000, 10), 100);
-    assert.equal(botBet(40, 10), 10);
-    assert.equal(botBet(5, 10), 5);
+    assert.equal(botBet(75, 3), 8);
+    assert.equal(botBet(20, 3), 3);
+    assert.equal(botBet(2.5, 3), 2);
+    assert.equal(botBet(82.5, 3), 8, 'ganze Euro');
   });
 });
 
@@ -96,14 +97,15 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 0) }), false);
     // Ist Anna offline, darf Ben für sie setzen, damit nichts hängt
     assert.equal(game.canControl('dev-b', new Set(['dev-b']), { seatId: seatId(game, 0) }), true);
-    assert.match(bet(game, 0, 5) ?? '', /mindestens 10/);
-    assert.match(bet(game, 0, 5000) ?? '', /So viele Chips/);
-    assert.equal(bet(game, 1, 50), null);
-    assert.match(bet(game, 1, 50) ?? '', /steht schon/);
-    assert.equal(view(game).players[seatId(game, 1)].chips, 950);
+    assert.match(bet(game, 0, 2) ?? '', /mindestens 3 €/);
+    assert.match(bet(game, 0, 500) ?? '', /So viel Geld/);
+    assert.match(bet(game, 1, 4.5) ?? '', /ganzen Euro/);
+    assert.equal(bet(game, 1, 5), null);
+    assert.match(bet(game, 1, 5) ?? '', /steht schon/);
+    assert.equal(view(game).players[seatId(game, 1)].chips, 70);
     assert.equal(view(game).stage, 'betting');
     game.stackShoe(['10♠', '9♥', '7♦', '8♣', '10♥', '6♠']);
-    assert.equal(bet(game, 0, 100), null);
+    assert.equal(bet(game, 0, 10), null);
     assert.equal(view(game).stage, 'turns', 'alle haben gesetzt → es wird ausgeteilt');
   });
 
@@ -131,8 +133,8 @@ describe('Einundzwanzig: Ablauf', () => {
     runDealer(game);
     v = view(game);
     assert.deepEqual(v.dealer.cards, ['7♥', 'K♣'], 'Geber deckt nur auf');
-    assert.equal(v.players[seatId(game)].chips, 900);
-    assert.equal(v.players[seatId(game)].lastNet, -100);
+    assert.equal(v.players[seatId(game)].chips, 65);
+    assert.equal(v.players[seatId(game)].lastNet, -10);
     assert.equal(v.players[seatId(game)].hands[0].result, 'lose');
     assert.equal(v.stage, 'betting');
     assert.equal(v.round, 2);
@@ -148,7 +150,7 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(view(game).dealer.bust, true);
     assert.equal(game.botStep(), null); // abrechnen
     const p = view(game).players[seatId(game)];
-    assert.equal(p.chips, 1100);
+    assert.equal(p.chips, 85);
     assert.equal(p.hands[0].result, 'win');
   });
 
@@ -160,7 +162,7 @@ describe('Einundzwanzig: Ablauf', () => {
     const v = view(game);
     assert.deepEqual(v.dealer.cards, ['A♥', '6♣']);
     assert.equal(v.players[seatId(game)].hands[0].result, 'push');
-    assert.equal(v.players[seatId(game)].chips, 1000);
+    assert.equal(v.players[seatId(game)].chips, 75);
   });
 
   test('Blackjack zahlt 3:2; Geber mit Blackjack beendet die Runde sofort', () => {
@@ -168,7 +170,7 @@ describe('Einundzwanzig: Ablauf', () => {
     dealOne(game, ['A♠', '9♥', 'K♦', '8♣']);
     assert.equal(view(game).stage, 'dealer', 'mit Blackjack ist nichts mehr zu tun');
     runDealer(game);
-    assert.equal(view(game).players[seatId(game)].chips, 1150);
+    assert.equal(view(game).players[seatId(game)].chips, 90);
     assert.equal(view(game).players[seatId(game)].hands[0].result, 'blackjack');
 
     game = startedGame();
@@ -177,7 +179,17 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(v.stage, 'betting');
     assert.equal(v.dealer.blackjack, true);
     assert.deepEqual(v.dealer.cards, ['A♥', 'K♣']);
-    assert.equal(v.players[seatId(game)].chips, 900);
+    assert.equal(v.players[seatId(game)].chips, 65);
+  });
+
+  test('Blackjack mit 3 € Einsatz zahlt 4,50 €', () => {
+    const game = startedGame();
+    dealOne(game, ['A♠', '9♥', 'K♦', '8♣'], MIN_BET);
+    runDealer(game);
+    const p = view(game).players[seatId(game)];
+    assert.equal(p.hands[0].payout, 7.5);
+    assert.equal(p.chips, 79.5);
+    assert.equal(p.lastNet, 4.5);
   });
 
   test('Verdoppeln: doppelter Einsatz, genau eine Karte', () => {
@@ -185,13 +197,13 @@ describe('Einundzwanzig: Ablauf', () => {
     dealOne(game, ['6♠', '10♥', '5♦', '7♣', 'K♠', '10♦']); // Anna 11 → verdoppelt → 21; Geber 17
     assert.equal(game.move('double', {}), null);
     let v = view(game);
-    assert.equal(v.players[seatId(game)].chips, 800);
-    assert.equal(v.players[seatId(game)].hands[0].bet, 200);
+    assert.equal(v.players[seatId(game)].chips, 55);
+    assert.equal(v.players[seatId(game)].hands[0].bet, 20);
     assert.equal(v.players[seatId(game)].hands[0].doubled, true);
     assert.equal(v.stage, 'dealer');
     runDealer(game);
     v = view(game);
-    assert.equal(v.players[seatId(game)].chips, 1200);
+    assert.equal(v.players[seatId(game)].chips, 95);
     assert.match(game.move('double', {}) ?? '', /setzen/);
   });
 
@@ -205,7 +217,7 @@ describe('Einundzwanzig: Ablauf', () => {
     let v = view(game);
     const hands = v.players[seatId(game)].hands;
     assert.deepEqual(hands.map((h) => h.cards), [['8♠', '3♠'], ['8♦', '10♦']]);
-    assert.equal(v.players[seatId(game)].chips, 800);
+    assert.equal(v.players[seatId(game)].chips, 55);
     assert.deepEqual(v.active, { seatId: seatId(game), hand: 0 });
     assert.equal(game.move('double', {}), null); // 11 + K = 21
     v = view(game);
@@ -214,7 +226,7 @@ describe('Einundzwanzig: Ablauf', () => {
     runDealer(game); // Geber 16 → zieht 9 → 25
     v = view(game);
     assert.deepEqual(v.players[seatId(game)].hands.map((h) => h.result), ['win', 'win']);
-    assert.equal(v.players[seatId(game)].chips, 1000 - 300 + 400 + 200);
+    assert.equal(v.players[seatId(game)].chips, 75 - 30 + 40 + 20);
   });
 
   test('geteilte Asse bekommen nur je eine Karte; 21 danach ist kein Blackjack', () => {
@@ -227,14 +239,14 @@ describe('Einundzwanzig: Ablauf', () => {
     runDealer(game); // Geber 18
     const p = view(game).players[seatId(game)];
     assert.deepEqual(p.hands.map((h) => h.result), ['win', 'lose']);
-    assert.equal(p.chips, 1000 - 200 + 200, '21 zahlt nur 1:1');
+    assert.equal(p.chips, 75 - 20 + 20, '21 zahlt nur 1:1');
   });
 
   test('mehrere Personen: Reihenfolge, nur wer dran ist, darf ziehen', () => {
     const game = startedGame(['Anna', 'Ben']);
     game.stackShoe(['10♠', '10♥', '9♦', '7♣', '10♦', '9♠']); // Anna 19, Ben 20, Geber 7+...
-    bet(game, 0, 10);
-    bet(game, 1, 10);
+    bet(game, 0, 3);
+    bet(game, 1, 3);
     assert.equal(view(game).active?.seatId, seatId(game, 0));
     assert.equal(game.canControl('dev-b', ONLINE), false);
     assert.equal(game.canControl('dev-a', ONLINE), true);
@@ -247,7 +259,7 @@ describe('Einundzwanzig: Ablauf', () => {
     const game = startedGame(['Anna'], { bots: 1 });
     assert.equal(game.isBotTurn(), true, 'Computer muss setzen');
     assert.equal(game.botStep(), null);
-    assert.equal(view(game).players[seatId(game, 1)].bet, 100);
+    assert.equal(view(game).players[seatId(game, 1)].bet, 8);
     assert.equal(game.isBotTurn(), false, 'jetzt wartet alles auf Anna');
     game.stackShoe(['10♠', '10♥', '9♦', '9♣', '6♦', '5♠', '5♣']); // Anna 19, Robbi 16, Geber 9+5
     bet(game, 0, 10);
@@ -258,25 +270,25 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.deepEqual(view(game).players[seatId(game, 1)].hands[0].cards, ['10♥', '6♦', '5♣']);
   });
 
-  test('Spielende nach eingestellter Rundenzahl; Rangliste nach Chips', () => {
+  test('Spielende nach eingestellter Rundenzahl; Rangliste nach Geld', () => {
     const game = startedGame(['Anna'], { rounds: 5 });
     for (let round = 1; round <= 5; round++) {
       assert.equal(view(game).round, round);
-      dealOne(game, ['A♠', '9♥', 'K♦', '8♣']); // Blackjack: +150
+      dealOne(game, ['A♠', '9♥', 'K♦', '8♣']); // Blackjack: +15
       runDealer(game);
     }
     const v = view(game);
     assert.equal(v.phase, 'finished');
-    assert.deepEqual(v.ranking, [{ seatId: seatId(game), total: 1750 }]);
+    assert.deepEqual(v.ranking, [{ seatId: seatId(game), total: 150 }]);
   });
 
   test('offene Spieldauer: Spielleitung beendet zwischen den Runden; Einsätze gehen zurück', () => {
     const game = startedGame(['Anna', 'Ben'], { rounds: 0 });
-    bet(game, 0, 100);
+    bet(game, 0, 10);
     assert.equal(game.end(), null);
     const v = view(game);
     assert.equal(v.phase, 'finished');
-    assert.equal(v.players[seatId(game, 0)].chips, 1000);
+    assert.equal(v.players[seatId(game, 0)].chips, 75);
   });
 
   test('mitten in der Runde kann nicht beendet werden', () => {
@@ -289,8 +301,8 @@ describe('Einundzwanzig: Ablauf', () => {
     const game = startedGame(['Anna', 'Ben'], { rounds: 0 });
     // Anna 10+6, Ben 10+9, Geber 9+K
     game.stackShoe(['10♠', '10♥', '9♦', '6♦', '9♣', 'K♣', 'Q♠']);
-    bet(game, 0, 1000); // Anna setzt alles
-    bet(game, 1, 10);
+    bet(game, 0, 75); // Anna setzt alles
+    bet(game, 1, 3);
     assert.equal(game.move('hit', {}), null); // Anna: Q → 26, überkauft
     assert.equal(game.move('stand', {}), null); // Ben 19
     runDealer(game); // Geber 19 → Ben unentschieden
@@ -309,5 +321,40 @@ describe('Einundzwanzig: Ablauf', () => {
     game.start();
     assert.equal(view(game).players[seatId(game)].chips, START_CHIPS);
     assert.equal(view(game).round, 1);
+  });
+});
+
+describe('Einundzwanzig: Kartenschlitten', () => {
+  test('6 Decks bleiben im Spiel, bis weniger als 78 Karten übrig sind – erst dann wird neu gemischt', () => {
+    let seed = 42; // fest, damit der Test immer gleich läuft
+    const random = (min: number, max: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return min + (seed % (max - min));
+    };
+    const game = new EinundzwanzigGame(random);
+    game.addSeat('dev-a', 'Anna');
+    for (let i = 0; i < 5; i++) game.addBot('dev-a');
+    game.setSetting('rounds', 0);
+    game.start();
+    const anna = seatId(game);
+    let left = view(game).shoeLeft;
+    assert.equal(left, 312);
+    let reshuffles = 0;
+    for (let step = 0; step < 5000 && reshuffles < 2; step++) {
+      const v = view(game);
+      if (v.phase !== 'playing') break;
+      if (v.stage === 'betting' && v.waitingFor.includes(anna)) assert.equal(bet(game, 0, MIN_BET), null);
+      else if (v.stage === 'turns' && v.active?.seatId === anna) assert.equal(game.move('stand', {}), null);
+      else assert.equal(game.botStep(), null);
+      const now = view(game).shoeLeft;
+      if (now > left) {
+        // Neu gemischt wird nur beim Austeilen und nur, wenn der Schlitten unter die Marke gefallen ist
+        assert.ok(left < 78, `gemischt bei ${left} Karten`);
+        assert.ok(now > 312 - 30, 'frischer Schlitten mit 6 Decks');
+        reshuffles++;
+      }
+      left = now;
+    }
+    assert.ok(reshuffles >= 1, 'im Lauf des Spiels wird neu gemischt');
   });
 });

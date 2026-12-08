@@ -49,11 +49,11 @@ describe('Einundzwanzig im Browser', () => {
     await createRoom(page, 'Anna', 'local', 'einundzwanzig');
     await startGame(page);
     await page.locator('.ez-betbar').waitFor();
-    // Einsatz: löschen, 25 + 25 + 10 = 60
+    // Einsatz: löschen, 2 + 2 + 1 = 5 €
     await page.click('[data-clear]');
     assert.equal(await page.locator('[data-bet]').isDisabled(), true, 'unter dem Mindesteinsatz');
-    for (const chip of ['25', '25', '10']) await page.click(`[data-add="${chip}"]`);
-    assert.equal(await page.textContent('#ez-draft'), '60');
+    for (const chip of ['2', '2', '1']) await page.click(`[data-add="${chip}"]`);
+    assert.equal(await page.textContent('#ez-draft'), '5 €');
     await stack(page, ['10♠', '7♥', '6♦', 'K♣', '9♠']); // Anna 16, Geber 7 + verdeckt
     await page.click('[data-bet]');
     await page.locator('.ez-actions').waitFor();
@@ -66,9 +66,9 @@ describe('Einundzwanzig im Browser', () => {
     // Geber deckt auf, Runde wird abgerechnet, es geht mit Runde 2 weiter
     await spot(page, 'Anna').locator('.ez-result.lose').waitFor();
     assert.equal(await page.locator('#ez-dealer-cards .ez-card.back').count(), 0);
-    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /940/);
+    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /70 €/);
     await page.locator('.ez-banner', { hasText: 'Runde 2' }).waitFor();
-    assert.equal(await page.textContent('#ez-draft'), '60', 'Einsatz wie zuletzt vorgeschlagen');
+    assert.equal(await page.textContent('#ez-draft'), '5 €', 'Einsatz wie zuletzt vorgeschlagen');
     assert.deepEqual(page.errors, []);
   });
 
@@ -78,7 +78,7 @@ describe('Einundzwanzig im Browser', () => {
     await startGame(page);
     await page.locator('.ez-betbar').waitFor();
     await page.click('[data-clear]');
-    await page.click('[data-add="100"]');
+    await page.click('[data-add="10"]');
     // Anna 8+8, Geber 6 + 10; nach dem Teilen 3 und 10, Verdoppeln bringt K, Geber zieht 9
     await stack(page, ['8♠', '6♥', '8♦', '10♣', '3♠', '10♦', 'K♥', '9♣']);
     await page.click('[data-bet]');
@@ -91,22 +91,23 @@ describe('Einundzwanzig im Browser', () => {
     await page.click('[data-move="stand"]');
     await page.locator('.ez-result.win >> nth=1').waitFor();
     assert.match(await page.textContent('#ez-dealer-value') ?? '', /überkauft/);
-    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /1300/);
+    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /105 €/);
     assert.deepEqual(page.errors, []);
   });
 
-  test('Blackjack wird gefeiert und zahlt 3:2', async () => {
+  test('Blackjack wird gefeiert und zahlt 3:2 – bei 3 € also 4,50 €', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'einundzwanzig');
     await startGame(page);
     await page.locator('.ez-betbar').waitFor();
     await page.click('[data-clear]');
-    await page.click('[data-add="100"]');
+    await page.click('[data-add="2"]');
+    await page.click('[data-add="1"]');
     await stack(page, ['A♠', '9♥', 'K♦', '8♣']);
     await page.click('[data-bet]');
     await page.locator('.toast', { hasText: 'Blackjack für Anna' }).waitFor();
     await spot(page, 'Anna').locator('.ez-result.blackjack').waitFor();
-    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /1150/);
+    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /79,50 €/);
     assert.deepEqual(page.errors, []);
   });
 
@@ -145,11 +146,11 @@ describe('Einundzwanzig im Browser', () => {
     await anna.click('[data-end]');
     await ben.locator('#finish-dialog[open]').waitFor();
     assert.match(await ben.textContent('#winner-line') ?? '', /Ben gewinnt/);
-    assert.match(await ben.textContent('#podium') ?? '', /\+50 seit Start/);
+    assert.match(await ben.textContent('#podium') ?? '', /\+5 € seit Start/);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
-  for (const name of ['iPhone SE', 'iPhone 17 Pro landscape'] as const) {
+  for (const name of ['iPhone SE', 'iPhone SE landscape', 'iPhone 17 Pro landscape'] as const) {
     test(`Layout ${name}: kein Überlauf, Knöpfe groß genug und sichtbar`, async () => {
       const page = await phone(devices[name]);
       await createRoom(page, 'Maximilian', 'local', 'einundzwanzig');
@@ -160,10 +161,10 @@ describe('Einundzwanzig im Browser', () => {
       await startGame(page);
       await page.locator('.ez-betbar').waitFor();
       await noHorizontalOverflow(page);
-      for (const chip of await page.locator('.ez-chip').all()) {
-        const box = (await chip.boundingBox())!;
-        assert.ok(box.width >= 44 && box.height >= 44, `Chip ${Math.round(box.width)}px`);
-      }
+      // In einem Schritt messen – ein Computer-Einsatz zeichnet die Leiste zwischendurch neu
+      const chips = await page.$$eval('.ez-chip', (els) => els.map((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]));
+      assert.equal(chips.length, 5);
+      for (const [w, h] of chips) assert.ok(w >= 44 && h >= 44, `Chip ${Math.round(w)}px`);
       await stack(page, ['8♠', '8♥', '8♦', '9♣', '6♠', '6♥', '6♦', '10♣', '10♠']);
       for (let i = 0; i < 3; i++) {
         await page.locator('.ez-betbar').waitFor();
@@ -180,6 +181,18 @@ describe('Einundzwanzig im Browser', () => {
       // Wer dran ist, ist im Blick
       const active = (await page.locator('.ez-spot.active').boundingBox())!;
       assert.ok(active.y < view.height, 'aktiver Platz sichtbar');
+      if (name.endsWith('landscape')) {
+        // Quer: alles auf einen Blick – die Seite scrollt nicht, Geber/Ansage/Fußzeile überlappen nicht
+        const scroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        assert.ok(scroll <= 0, `${scroll}px senkrechter Überlauf`);
+        const boxes = [];
+        for (const part of ['.ez-dealer', '.ez-banner', '#ez-foot', '#ez-controls']) {
+          const box = (await page.locator(part).boundingBox())!;
+          assert.ok(box.y >= 0 && box.y + box.height <= view.height, `${part} sichtbar`);
+          boxes.push(box);
+        }
+        for (let i = 1; i < 3; i++) assert.ok(boxes[i - 1].y + boxes[i - 1].height <= boxes[i].y + 1, 'linke Spalte überlappt nicht');
+      }
       assert.deepEqual(page.errors, []);
     });
   }

@@ -452,13 +452,13 @@ window.Sammlung = (() => {
   }
 
   /** Zählt die Punkte im Ergebnis von 0 hoch. */
-  function countUp(el, target, delay) {
+  function countUp(el, target, delay, format = String) {
     if (reducedMotion()) return;
-    el.textContent = '0';
+    el.textContent = format(0);
     const start = performance.now() + delay;
     const step = (now) => {
       const t = Math.min(1, Math.max(0, (now - start) / 900));
-      el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
+      el.textContent = t < 1 ? format(Math.round(target * (1 - (1 - t) ** 3))) : format(target);
       if (t < 1 && el.isConnected) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -473,8 +473,10 @@ window.Sammlung = (() => {
     const humans = game.seats.filter((s) => !s.bot);
     const solo = game.seats.length === 1;
     const unit = games[app.room.type]?.unit ?? 'Punkte';
+    // Spiele können Beträge selbst formatieren (z. B. „79,50 €“)
+    const format = games[app.room.type]?.formatTotal;
     $('winner-line').textContent = solo
-      ? `${best} ${unit}!`
+      ? `${format ? format(best) : `${best} ${unit}`}!`
       : winners.length > 1 ? `${winners.join(' & ')} gewinnen!`
       : humans.length === 1 && winners[0] === humans[0].name ? 'Du hast gewonnen!'
       : `${winners[0]} gewinnt!`;
@@ -491,13 +493,13 @@ window.Sammlung = (() => {
         : '<span class="rain" aria-hidden="true"><span class="cloud">☁️</span><i></i><i></i><i></i></span>';
       return `<li class="${won ? 'winner' : 'loser'}" style="--i:${i}"><span class="place">${medals[place] ?? `${place + 1}.`}</span>
         <span class="podium-avatar">${app.avatar(seat)}${solo ? '' : badge}</span><span class="pname">${esc(seat.name)}</span>
-        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b data-total="${r.total}">${r.total}</b></li>`;
+        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b data-total="${r.total}">${format ? format(r.total) : r.total}</b></li>`;
     }).join('');
     const dialog = $('finish-dialog');
     dialog.showModal();
     // Fokus auf den Dialog selbst – sonst zeigt Safari einen blauen Rahmen um den ersten Knopf.
     dialog.focus();
-    $('podium').querySelectorAll('b[data-total]').forEach((el, i) => countUp(el, Number(el.dataset.total), 250 + i * 140));
+    $('podium').querySelectorAll('b[data-total]').forEach((el, i) => countUp(el, Number(el.dataset.total), 250 + i * 140, format ?? String));
     setTimeout(() => {
       if (dialog.open) confetti($('podium').querySelector('.winner') ?? dialog, { count: 90, spread: 1.2 });
     }, 450);

@@ -46,8 +46,8 @@ export function advise(cards: readonly Card[], dealerUp: Card, { canDouble, canS
   return 'hit';
 }
 
-/** Einsatz eines Computer-Mitspielers: etwa ein Zehntel seiner Chips, in Zehnerschritten. */
+/** Einsatz eines Computer-Mitspielers: etwa ein Zehntel seines Geldes, in ganzen Euro. */
 export function botBet(chips: number, minBet: number): number {
-  const bet = Math.max(minBet, Math.round(chips / 10 / 10) * 10);
-  return Math.min(bet, chips);
+  const bet = Math.max(minBet, Math.round(chips / 10));
+  return Math.min(bet, Math.floor(chips));
 }

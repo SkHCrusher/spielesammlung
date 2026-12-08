@@ -150,10 +150,10 @@
   box-shadow: 0 4px 8px rgba(0, 0, 0, .4), inset 0 0 0 3px rgba(0, 0, 0, .15);
   transition: transform .1s;
 }
-.ez-chip.c10 { --chip: #3c7be0; }
-.ez-chip.c25 { --chip: #2f9e62; }
-.ez-chip.c50 { --chip: #c8213d; }
-.ez-chip.c100 { --chip: #1b1f27; }
+.ez-chip.c1 { --chip: #8a8f99; }
+.ez-chip.c2 { --chip: #3c7be0; }
+.ez-chip.c5 { --chip: #c8213d; }
+.ez-chip.c10 { --chip: #2f9e62; }
 .ez-chip.all { --chip: #b8871f; font-size: .75rem; }
 .ez-chip:active:not(:disabled) { transform: scale(.92); }
 .ez-chip:disabled { opacity: .35; cursor: default; }
@@ -174,13 +174,69 @@
   .ez-spots { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 }
 
-/* Querformat auf dem Handy: Geber links, Plätze rechts, Bedienung unten */
+/* Querformat auf dem Handy: links Geber, Ansage und Bedienung, rechts die Plätze –
+   alles auf einer Bildschirmhöhe, nur die Plätze scrollen bei vielen Mitspielern. */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
-  .ez-table { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); grid-template-areas: "dealer spots" "banner spots"; align-items: start; gap: 6px 12px; padding: 10px; }
-  .ez-dealer { grid-area: dealer; }
-  .ez-banner { grid-area: banner; margin: 4px auto; }
-  .ez-spots { grid-area: spots; max-height: calc(100dvh - 190px); overflow: auto; }
-  .ez-card { --w: 42px; }
+  body[data-game="einundzwanzig"][data-view="play"] main { padding-bottom: 8px; }
+  body[data-game="einundzwanzig"][data-view="play"] .status:empty { display: none; }
+  .ez-layout {
+    position: relative; max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "dealer spots" "banner spots" "foot spots" "controls controls";
+    gap: 6px 12px; padding: 10px 12px;
+    /* Höhe: Bildschirm minus Kopfzeile und Abstände */
+    height: calc(100dvh - 64px - env(safe-area-inset-top));
+    min-height: 240px;
+    border-radius: 22px;
+    background:
+      radial-gradient(ellipse at 25% 0%, rgba(255, 255, 255, .1), transparent 55%),
+      radial-gradient(ellipse at 30% 40%, var(--theme-1), var(--theme-2) 95%);
+    box-shadow: inset 0 0 0 6px var(--theme-rim), inset 0 0 0 8px rgba(242, 193, 78, .35), inset 0 12px 30px rgba(0, 0, 0, .4);
+  }
+  /* Der Filz liegt jetzt auf dem ganzen Layout; die Tisch-Hülle gibt ihre Teile ans Raster ab */
+  .ez-table { display: contents; }
+  .ez-dealer { grid-area: dealer; padding-top: 2px; gap: 4px; }
+  .ez-banner { grid-area: banner; margin: 0 auto; padding: 5px 12px; }
+  .ez-banner-sub { font-size: .72rem; }
+  .ez-spots {
+    grid-area: spots; align-content: start; overflow-y: auto; overscroll-behavior: contain;
+    padding: 2px 2px 2px 0; border-radius: 16px; gap: 6px;
+  }
+  .ez-spot { padding: 6px 8px 8px; }
+  .ez-hands { margin-top: 4px; }
+  .ez-card { --w: 40px; }
+  .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 34px; }
+  .ez-cards { min-height: 0; }
+  .ez-dealer .ez-card { --w: 46px; }
+  .ez-controls {
+    grid-area: controls; position: static;
+    padding: 8px; min-height: 0; border-radius: 16px; box-shadow: none;
+    background: rgba(0, 0, 0, .35); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .ez-action { min-height: 44px; }
+  /* Einsatz in einer Zeile: wer setzt + Betrag | Chips | Löschen/Setzen */
+  .ez-betbar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .ez-bet-head { display: grid; grid-template-columns: auto auto; gap: 0 6px; font-size: .85rem; }
+  .ez-bet-head .avatar { grid-row: span 2; }
+  .ez-bet-amount { margin: 0; }
+  .ez-chip { width: 44px; height: 44px; font-size: .8rem; }
+  .ez-chip-row { gap: 4px; }
+  .ez-bet-amount b { font-size: 1.1rem; }
+  .ez-bet-actions { grid-template-columns: auto auto; }
+  .ez-bet-actions .btn { min-height: 44px; padding: 6px 12px; }
+  .ez-foot { grid-area: foot; font-size: .72rem; align-self: end; }
+  .ez-show-result { margin-top: 4px; }
+}
+/* Sehr flach (z. B. iPhone SE quer): linke Spalte enger, damit Geber, Ansage und Fußzeile übereinander passen */
+@media (orientation: landscape) and (max-height: 380px) and (min-width: 560px) {
+  .ez-layout { padding: 8px 10px; gap: 4px 10px; }
+  .ez-dealer { gap: 2px; }
+  .ez-dealer .ez-card { --w: 38px; }
+  .ez-banner { padding: 3px 10px; }
+  .ez-banner-main .avatar { width: 22px; height: 22px; }
+  .ez-foot { font-size: .68rem; line-height: 1.25; }
+  .ez-controls { padding: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,7 +7,7 @@
     <ul>
       <li><b>Ziel:</b> Mit deinen Karten näher an <b>21</b> kommen als der Geber – ohne darüber zu gehen.</li>
       <li><b>Kartenwerte:</b> 2–10 zählen ihre Zahl, Bube, Dame und König zählen 10, das Ass 1 oder 11 (was besser passt).</li>
-      <li><b>Einsatz:</b> Jede Runde setzen alle gleichzeitig (mindestens 10 Chips). Alle starten mit 1000 Chips.</li>
+      <li><b>Einsatz:</b> Jede Runde setzen alle gleichzeitig (mindestens 3 €, in ganzen Euro). Alle starten mit 75 €.</li>
       <li>Du bekommst zwei Karten, der Geber eine offene und eine verdeckte. Dann bist du reihum dran:</li>
     </ul>
     <dl class="rules-table">
@@ -19,7 +19,8 @@
     <ul>
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
-      <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 10 Chips fällt, setzt aus. Die meisten Chips gewinnen.</li>
+      <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
+      <li><b>Karten:</b> Gespielt wird mit 6 Decks (312 Karten). Gezogene Karten bleiben draußen, bis weniger als 78 übrig sind – erst dann wird neu gemischt.</li>
       <li><b>★ Tipp:</b> Der Stern zeigt, was die bewährte Grundstrategie in deiner Lage empfiehlt.</li>
     </ul>`;
 
@@ -45,7 +46,7 @@
     { type: 'split', label: 'Teilen' },
   ];
   const ACTION_TEXT = { double: 'verdoppelt', split: 'teilt' };
-  const CHIPS = [10, 25, 50, 100];
+  const CHIPS = [1, 2, 5, 10];
 
   const $ = (id) => document.getElementById(id);
   let app;
@@ -60,7 +61,9 @@
 
   const esc = (s) => app.esc(s);
   const isRed = (card) => card && (card.endsWith('♥') || card.endsWith('♦'));
-  const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
+  /** Betrag in Euro: „75 €“, „4,50 €“. */
+  const euro = (n) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} €`;
+  const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '±0 €');
 
   /** Darf dieses Gerät für den Platz handeln? (eigener Platz oder Besitzer offline – wie der Server) */
   const mine = (seat) => !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
@@ -123,16 +126,16 @@
       if (game.stage === 'betting') {
         status = p.broke ? '<span class="ez-tag out">pleite · setzt aus</span>'
           : waiting ? '<span class="ez-tag">setzt …</span>'
-          : `<span class="ez-tag set">Einsatz ${p.bet}</span>`;
+          : `<span class="ez-tag set">Einsatz ${euro(p.bet)}</span>`;
       }
       const hands = p.hands.map((hand, h) => `
         <div class="ez-hand ${active && game.active.hand === h ? 'active' : ''} ${hand.result ?? ''}">
           <div class="ez-cards">${cardsHtml(hand.cards, `${seat.id}:${h}`, order, next)}</div>
-          <div class="ez-hand-meta">${valueBadge(hand)}<span class="ez-stake">${hand.doubled ? '2× ' : ''}${hand.bet}</span>${resultBadge(hand)}</div>
+          <div class="ez-hand-meta">${valueBadge(hand)}<span class="ez-stake">${euro(hand.bet)}${hand.doubled ? ' (2×)' : ''}</span>${resultBadge(hand)}</div>
         </div>`).join('');
       return `<div class="ez-spot ${active ? 'active' : ''} ${p.broke ? 'out' : ''}" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
         <div class="ez-spot-head">${app.avatar(seat)}<span class="ez-name">${esc(seat.name)}</span>
-          <span class="ez-chips" title="Chips"><i class="ez-coin" aria-hidden="true"></i>${p.chips}</span>${status}</div>
+          <span class="ez-chips" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i>${euro(p.chips)}</span>${status}</div>
         ${hands ? `<div class="ez-hands">${hands}</div>` : ''}
       </div>`;
     }).join('');
@@ -152,7 +155,7 @@
     let sub = roundText();
     if (room.game.phase === 'finished') {
       const best = room.game.ranking[0];
-      main = best ? `🏆 ${esc(app.seatName(best.seatId))} gewinnt mit ${best.total} Chips` : 'Spiel beendet';
+      main = best ? `🏆 ${esc(app.seatName(best.seatId))} gewinnt mit ${euro(best.total)}` : 'Spiel beendet';
       sub = '';
     } else if (game.stage === 'betting') {
       main = 'Einsätze bitte';
@@ -192,14 +195,14 @@
         return;
       }
       const p = game.players[seat.id];
-      const draft = Math.min(drafts[seat.id] ?? lastBets[seat.id] ?? 50, p.chips);
+      const draft = Math.min(drafts[seat.id] ?? lastBets[seat.id] ?? 5, Math.floor(p.chips));
       drafts[seat.id] = draft;
       el.innerHTML = `
         <div class="ez-betbar" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
           <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> setzt</span>
-            <span class="ez-bet-amount" aria-live="polite"><span>Einsatz</span><b id="ez-draft">${draft}</b></span></div>
+            <span class="ez-bet-amount" aria-live="polite"><span>Einsatz</span><b id="ez-draft">${euro(draft)}</b></span></div>
           <div class="ez-chip-row">
-            ${CHIPS.map((v) => `<button class="ez-chip c${v}" type="button" data-add="${v}" ${draft + v > p.chips ? 'disabled' : ''} aria-label="${v} dazu">${v}</button>`).join('')}
+            ${CHIPS.map((v) => `<button class="ez-chip c${v}" type="button" data-add="${v}" ${draft + v > p.chips ? 'disabled' : ''} aria-label="${v} € dazu">${v}</button>`).join('')}
             <button class="ez-chip all" type="button" data-all aria-label="Alles setzen">Alles</button>
           </div>
           <div class="ez-bet-actions">
@@ -226,7 +229,7 @@
     const parts = [];
     if (room.game.phase === 'playing') {
       parts.push(game.rounds ? `${roundText()}` : `${roundText()} · Spieldauer offen`);
-      parts.push(`Mindesteinsatz ${game.minBet}`);
+      parts.push(`Mindesteinsatz ${euro(game.minBet)}`);
     }
     let html = parts.join(' · ');
     if (room.game.phase === 'playing' && game.stage === 'betting' && app.isHost()) {
@@ -283,8 +286,8 @@
       const seatId = bar?.dataset.seat;
       if (seatId) {
         const chips = game.players[seatId].chips;
-        if (target.dataset.add) drafts[seatId] = Math.min(chips, (drafts[seatId] ?? 0) + Number(target.dataset.add));
-        if (target.hasAttribute('data-all')) drafts[seatId] = chips;
+        if (target.dataset.add) drafts[seatId] = Math.min(Math.floor(chips), (drafts[seatId] ?? 0) + Number(target.dataset.add));
+        if (target.hasAttribute('data-all')) drafts[seatId] = Math.floor(chips);
         if (target.hasAttribute('data-clear')) drafts[seatId] = 0;
         if (target.hasAttribute('data-bet')) {
           const amount = drafts[seatId];
@@ -297,7 +300,7 @@
       }
       if (target.dataset.move) return app.move(target.dataset.move);
       if (target.hasAttribute('data-end')) {
-        if (confirm('Spiel jetzt beenden? Wer die meisten Chips hat, gewinnt.')) app.emit('game:end');
+        if (confirm('Spiel jetzt beenden? Wer am meisten Geld hat, gewinnt.')) app.emit('game:end');
         return;
       }
       if (target.hasAttribute('data-again')) return app.restart();
@@ -310,7 +313,8 @@
     title: 'Einundzwanzig',
     art: '<span class="mini-card">A<i>♠</i></span><span class="mini-card red tilt">K<i>♥</i></span>',
     rules: RULES,
-    unit: 'Chips',
+    unit: '€',
+    formatTotal: euro,
     soloHint: 'Du allein gegen den Geber.',
     modeTexts: {
       solo: {
