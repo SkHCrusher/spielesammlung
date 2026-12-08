@@ -49,6 +49,9 @@ export class WuerfelGame {
   private actionSeq = 0;
   private lastAction: LastAction | null = null;
 
+  /** @param random liefert eine ganze Zahl in [min, max) – austauschbar für Tests. */
+  constructor(private readonly random: (min: number, max: number) => number = randomInt) {}
+
   // ---- Einrichtung ---------------------------------------------------------------------------
 
   addSeat(ownerId: string, name: string): ActionResult {
@@ -88,7 +91,7 @@ export class WuerfelGame {
   shuffleSeats(): ActionResult {
     if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
     for (let i = this.seats.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
+      const j = this.random(0, i + 1);
       [this.seats[i], this.seats[j]] = [this.seats[j], this.seats[i]];
     }
     return null;
@@ -130,7 +133,7 @@ export class WuerfelGame {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (this.rollsUsed >= ROLLS_PER_TURN) return 'Keine Würfe mehr – trage jetzt ein Ergebnis ein.';
     if (this.rollsUsed > 0 && this.held.every(Boolean)) return 'Alle Würfel sind gehalten.';
-    this.dice = this.dice.map((value, i) => (this.held[i] ? value : randomInt(1, 7)));
+    this.dice = this.dice.map((value, i) => (this.held[i] ? value : this.random(1, 7)));
     this.rollsUsed++;
     this.rollSeq++;
     return null;

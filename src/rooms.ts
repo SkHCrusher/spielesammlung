@@ -29,18 +29,22 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion w
 const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 8;
 /** Leere Räume bleiben so lange erhalten, damit man nach einem Verbindungsabbruch zurückkommt. */
-const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
+export const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
 export function isGameType(value: unknown): value is GameType {
   return value === 'wuerfel';
 }
 
-function createGame(_type: GameType): Game {
-  return new WuerfelGame();
+export type Random = (min: number, max: number) => number;
+
+function createGame(_type: GameType, random?: Random): Game {
+  return new WuerfelGame(random);
 }
 
 export class RoomStore {
   private rooms = new Map<string, Room>();
+
+  constructor(private readonly random?: Random) {}
 
   create(type: GameType): Room {
     let code: string;
@@ -56,7 +60,7 @@ export class RoomStore {
       players: new Map(),
       createdAt: Date.now(),
       emptySince: null,
-      game: createGame(type),
+      game: createGame(type, this.random),
     };
     this.rooms.set(code, room);
     return room;

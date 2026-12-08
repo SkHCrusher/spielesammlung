@@ -7,5 +7,6 @@ Antworten und UI-Texte auf Deutsch.
 - Neue Spiele bauen auf der Raumverwaltung in `src/rooms.ts` auf.
 - Eigene Spielnamen und eigenes Design verwenden: keine geschützten Markennamen oder Originalgestaltung
   bekannter Spiele (z. B. das Würfelspiel als eigenes „Würfelspiel“ mit eigenem Namen, nicht „Kniffel“).
-- Vor dem Commit: `npm run typecheck`.
+- Vor dem Commit: `npm run typecheck` und `npm test` (bei UI-Änderungen auch `npm run test:e2e`).
+- Neue Regeln und Spielfunktionen immer mit Tests absichern (Würfel über `random` steuerbar).
 - Push auf `main` deployt automatisch über Coolify – Änderungen also über Pull Requests einbringen.
