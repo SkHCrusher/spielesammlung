@@ -125,8 +125,11 @@ describe('Würfelglück im Browser', () => {
 
     // Eintragen unten im Bogen → nächste Person ist dran → zurück nach oben zu den Würfeln
     await roll(page, [1, 2, 3, 4, 6]);
-    await page.locator('#sheet [data-pick="chance"]').scrollIntoViewIfNeeded();
-    assert.ok(await page.evaluate(() => window.scrollY) > 50);
+    // Der Bogen kann nach dem Wurf noch einmal neu gezeichnet werden: Element erst beim Scrollen suchen
+    await page.waitForFunction(() => {
+      document.querySelector('#sheet [data-pick="chance"]')?.scrollIntoView({ block: 'center' });
+      return window.scrollY > 50;
+    });
     await page.click('#sheet [data-pick="chance"]');
     await page.click('#confirm-ok');
     await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
