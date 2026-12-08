@@ -21,7 +21,7 @@ jobs:
       - run: npm run build
 
   # Oberfläche in Chromium (Android/Chrome) und WebKit (Safari-Engine wie auf dem iPhone).
-  # Läuft im fertigen Playwright-Abbild (Browser schon installiert) und je Browser auf zwei
+  # Läuft im fertigen Playwright-Abbild (Browser schon installiert) und je Browser auf drei
   # parallele Teile verteilt. Die Version des Abbilds muss zur Playwright-Version in package.json passen.
   browser:
     name: browser (${{ matrix.browser }} ${{ matrix.shard }})
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        shard: [1/2, 2/2]
+        shard: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
