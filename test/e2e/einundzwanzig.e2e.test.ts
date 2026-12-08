@@ -28,10 +28,12 @@ describe('Einundzwanzig im Browser', () => {
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.match(await page.textContent('#game-title') ?? '', /Einundzwanzig/);
     assert.match(await page.textContent('#modes') ?? '', /gegen den Kartengeber/);
+    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Alleine spielen/);
     await page.click('#modes [data-mode="solo"]');
     await page.fill('#name-input', 'Anna');
     await page.press('#name-input', 'Enter');
     await page.locator('#lobby:not([hidden])').waitFor();
+    assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
     assert.equal(await page.locator('#seat-list .seat').count(), 1, 'kein Computer-Mitspieler');
     assert.match(await page.textContent('#lobby-hint') ?? '', /gegen den Geber/);
     // Spieldauer: 10 Runden vorausgewählt, umstellbar

@@ -5,7 +5,7 @@ import { Server, type Socket } from 'socket.io';
 import { catalog, getGame } from './games/registry.js';
 import type { Random } from './games/table.js';
 import { Lobby, roomState } from './lobby.js';
-import { RoomStore, sanitizeClientId } from './rooms.js';
+import { publicId, RoomStore, sanitizeClientId } from './rooms.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const indexHtml = fileURLToPath(new URL('../public/index.html', import.meta.url));
@@ -24,6 +24,25 @@ export function createGameServer(options: GameServerOptions = {}) {
   const build = options.build ?? process.env.SOURCE_COMMIT ?? String(Date.now());
   const app = express();
   app.disable('x-powered-by');
+  // Sicherheits-Header: nur eigene Skripte und Verbindungen, nicht in fremde Seiten einbettbar
+  app.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "connect-src 'self' ws: wss:",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+    ].join('; '));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
   });
@@ -42,7 +61,8 @@ export function createGameServer(options: GameServerOptions = {}) {
   });
 
   const httpServer = createServer(app);
-  const io = new Server(httpServer);
+  // Nachrichten sind winzig (Name, Raumcode, Spielzug) – große Pakete gar nicht erst annehmen
+  const io = new Server(httpServer, { maxHttpBufferSize: 16 * 1024 });
   const rooms = new RoomStore(options.random);
   const lobby = new Lobby(rooms, (room) => io.to(room.code).emit('room:state', roomState(room, rooms)), {
     botDelayMs: options.botDelayMs,
@@ -63,8 +83,12 @@ export function createGameServer(options: GameServerOptions = {}) {
   });
 
   io.on('connection', (socket: Socket) => {
-    socket.emit('app:hello', { build });
+    // id = öffentliche Kennung dieses Geräts: daran erkennt es sich im Raumzustand wieder
+    socket.emit('app:hello', { build, id: publicId(socket.data.clientId) });
+    // Hinter dem Proxy (Coolify) steht die echte Adresse als letzter Eintrag in X-Forwarded-For
+    const forwarded = String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim();
     const client = lobby.connect(socket.data.clientId, {
+      ip: forwarded || socket.handshake.address,
       join: (code) => socket.join(code),
       leave: (code) => socket.leave(code),
       kicked: (code) => socket.emit('room:kicked', { code }),
@@ -76,6 +100,12 @@ export function createGameServer(options: GameServerOptions = {}) {
     socket.onAny((event: string, ...args: unknown[]) => {
       const ack = typeof args.at(-1) === 'function' ? args.pop() : undefined;
       client.handle(event, args[0], ack);
+    });
+    // Uhrenabgleich: Clients messen damit den Abstand ihrer Uhr zur Serverzeit (z. B. damit der
+    // Schieber im Münzschieber auf allen Geräten gleich läuft).
+    let timeAsked = 0;
+    socket.on('app:time', (ack: unknown) => {
+      if (typeof ack === 'function' && ++timeAsked <= 200) ack(Date.now());
     });
     socket.on('disconnect', () => client.disconnect());
   });

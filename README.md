@@ -42,10 +42,22 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Start mit 20 Münzen (ohne Geldwert), pro Zug drei Einwürfe; Einwurfstelle per Tippen/Wischen oder ◀ ▶.
 - Goldmünzen zählen 5 (4 liegen zu Beginn auf der Fläche, jede eingeworfene Münze ist mit 1 zu 6 golden).
   Seitenrinnen links/rechts gehen an den Automaten.
-- Spieldauer 5/10/15 Runden; wer keine Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen.
-- Physik auf dem Server (`physics.ts`): Münzen als Kreise, Schieber als bewegte Wand, fester Zeitschritt,
-  ohne Zufall – gleiche Lage, gleiches Ergebnis. Ein Einwurf rechnet einen Hub (2,4 s) und schickt die Bilder
-  (15 je Sekunde, als Unterschiede) mit; der Client spielt sie auf einem Canvas ab.
+- Spieldauer 5/10/15 Runden oder „Offen“ (bis die Münzen alle sind bzw. die Spielleitung beendet); wer keine
+  Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen. Solo heißt „Alleine spielen“ (ohne Computer,
+  die lassen sich dazuholen).
+- Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
+  dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am
+  Einwurf) – wer die Nachricht später bekommt, steigt entsprechend später ein.
+- Der Schieber läuft ununterbrochen (Uhr auf dem Server, der Client läuft synchron mit). Steht er beim
+  Einwurf vorne, landet die Münze auf dem Balken, fährt mit und wird beim Zurückfahren vom Abstreifer
+  heruntergestreift; der nächste Hub schiebt sie an.
+- Physik auf dem Server (`physics.ts`), fester Zeitschritt, ohne Zufall – gleiche Lage, gleiches Ergebnis:
+  - Münzen liegen in bis zu drei Lagen. Müsste eine geschobene Münze zu viel auf einmal bewegen
+    (`PUSH_LIMIT`), schiebt sie sich auf die Münzen vor ihr. Obere Münzen fahren auf den unteren mit und
+    rutschen herunter, sobald unter ihnen nichts mehr liegt.
+  - Knapp vor der Kante (`TEETER`) kippeln Münzen und fallen erst etwas später.
+  - Ein Einwurf wird gerechnet, bis alles ruht (meist 1,5–3,5 s, höchstens etwa zwei Hübe länger); die Bilder
+    (15 je Sekunde, als Unterschiede, samt Lagenwechseln) gehen mit, der Client spielt sie auf einem Canvas ab.
 - Computer-Mitspieler rechnen 9 Einwurfstellen durch und nehmen eine der besten.
 
 ## Entwickeln
@@ -105,3 +117,19 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
    `holdFinish` (Ergebnis zurückhalten, solange eine Animation läuft; danach `app.finishReady()`).
    Im Spielkern optional `botPauseMs()`: zusätzliche Pause vor dem nächsten Computer-Zug (z. B. für Animationen).
 4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.
+
+## Sicherheit und Fairness
+
+- **Server entscheidet alles:** Würfel, Karten und Münzen entstehen auf dem Server (kryptografischer Zufall);
+  Clients schicken nur Züge, die der Server prüft (wer ist dran, gültige Werte). Verdeckte Karten und der
+  Kartenstapel verlassen den Server nicht.
+- **Geräte-ID bleibt geheim:** Sie ist das „Passwort“ eines Geräts (Wiederverbinden). Im Raumzustand steht nur
+  eine abgeleitete öffentliche Kennung (`publicId`) – niemand kann sich als Spielleitung oder Mitspieler ausgeben.
+- **Eingaben:** Texte aus Nachrichten laufen durch `text()`/`sanitizeName()`; Fehler in einer Nachricht werden
+  abgefangen und beenden nie den Server. Pakete über 16 KB werden abgewiesen.
+- **Grenzen:** Nachrichten je Verbindung (Bremse), Fehlversuche beim Beitreten je Adresse (Raumcodes raten),
+  neue Räume je Adresse und insgesamt (`MAX_ROOMS`, verlassene Räume werden zuerst geräumt).
+- **Browser:** Content-Security-Policy (nur eigene Skripte, kein Inline-Skript), nicht einbettbar, `nosniff`;
+  Namen werden im Client immer maskiert ausgegeben.
+- Bewusst einfach gehalten (Plattform für Freunde): kein Login; wer den Raumcode kennt, kann einem Online-Raum
+  beitreten – die Spielleitung kann Geräte entfernen.

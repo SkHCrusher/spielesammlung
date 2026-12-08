@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { DROPS_PER_TURN, GOLD_VALUE, MuenzschieberGame, START_COINS } from '../src/games/muenzschieber/game.js';
 import {
-  COIN_R, EDGE, FPS, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, type Coin,
+  COIN_R, DROP_Y, EDGE, FPS, landsOnBar, MAX_Z, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, TEETER,
+  type Coin,
 } from '../src/games/muenzschieber/physics.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b']);
@@ -24,6 +25,7 @@ function coin(id: number, x: number, y: number, gold = false): Coin {
 
 function startedGame(names = ['Anna'], { rounds = 5, bots = 0 } = {}) {
   const game = new MuenzschieberGame(first);
+  game.now = () => 0; // Schieber steht beim Einwurf ganz hinten – Tests mit anderer Stellung stellen die Uhr selbst
   names.forEach((name, i) => assert.equal(game.addSeat(i % 2 === 0 ? 'dev-a' : 'dev-b', name), null));
   for (let i = 0; i < bots; i++) game.addBot('dev-a');
   assert.equal(game.setSetting('rounds', rounds), null);
@@ -72,10 +74,121 @@ describe('Münzschieber: Physik', () => {
     assert.deepEqual(ra.falls, []);
     assert.deepEqual(a, b);
     assert.deepEqual(ra.recording, rb.recording);
-    assert.equal(ra.recording!.frames.length, PERIOD * FPS + 1);
+    // ein halber Hub bis ganz vorne, dann rollt es kurz aus
+    assert.equal(ra.recording!.frames.length, Math.ceil((PERIOD / 2 + 0.4) * FPS) + 1);
+    assert.equal(ra.recording!.start, 0);
+    assert.deepEqual(ra.recording!.bar, []);
     assert.deepEqual(ra.recording!.ids, [1], 'nur die bewegte Münze wird aufgezeichnet');
     assert.equal(ra.recording!.frames[0].length, 2);
     assert.deepEqual(a.slice(1).map((c) => [c.x, c.y]), [[0.2, 1.1], [0.8, 1.15]]);
+  });
+
+  test('Münze auf dem Balken: fährt mit, wird beim Zurückfahren abgestreift und dann angeschoben', () => {
+    const start = PERIOD * 0.3; // Schieber fährt gerade vor und steht schon unter der Einwurfstelle
+    assert.equal(landsOnBar(start), true);
+    assert.equal(landsOnBar(0), false, 'ganz hinten landet die Münze direkt auf der Fläche');
+    const coins = [{ ...coin(1, 0.5, DROP_Y), onBar: true }, ...chain(0.5).map((c, i) => coin(i + 2, c.x, c.y))];
+    const { falls, recording } = simulate(coins, true, start);
+    const rec = recording!;
+    assert.ok(Math.abs(rec.start - start) < 0.01);
+    const [[id, landed]] = rec.bar;
+    assert.equal(id, 1);
+    // Bilder aufsummieren: y der eingeworfenen Münze je Bild
+    const n = rec.ids.indexOf(1);
+    const ys: number[] = [];
+    rec.frames.reduce((sum, f) => { const next = sum.map((v, i) => v + f[i]); ys.push(next[2 * n + 1] / 1000); return next; }, rec.frames[0].map(() => 0));
+    const top = Math.max(...ys.slice(0, landed));
+    assert.ok(top > DROP_Y + 0.05, `fährt auf dem Balken mit nach vorne (${top})`);
+    // beim Abstreifen liegt sie wieder an der Einwurfstelle – der Balken ist unter ihr weggefahren
+    assert.ok(Math.abs(ys[landed] - DROP_Y) < 0.02, `abgestreift bei ${ys[landed]}`);
+    const landedAt = start + landed / FPS;
+    assert.ok(pusherAt(landedAt) <= DROP_Y - COIN_R + 0.02, 'Balken ist zurückgefahren');
+    assert.ok(landedAt > PERIOD / 2, 'erst beim Zurückfahren');
+    // danach schiebt der nächste Hub sie an – die Kette fällt vorne
+    assert.ok(ys.at(-1)! > PUSHER_BACK + PUSHER_STROKE, 'nach vorne geschoben');
+    assert.ok(falls.length >= 1 && falls.every((f) => f.side === 'front' && f.frame > landed));
+    assert.equal(coins.some((c) => c.onBar), false);
+  });
+
+  test('gleiches Ergebnis, egal wann eingeworfen wird – nur der Weg dauert unterschiedlich lang', () => {
+    const run = (start: number) => {
+      const coins = [{ ...coin(1, 0.5, DROP_Y), onBar: landsOnBar(start) }, ...chain(0.5).map((c, i) => coin(i + 2, c.x, c.y))];
+      const { falls, recording } = simulate(coins, true, start);
+      return { falls: falls.length, seconds: (recording!.frames.length - 1) / FPS };
+    };
+    const results = [0, 0.3, 0.6, 1.2, 1.8, 2.2].map(run);
+    assert.ok(results.every((r) => r.falls === results[0].falls && r.falls >= 1), JSON.stringify(results));
+    assert.ok(results.every((r) => r.seconds <= PERIOD * 1.5 + 0.5), 'nie viel länger als anderthalb Hübe');
+  });
+
+  /**
+   * Dichter Fächer aus sich berührenden Münzen: von einer einzelnen Münze hinten (id 1) aus wird er
+   * nach vorne breiter – wer sie schiebt, müsste alle mitbewegen.
+   */
+  function fan(columns: number): Coin[] {
+    const coins: Coin[] = [];
+    let id = 0;
+    const dx = 2 * COIN_R * Math.cos(Math.PI / 6);
+    const half = (columns - 1) / 2;
+    for (const c of [0, ...Array.from({ length: half }, (_, i) => [i + 1, -(i + 1)]).flat()]) {
+      for (let y = 0.5 + Math.abs(c) * COIN_R; y <= 1.1; y += 2 * COIN_R) coins.push(coin(++id, 0.5 + c * dx, y));
+    }
+    return coins;
+  }
+
+  test('Druck: vor einem dichten Feld schiebt sich die Münze obendrauf, statt alles anzuschieben', () => {
+    const coins = [...fan(7), coin(999, 0.5, DROP_Y)];
+    const before = new Map(coins.map((c) => [c.id, c.y]));
+    const { falls, recording } = simulate(coins, true);
+    const dropped = coins.find((c) => c.id === 999)!;
+    assert.equal(dropped.z, 1, 'liegt eine Lage höher');
+    assert.deepEqual(falls, []);
+    assert.ok(coins.every((c) => c.id === 999 || Math.abs(c.y - before.get(c.id)!) < 0.02), 'das Feld bleibt liegen');
+    // liegt auf der Münze, gegen die sie geschoben wurde
+    const onto = coins.find((c) => c.id === 1)!;
+    assert.ok(Math.hypot(dropped.x - onto.x, dropped.y - onto.y) < 2 * COIN_R - 0.01);
+    const rec = recording!;
+    assert.equal(rec.z[rec.ids.indexOf(999)], 0, 'startet auf der Fläche');
+    const lift = rec.lifts.find(([, id]) => id === 999)!;
+    assert.equal(lift[2], 1);
+    assert.ok(lift[0] > 0 && lift[0] < rec.frames.length);
+  });
+
+  test('wenig Widerstand: eine schmale Bahn wird einfach geschoben – niemand liegt obenauf', () => {
+    const coins = [...fan(1), coin(999, 0.5, DROP_Y)];
+    const { recording } = simulate(coins, true);
+    assert.ok(coins.every((c) => c.z === 0));
+    assert.deepEqual(recording!.lifts, []);
+    assert.ok(coins.find((c) => c.id === 1)!.y > 0.53, 'die Bahn ist vorgerückt');
+  });
+
+  test('obere Münzen fahren mit; fällt ihre Unterlage über die Kante, rutschen sie herunter', () => {
+    const lane = chain(0.5).map((c, i) => coin(i + 2, c.x, c.y));
+    const front = lane.at(-1)!;
+    const rider = { ...coin(500, 0.5, front.y - 0.04), z: 1 }; // liegt auf der vordersten Münze
+    const mid = lane[2];
+    const passenger = { ...coin(501, 0.5, mid.y), z: 1 }; // liegt mitten in der Bahn obenauf
+    const coins = [coin(1, 0.5, DROP_Y), ...lane, rider, passenger];
+    const midStart = mid.y;
+    const { falls, recording } = simulate(coins, true);
+    assert.ok(falls.some((f) => f.id === front.id), 'die vorderste fällt');
+    // der Mitfahrer in der Mitte ist genauso weit vorgerückt wie seine Unterlage und liegt weiter oben
+    assert.equal(passenger.z, 1);
+    assert.ok(mid.y - midStart > 0.05);
+    assert.ok(Math.abs(passenger.y - mid.y) < 0.01);
+    // die vordere obere Münze: Unterlage weg → heruntergerutscht (oder gleich mit über die Kante)
+    const slid = recording!.lifts.some(([, id, z]) => id === 500 && z === 0);
+    assert.ok(slid || falls.some((f) => f.id === 500));
+    assert.ok(coins.every((c) => c.id !== 500 || c.z === 0));
+  });
+
+  test('an der Kante kippeln Münzen und fallen erst später', () => {
+    const coins = [coin(1, 0.5, EDGE - TEETER * 0.95), coin(2, 0.3, EDGE - TEETER * 2)];
+    const { falls, recording } = simulate(coins, true);
+    assert.deepEqual(falls.map((f) => [f.id, f.side]), [[1, 'front']]);
+    assert.ok(falls[0].frame > FPS * 1.5, `fällt erst nach ${falls[0].frame} Bildern`);
+    assert.ok(recording!.frames.length > (PERIOD / 2 + 0.4) * FPS + 2, 'die Rechnung läuft so lange weiter');
+    assert.deepEqual(coins.map((c) => c.id), [2], 'wer etwas weiter hinten liegt, bleibt');
   });
 
   test('Aufzeichnung: gefallene Münzen mit Bildnummer und Seite', () => {
@@ -166,6 +279,53 @@ describe('Münzschieber: Ablauf', () => {
     assert.equal(v.ranking.length, 2);
     assert.ok(v.ranking[0].total >= v.ranking[1].total);
     assert.equal(v.ranking.find((r) => r.seatId === seatId(game))!.total, v.players[seatId(game)].coins);
+  });
+
+  test('Spieldauer „Offen“: keine Rundengrenze – Schluss, wenn die Münzen alle sind', () => {
+    const game = startedGame(['Anna'], { rounds: 0 });
+    game.setCoins([]);
+    for (let turn = 0; turn < 7; turn++) for (let d = 0; d < DROPS_PER_TURN; d++) assert.equal(drop(game, 0.5), null);
+    let v = view(game);
+    assert.equal(v.phase, 'playing', 'nach 7 Runden geht es weiter');
+    assert.equal(v.rounds, 0);
+    assert.equal(v.round, 8);
+    game.setCoins([]);
+    game.setSupply(seatId(game), 1);
+    assert.equal(drop(game, 0.5), null); // letzte Münze, leere Fläche → nichts zurück
+    v = view(game);
+    assert.equal(v.phase, 'finished');
+    assert.equal(v.ranking.length, 1);
+  });
+
+  test('viele Einwürfe: Münzen schieben sich aufeinander, liegen aber immer auf etwas', () => {
+    const game = startedGame(['Anna'], { rounds: 0 });
+    let seed = 3;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    let clock = 0;
+    game.now = () => clock;
+    let lifts = 0;
+    let gain = 0;
+    for (let i = 0; i < 40; i++) {
+      game.setSupply(seatId(game), 5);
+      game.forceGold(false);
+      clock += 500 + rnd() * 3000; // der Schieber steht bei jedem Einwurf woanders
+      assert.equal(drop(game, rnd()), null);
+      const v = view(game);
+      const d = v.lastDrop!;
+      lifts += d.recording.lifts.filter(([, , z]) => z > 0).length;
+      gain += d.gain;
+      assert.equal(d.recording.z.length, d.recording.ids.length);
+      assert.ok(d.recording.frames.length <= (PERIOD * 4 + 1) * FPS, 'kein Einwurf dauert ewig');
+      const coins = v.coins.map(([, x, y, , z]) => ({ x: x / 1000, y: y / 1000, z }));
+      for (const c of coins) {
+        assert.ok(c.z >= 0 && c.z <= MAX_Z);
+        assert.ok(c.y <= EDGE + 0.001 && c.y >= PUSHER_BACK + COIN_R - 0.001);
+        if (c.z > 0) assert.ok(coins.some((u) => u.z === c.z - 1 && Math.hypot(u.x - c.x, u.y - c.y) < 2 * COIN_R), 'obere Münze liegt auf einer unteren');
+      }
+    }
+    assert.ok(lifts >= 3, `aufgeschoben: ${lifts}`);
+    assert.ok(gain >= 10, `gewonnen: ${gain}`);
+    assert.ok(view(game).coins.some(([, , , , z]) => z > 0), 'es liegen Münzen obenauf');
   });
 
   test('ohne Münzen setzt man aus; haben alle keine mehr, ist Schluss', () => {

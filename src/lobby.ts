@@ -4,7 +4,7 @@
 
 import { getGame, isMode } from './games/registry.js';
 import type { ActionResult } from './games/table.js';
-import { MAX_PLAYERS, RoomStore, sanitizeName, type Room } from './rooms.js';
+import { MAX_PLAYERS, publicId, RoomStore, sanitizeName, text, type Room } from './rooms.js';
 
 export type AckResponse = { ok: true; code?: string; game?: string } | { ok: false; error: string };
 export type Ack = (response: AckResponse) => void;
@@ -15,7 +15,34 @@ export interface ClientLink {
   leave(code: string): void;
   /** Die Spielleitung hat dieses Gerät aus dem Raum entfernt. */
   kicked?(code: string): void;
+  /** Adresse des Geräts – für Grenzen gegen Durchprobieren von Raumcodes und Massen-Anlegen von Räumen. */
+  ip?: string;
 }
+
+/** Zählt Ereignisse je Schlüssel in einem Zeitfenster (z. B. Fehlversuche je Adresse pro Minute). */
+export class Limiter {
+  private hits = new Map<string, { count: number; until: number }>();
+
+  constructor(private readonly max: number, private readonly windowMs: number) {}
+
+  /** Ist die Grenze schon erreicht? */
+  blocked(key: string, now = Date.now()): boolean {
+    const hit = this.hits.get(key);
+    return !!hit && hit.until > now && hit.count >= this.max;
+  }
+
+  note(key: string, now = Date.now()): void {
+    if (this.hits.size > 10_000) for (const [k, h] of this.hits) if (h.until <= now) this.hits.delete(k);
+    const hit = this.hits.get(key);
+    if (hit && hit.until > now) hit.count++;
+    else this.hits.set(key, { count: 1, until: now + this.windowMs });
+  }
+}
+
+const TOO_MANY = 'Zu viele Versuche – bitte warte einen Moment.';
+/** Nachrichten je Verbindung: so viele auf einmal, danach so viele pro Sekunde. */
+const BURST = 60;
+const PER_SECOND = 20;
 
 export interface LobbyOptions {
   /** Pause zwischen zwei Schritten eines Computer-Spielers (Animation + „Nachdenken“). */
@@ -27,10 +54,15 @@ export function roomState(room: Room, rooms: RoomStore) {
     code: room.code,
     type: room.type,
     mode: room.mode,
-    hostId: room.hostId,
-    players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected })),
-    game: room.game.view(rooms.connectedIds(room)),
+    // Nach außen nur öffentliche Kennungen – nie die Geräte-IDs selbst (siehe publicId)
+    hostId: room.hostId && publicId(room.hostId),
+    players: [...room.players.values()].map((p) => ({ id: publicId(p.id), name: p.name, connected: p.connected })),
+    game: publicView(room.game.view(rooms.connectedIds(room))),
   };
+}
+
+function publicView<V extends { seats: { ownerId: string }[] }>(view: V): V {
+  return { ...view, seats: view.seats.map((s) => ({ ...s, ownerId: publicId(s.ownerId) })) };
 }
 
 export class Lobby {
@@ -40,6 +72,9 @@ export class Lobby {
   /** Je Raum und Gerät: Funktionen, die die offenen Verbindungen aus dem Raum werfen. */
   private evictors = new Map<string, Set<() => void>>();
   private readonly botDelayMs: number;
+  /** Fehlgeschlagene Beitritte je Adresse (Raumcodes durchprobieren) und neue Räume je Adresse. */
+  private readonly joinFails = new Limiter(20, 60_000);
+  private readonly creates = new Limiter(120, 60_000);
 
   constructor(
     readonly rooms: RoomStore,
@@ -84,6 +119,18 @@ export class Lobby {
   connect(clientId: string, link: ClientLink) {
     let current: Room | undefined;
     const key = (room: Room) => `${room.code}:${clientId}`;
+    const ip = link.ip ?? 'unbekannt';
+    let tokens = BURST;
+    let refilled = Date.now();
+    /** Nachrichten-Bremse je Verbindung: wer den Server flutet, wird ignoriert. */
+    const allowed = (): boolean => {
+      const now = Date.now();
+      tokens = Math.min(BURST, tokens + ((now - refilled) / 1000) * PER_SECOND);
+      refilled = now;
+      if (tokens < 1) return false;
+      tokens--;
+      return true;
+    };
 
     /** Verbindung vom Raum lösen; liefert den Raum, wenn das Gerät jetzt ganz weg ist. */
     const detach = (): Room | undefined => {
@@ -138,6 +185,9 @@ export class Lobby {
         const name = sanitizeName(payload.name);
         // Für „zusammen an einem Gerät“ braucht das Gerät selbst keinen Namen.
         if (!name && mode !== 'local') return ack({ ok: false, error: 'Bitte gib deinen Namen ein.' });
+        if (this.creates.blocked(ip)) return ack({ ok: false, error: TOO_MANY });
+        this.creates.note(ip);
+        if (!this.rooms.makeSpace()) return ack({ ok: false, error: 'Gerade sind zu viele Räume offen – bitte versuche es später noch einmal.' });
 
         const room = this.rooms.create(definition, mode);
         enter(room, name ?? 'Gerät', mode !== 'local');
@@ -149,8 +199,12 @@ export class Lobby {
 
       'room:join': (payload, ack) => {
         if (!ack) return;
-        const room = this.rooms.get(String(payload.code ?? ''));
-        if (!room) return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
+        if (this.joinFails.blocked(ip)) return ack({ ok: false, error: TOO_MANY });
+        const room = this.rooms.get(text(payload.code));
+        if (!room) {
+          this.joinFails.note(ip);
+          return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
+        }
         if (room.banned.has(clientId)) return ack({ ok: false, error: 'Die Spielleitung hat dich aus diesem Raum entfernt.' });
         const known = room.players.has(clientId);
         // Automatischer Wiedereintritt beim Verbinden nur für Geräte, die schon im Raum waren.
@@ -201,7 +255,8 @@ export class Lobby {
     /** Eigene Plätze darf jede/r ändern, fremde nur die Spielleitung. */
     const seatAction = (handler: (room: Room, seatId: string, payload: Record<string, unknown>) => ActionResult) =>
       roomAction((room, payload) => {
-        const seatId = String(payload.seatId);
+        if (!room.players.has(clientId)) return 'Du bist nicht (mehr) in diesem Raum.';
+        const seatId = text(payload.seatId);
         const seat = room.game.seats.find((s) => s.id === seatId);
         if (!seat) return 'Diesen Platz gibt es nicht.';
         if (seat.ownerId !== clientId && !this.rooms.canLead(room, clientId)) return NOT_HOST;
@@ -209,20 +264,23 @@ export class Lobby {
       });
 
     Object.assign(handlers, {
-      'game:addSeat': roomAction((room, { name }) => withName(name, (n) => room.game.addSeat(clientId, n))),
+      'game:addSeat': roomAction((room, { name }) => (room.players.has(clientId)
+        ? withName(name, (n) => room.game.addSeat(clientId, n))
+        : 'Du bist nicht (mehr) in diesem Raum.')),
       'game:addBot': lead((room) => room.game.addBot(clientId)),
       'game:removeSeat': seatAction((room, seatId) => room.game.removeSeat(seatId)),
       'game:renameSeat': seatAction((room, seatId, { name }) => withName(name, (n) => room.game.renameSeat(seatId, n))),
       'game:shuffle': lead((room) => room.game.shuffleSeats()),
       'game:start': lead((room) => room.game.start()),
       'game:restart': lead((room) => room.game.restart()),
-      'game:setting': lead((room, { id, value }) => room.game.setSetting(String(id), Number(value))),
+      'game:setting': lead((room, { id, value }) => room.game.setSetting(text(id), typeof value === 'number' ? value : NaN)),
       'game:end': lead((room) => room.game.end()),
       // Spielleitung entfernt ein anderes Gerät samt seinen Plätzen aus dem Raum.
       'room:kick': lead((room, { playerId }) => {
-        const id = String(playerId);
+        // Der Client kennt andere Geräte nur unter ihrer öffentlichen Kennung
+        const id = [...room.players.keys()].find((p) => publicId(p) === text(playerId));
         if (id === clientId) return 'Du kannst dich nicht selbst entfernen – nutze „Verlassen“.';
-        if (!room.players.has(id)) return 'Dieses Gerät ist nicht (mehr) im Raum.';
+        if (!id) return 'Dieses Gerät ist nicht (mehr) im Raum.';
         for (const evictor of [...(this.evictors.get(`${room.code}:${id}`) ?? [])]) evictor();
         this.evictors.delete(`${room.code}:${id}`);
         this.connections.delete(`${room.code}:${id}`);
@@ -232,6 +290,7 @@ export class Lobby {
       // Spielzüge: Läuft das Spiel, darf nur das Gerät ziehen, das dran ist.
       'game:move': roomAction((room, payload) => {
         const game = room.game;
+        if (!room.players.has(clientId)) return 'Du bist nicht (mehr) in diesem Raum.';
         if (game.phase !== 'playing') return 'Das Spiel läuft nicht.';
         if (!game.canControl(clientId, this.rooms.connectedIds(room), payload)) {
           return game.isBotTurn() ? 'Der Computer ist gerade dran.' : 'Gerade ist jemand anderes dran.';
@@ -244,8 +303,18 @@ export class Lobby {
       handle: (event: string, payload: unknown, ack?: unknown) => {
         const handler = Object.hasOwn(handlers, event) ? handlers[event] : undefined;
         if (!handler) return;
+        if (!allowed()) {
+          if (typeof ack === 'function') (ack as Ack)({ ok: false, error: TOO_MANY });
+          return;
+        }
         const data = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
-        handler(data, typeof ack === 'function' ? (ack as Ack) : undefined);
+        // Was auch immer ein Client schickt: ein Fehler in einer Nachricht darf nie den Server beenden
+        try {
+          handler(data, typeof ack === 'function' ? (ack as Ack) : undefined);
+        } catch (error) {
+          console.error(`Fehler bei „${event}“:`, error);
+          if (typeof ack === 'function') (ack as Ack)({ ok: false, error: 'Das hat nicht geklappt.' });
+        }
       },
       disconnect: () => {
         const room = detach();

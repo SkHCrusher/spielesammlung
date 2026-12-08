@@ -365,6 +365,9 @@
     soloHint: 'Du allein gegen den Geber.',
     modeTexts: {
       solo: {
+        title: 'Alleine spielen',
+        lobbyTitle: 'Alleine spielen',
+        icon: Sammlung.ALONE_ICON,
         text: 'Du gegen den Kartengeber – Computer-Mitspieler auf Wunsch.',
         lobbyLead: 'Du spielst gegen den Geber. Computer-Mitspieler kannst du dazuholen.',
       },
