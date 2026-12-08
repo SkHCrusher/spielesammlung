@@ -2,40 +2,188 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
   <title>Spielesammlung</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <header class="topbar">
+    <a class="brand" href="/" id="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="#f6c453"/><circle cx="11" cy="11" r="2.6" fill="#1b1f27"/><circle cx="21" cy="21" r="2.6" fill="#1b1f27"/><circle cx="16" cy="16" r="2.6" fill="#1b1f27"/></svg>
+      <span>Spielesammlung</span>
+    </a>
+    <div class="room-tools" id="room-tools" hidden>
+      <button class="chip" id="share" title="Einladungslink teilen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 8a3 3 0 1 0-2.8-4M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8.6 13.5l6.8 3.4M15.4 7.1 8.6 10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Raum <strong id="room-code"></strong></span>
+      </button>
+      <button class="icon-btn" id="open-rules" title="Spielregeln">?</button>
+      <button class="icon-btn" id="leave" title="Raum verlassen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
   <main>
-    <h1>Spielesammlung</h1>
-    <p class="sub">Kleine Multiplayer-Spiele für zwischendurch.</p>
+    <!-- Startseite -->
+    <section id="home" class="view">
+      <div class="hero">
+        <h1>Spieleabend,<br><span class="accent">wo immer ihr seid.</span></h1>
+        <p class="lead">Allein, zu zweit an einem Handy oder mit Freunden über einen geteilten Link – alle sehen live, was passiert.</p>
+      </div>
 
-    <section id="lobby" class="card">
-      <label for="name">Dein Name</label>
-      <input id="name" maxlength="20" autocomplete="nickname" placeholder="z. B. Anna">
+      <div class="panel name-panel">
+        <label for="name">Wie heißt du?</label>
+        <input id="name" maxlength="20" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="done">
+      </div>
 
-      <button id="create" class="primary">Neuen Raum erstellen</button>
+      <div class="invite-panel panel" id="invite-panel" hidden>
+        <p>Du wurdest in Raum <strong id="invite-code"></strong> eingeladen.</p>
+        <button class="btn primary big" id="join-invite">Mitspielen</button>
+      </div>
 
-      <div class="join">
-        <input id="code" maxlength="4" placeholder="Raumcode" autocapitalize="characters">
-        <button id="join">Beitreten</button>
+      <h2 class="section-title">Spiele</h2>
+      <div class="game-grid">
+        <article class="game-card" data-game="wuerfel">
+          <div class="game-art" aria-hidden="true">
+            <span class="mini-die d5"></span><span class="mini-die d3 tilt"></span><span class="mini-die d6"></span>
+          </div>
+          <div class="game-info">
+            <h3>Würfelglück</h3>
+            <p>Fünf Würfel, drei Würfe, dreizehn Felder. Wer füllt den Block am besten?</p>
+            <p class="meta"><span>1–6 Personen</span><span>ca. 20–40 Min.</span></p>
+          </div>
+          <button class="btn primary" data-create="wuerfel">Neues Spiel</button>
+        </article>
+        <article class="game-card soon">
+          <div class="game-art soon-art" aria-hidden="true">+</div>
+          <div class="game-info">
+            <h3>Bald mehr</h3>
+            <p>Weitere Spiele sind in Arbeit.</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="panel join-panel">
+        <label for="code">Raumcode von Freunden?</label>
+        <div class="join-row">
+          <input id="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <button class="btn" id="join">Beitreten</button>
+        </div>
       </div>
       <p id="error" class="error" hidden></p>
     </section>
 
-    <section id="room" class="card" hidden>
-      <p class="code-line">Raum <strong id="room-code"></strong></p>
-      <button id="share">Einladungslink kopieren</button>
-      <h2>Mitspieler</h2>
-      <ul id="players"></ul>
-      <p class="hint">Spiele folgen bald.</p>
-      <button id="leave">Raum verlassen</button>
+    <!-- Einrichtung -->
+    <section id="setup" class="view" hidden>
+      <div class="setup-head">
+        <p class="eyebrow">Würfelglück</p>
+        <h1>Wer spielt mit?</h1>
+        <p class="lead small">Mehrere Personen an diesem Handy? Einfach unten hinzufügen. Wer ein eigenes Handy hat, bekommt den Link.</p>
+      </div>
+
+      <ol class="seat-list" id="seat-list"></ol>
+
+      <form class="panel add-seat" id="add-seat">
+        <label for="seat-name">Person an diesem Gerät hinzufügen</label>
+        <div class="join-row">
+          <input id="seat-name" maxlength="20" placeholder="Name" autocomplete="off" enterkeyhint="done">
+          <button class="btn" type="submit">Hinzufügen</button>
+        </div>
+      </form>
+
+      <div class="panel invite-box">
+        <div>
+          <p class="invite-title">Mit eigenem Handy mitspielen</p>
+          <p class="invite-link" id="invite-link"></p>
+        </div>
+        <button class="btn" id="share-setup">Link teilen</button>
+      </div>
+
+      <div class="setup-actions">
+        <button class="btn ghost" id="shuffle">Reihenfolge auslosen</button>
+        <button class="btn primary big" id="start">Spiel starten</button>
+      </div>
+      <p class="hint center" id="setup-hint"></p>
+    </section>
+
+    <!-- Spiel -->
+    <section id="game" class="view" hidden>
+      <div class="game-layout">
+        <div class="table-wrap">
+          <div class="felt" id="felt">
+            <div class="turn-banner" id="turn-banner"></div>
+            <div class="dice-row" id="dice"></div>
+            <div class="roll-row">
+              <button class="btn roll" id="roll">Würfeln</button>
+              <div class="rolls-left" id="rolls-left" aria-label="Verbleibende Würfe"></div>
+            </div>
+            <p class="table-hint" id="table-hint"></p>
+            <div class="option-chips" id="option-chips"></div>
+          </div>
+          <div class="players-strip" id="players-strip"></div>
+        </div>
+        <div class="sheet-wrap">
+          <div class="sheet" id="sheet"></div>
+          <p class="sheet-hint">Tippe auf einen Feldnamen für eine Erklärung.</p>
+        </div>
+      </div>
     </section>
 
     <p id="status" class="status">Verbinde …</p>
   </main>
+
+  <!-- Eintragen bestätigen -->
+  <div class="confirm-bar" id="confirm-bar" hidden>
+    <div class="confirm-text" id="confirm-text"></div>
+    <button class="btn ghost" id="confirm-cancel">Abbrechen</button>
+    <button class="btn primary" id="confirm-ok">Eintragen</button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="rules-dialog" class="dialog">
+    <form method="dialog">
+      <h2>So wird gespielt</h2>
+      <ul class="rules">
+        <li>Wer dran ist, hat bis zu <b>drei Würfe</b>. Nach jedem Wurf kannst du Würfel antippen, um sie zu <b>halten</b>.</li>
+        <li>Danach trägst du den Wurf in <b>ein freies Feld</b> deines Bogens ein. Passt nichts, streichst du ein Feld (0 Punkte).</li>
+        <li>Nach 13 Runden ist der Bogen voll. Die meisten Punkte gewinnen.</li>
+        <li><b>Bonus:</b> Kommst du oben (Einser bis Sechser) auf mindestens 63 Punkte, gibt es 35 Punkte extra. Faustregel: in jedem Feld dreimal die Augenzahl – das zeigt dir die Plus/Minus-Zahl im Bogen.</li>
+        <li><b>Joker:</b> Würfelst du einen weiteren Fünferpasch, obwohl das Feld schon belegt ist, musst du ihn ins passende obere Feld eintragen. Ist das voll, darfst du ihn unten beliebig nutzen – Full House und Straßen zählen dann voll.</li>
+      </ul>
+      <dl class="rules-table" id="rules-table"></dl>
+      <button class="btn primary">Alles klar</button>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" class="dialog small">
+    <form method="dialog" id="rename-form">
+      <h2>Namen ändern</h2>
+      <input id="rename-input" maxlength="20" autocomplete="off">
+      <div class="dialog-actions">
+        <button class="btn ghost" value="cancel" formnovalidate>Abbrechen</button>
+        <button class="btn primary" value="ok">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finish-dialog" class="dialog">
+    <div class="finish">
+      <p class="eyebrow">Spiel beendet</p>
+      <h2 id="winner-line"></h2>
+      <ol class="podium" id="podium"></ol>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="view-sheet">Bogen ansehen</button>
+        <button class="btn primary" id="play-again">Nochmal spielen</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/wuerfel.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
