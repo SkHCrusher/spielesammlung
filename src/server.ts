@@ -2,7 +2,7 @@ import { createGameServer } from './app.js';
 import { warmUp } from './games/muenzschieber/game.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
-const { httpServer, io } = createGameServer();
+const { httpServer, io, saves } = createGameServer();
 
 httpServer.listen(PORT, () => {
   console.log(`Spielesammlung läuft auf Port ${PORT}`);
@@ -12,7 +12,8 @@ httpServer.listen(PORT, () => {
 
 function shutdown(): void {
   io.close();
-  httpServer.close(() => process.exit(0));
+  // Letzte Spielstände noch fertig schreiben
+  httpServer.close(() => void saves.flush().finally(() => process.exit(0)));
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

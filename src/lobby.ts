@@ -4,9 +4,12 @@
 
 import { getGame, isMode } from './games/registry.js';
 import type { ActionResult } from './games/table.js';
+import type { SaveStore } from './saves.js';
 import { MAX_PLAYERS, publicId, RoomStore, sanitizeName, text, type Room } from './rooms.js';
 
-export type AckResponse = { ok: true; code?: string; game?: string } | { ok: false; error: string };
+export type AckResponse =
+  | { ok: true; code?: string; game?: string; save?: { summary: string; savedAt: number } | null }
+  | { ok: false; error: string };
 export type Ack = (response: AckResponse) => void;
 
 /** Was die Lobby von der Verbindung eines Geräts braucht. */
@@ -47,6 +50,8 @@ const PER_SECOND = 20;
 export interface LobbyOptions {
   /** Pause zwischen zwei Schritten eines Computer-Spielers (Animation + „Nachdenken“). */
   botDelayMs?: number;
+  /** Speicher für Spielstände („Alleine spielen“ später fortsetzen). */
+  saves?: SaveStore;
 }
 
 /** Zustand eines Raums für die Clients; `viewerId` = Gerät, für das er bestimmt ist (verdeckte Spiele). */
@@ -73,6 +78,7 @@ export class Lobby {
   /** Je Raum und Gerät: Funktionen, die die offenen Verbindungen aus dem Raum werfen. */
   private evictors = new Map<string, Set<() => void>>();
   private readonly botDelayMs: number;
+  private readonly saves?: SaveStore;
   /** Fehlgeschlagene Beitritte je Adresse (Raumcodes durchprobieren) und neue Räume je Adresse. */
   private readonly joinFails = new Limiter(20, 60_000);
   private readonly creates = new Limiter(120, 60_000);
@@ -83,12 +89,39 @@ export class Lobby {
     options: LobbyOptions = {},
   ) {
     this.botDelayMs = options.botDelayMs ?? 1100;
+    this.saves = options.saves;
   }
 
   /** Neuen Zustand an alle im Raum senden und ggf. den Computer-Spieler anstoßen. */
   broadcast(room: Room): void {
+    this.autosave(room);
     this.publish(room);
     this.scheduleBot(room);
+  }
+
+  /**
+   * „Alleine spielen“: Stand nach jedem Zug sichern, damit man später weiterspielen kann – auch
+   * nach einem Neustart des Servers. Ist das Spiel vorbei, ist auch der Stand erledigt.
+   */
+  private autosave(room: Room): void {
+    if (!this.saves?.enabled || room.mode !== 'alone' || !room.hostId) return;
+    if (room.game.phase === 'finished') {
+      if (room.saved !== undefined) this.saves.delete(room.hostId, room.type);
+      room.saved = undefined;
+      return;
+    }
+    const snapshot = room.game.snapshot();
+    if (!snapshot) return;
+    const text = JSON.stringify(snapshot.data);
+    if (text === room.saved) return;
+    room.saved = text;
+    this.saves.put(room.hostId, {
+      game: room.type,
+      name: room.players.get(room.hostId)?.name ?? '',
+      savedAt: Date.now(),
+      summary: snapshot.summary,
+      data: snapshot.data,
+    });
   }
 
   stop(): void {
@@ -183,7 +216,9 @@ export class Lobby {
         if (!isMode(mode) || !definition.modes.includes(mode)) {
           return ack({ ok: false, error: 'Diese Spielart gibt es für dieses Spiel nicht.' });
         }
-        const name = sanitizeName(payload.name);
+        // Weiterspielen: gespeicherter Stand dieses Geräts (nur „Alleine spielen“)
+        const save = mode === 'alone' && payload.continue === true ? this.saves?.get(clientId, definition.id) ?? null : null;
+        const name = sanitizeName(payload.name) ?? sanitizeName(save?.name);
         // Für „zusammen an einem Gerät“ braucht das Gerät selbst keinen Namen.
         if (!name && mode !== 'local') return ack({ ok: false, error: 'Bitte gib deinen Namen ein.' });
         if (this.creates.blocked(ip)) return ack({ ok: false, error: TOO_MANY });
@@ -192,6 +227,7 @@ export class Lobby {
 
         const room = this.rooms.create(definition, mode);
         enter(room, name ?? 'Gerät', mode !== 'local');
+        if (save && room.game.restore(save.data)) room.saved = JSON.stringify(save.data);
         // Gegen den Computer: so viele Computer-Mitspieler, wie das Spiel vorsieht. „Alleine“ bleibt allein.
         if (mode === 'solo') for (let i = 0; i < (definition.soloBots ?? 1); i++) room.game.addBot(clientId);
         ack({ ok: true, code: room.code, game: room.type });
@@ -221,6 +257,12 @@ export class Lobby {
         enter(room, name, room.mode === 'online');
         ack({ ok: true, code: room.code, game: room.type });
         this.broadcast(room);
+      },
+
+      // Gibt es für dieses Gerät einen gespeicherten Stand? (Für die Frage „Weiterspielen?“)
+      'save:info': (payload, ack) => {
+        const save = this.saves?.get(clientId, text(payload.game)) ?? null;
+        ack?.({ ok: true, save: save && { summary: save.summary, savedAt: save.savedAt } });
       },
 
       'room:leave': () => {

@@ -5,6 +5,9 @@ import { randomInt } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before } from 'node:test';
 import { chromium, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createGameServer } from '../../src/app.js';
 import { CATEGORIES } from '../../src/games/wuerfel/scoring.js';
 import { scriptedDice } from '../helpers.js';
@@ -14,7 +17,10 @@ export const dice = scriptedDice();
 // Würfe der Tests sind vorgegeben; der Computer-Gegner würfelt echt, sobald keine Vorgabe mehr da ist.
 const random = (min: number, max: number) =>
   min === 1 && max === 7 && dice.remaining() === 0 ? randomInt(min, max) : dice(min, max);
-const server = createGameServer({ random, botDelayMs: 120 });
+// Spielstände („Weiterspielen?“) landen in einem eigenen Ordner je Testlauf
+const dataDir = mkdtempSync(join(tmpdir(), 'spiele-e2e-'));
+const server = createGameServer({ random, botDelayMs: 120, dataDir });
+export const saves = server.saves;
 export const env = { url: '', browser: undefined as unknown as Browser };
 
 before(async () => {

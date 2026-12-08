@@ -187,6 +187,22 @@ export abstract class TableGame<View extends object = object> {
   }
 
   /**
+   * Spielstand zum Speichern (für „später weiterspielen“) samt Kurzbeschreibung – oder null, wenn
+   * das Spiel das nicht kann oder gerade nichts zu speichern ist.
+   */
+  snapshot(): { data: unknown; summary: string } | null {
+    return null;
+  }
+
+  /**
+   * Setzt einen gespeicherten Stand fort. Die Plätze stehen schon (Einrichtung); bei Erfolg läuft
+   * das Spiel. Die Daten kommen von der Platte – trotzdem alles prüfen, nichts ungeprüft übernehmen.
+   */
+  restore(_data: unknown): boolean {
+    return false;
+  }
+
+  /**
    * Zeigt dieses Spiel jedem Gerät etwas anderes (verdeckte Aufstellung, Handkarten …)? Dann
    * schickt der Server jedem Gerät seine eigene Ansicht statt einer für den ganzen Raum.
    */

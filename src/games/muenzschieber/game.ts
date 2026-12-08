@@ -168,6 +168,54 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.beginTurn();
   }
 
+  override snapshot(): { data: unknown; summary: string } | null {
+    if (this.phase !== 'playing') return null;
+    const total = this.seats.reduce((sum, s) => sum + this.player(s.id).coins, 0);
+    return {
+      summary: `${total} ${total === 1 ? 'Münze' : 'Münzen'} · Runde ${this.round}`,
+      data: {
+        v: 1,
+        rounds: this.settings.rounds,
+        round: this.round,
+        current: this.current,
+        dropsLeft: this.dropsLeft,
+        players: this.seats.map((s) => [this.player(s.id).coins, this.player(s.id).won]),
+        // Nach jedem Einwurf liegt alles still – Ort, Gold und Lage genügen
+        coins: this.coins.map((c) => [Math.round(c.x * 1e5) / 1e5, Math.round(c.y * 1e5) / 1e5, c.gold ? 1 : 0, c.z ?? 0]),
+      },
+    };
+  }
+
+  override restore(raw: unknown): boolean {
+    if (this.phase !== 'setup' || !raw || typeof raw !== 'object') return false;
+    const d = raw as Record<string, unknown>;
+    const whole = (v: unknown, min: number, max: number): v is number =>
+      typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+    const within = (v: unknown, min: number, max: number): v is number =>
+      typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+    if (d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.coins)) return false;
+    if (d.players.length !== this.seats.length || d.coins.length > 600) return false;
+    if (!whole(d.round, 1, 1e7) || !whole(d.current, 0, this.seats.length - 1) || !whole(d.dropsLeft, 1, DROPS_PER_TURN)) return false;
+    if (!d.players.every((p) => Array.isArray(p) && whole(p[0], 0, 1e7) && whole(p[1], 0, 1e9))) return false;
+    if (!d.coins.every((c) => Array.isArray(c) && within(c[0], 0, WIDTH) && within(c[1], 0, EDGE + 1)
+      && (c[2] === 0 || c[2] === 1) && whole(c[3], 0, 2))) return false;
+    if (typeof d.rounds !== 'number' || this.setSetting('rounds', d.rounds) !== null) return false;
+    const players = d.players as [number, number][];
+    if (players[d.current][0] <= 0) return false;
+
+    this.players = new Map(this.seats.map((s, i) => [s.id, { coins: players[i][0], won: players[i][1] }]));
+    this.coins = (d.coins as [number, number, 0 | 1, number][]).map(([x, y, gold, z]) => ({
+      id: this.nextId++, x, y, vx: 0, vy: 0, gold: gold === 1, z,
+    }));
+    this.round = d.round;
+    this.current = d.current;
+    this.dropsLeft = d.dropsLeft;
+    this.lastDrop = null;
+    this.busyUntil = 0;
+    this.phase = 'playing';
+    return true;
+  }
+
   protected onRestart(): void {
     this.coins = [];
     this.busyUntil = 0;
