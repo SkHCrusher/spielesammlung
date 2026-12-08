@@ -92,9 +92,10 @@
   box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(246, 196, 83, .6), 0 16px 18px -6px rgba(0, 0, 0, .5);
 }
 .held-tag {
-  position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%);
-  font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--accent); white-space: nowrap;
+  /* Nie breiter als der eigene Würfel – sonst laufen benachbarte Beschriftungen ineinander. */
+  position: absolute; left: 0; right: 0; bottom: -22px;
+  font-size: .66rem; font-weight: 800; letter-spacing: 0; text-align: center;
+  color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: clip;
 }
 .die.rolling { animation: tumble .16s linear infinite; }
 @keyframes tumble {
