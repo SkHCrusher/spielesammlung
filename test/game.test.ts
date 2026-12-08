@@ -80,6 +80,29 @@ describe('Einrichtung', () => {
     assert.deepEqual(game.seats.map((s) => s.name), ['B', 'C', 'D', 'A']);
   });
 
+  test('jeder Platz hat eine feste Farbe – auch nach dem Auslosen', () => {
+    const game = new WuerfelGame(scriptedDice());
+    for (const name of ['A', 'B', 'C', 'D']) game.addSeat('dev-a', name);
+    game.addBot('dev-a');
+    const colorOf = () => Object.fromEntries(game.view(ONLINE).seats.map((s) => [s.name, s.color]));
+    assert.deepEqual(colorOf(), { A: 0, B: 1, C: 2, D: 3, Robbi: 4 });
+    game.shuffleSeats();
+    assert.notEqual(game.seats[0].name, 'A');
+    assert.deepEqual(colorOf(), { A: 0, B: 1, C: 2, D: 3, Robbi: 4 }, 'Farben wandern mit');
+    // Freie Farbe wird wiederverwendet, keine doppelt
+    game.removeSeat(game.seats.find((s) => s.name === 'B')!.id);
+    game.addSeat('dev-b', 'E');
+    assert.equal(colorOf().E, 1);
+    game.addSeat('dev-b', 'F');
+    assert.equal(new Set(Object.values(colorOf())).size, 6);
+    // Neue Runde: gleiche Farben
+    game.start();
+    const before = colorOf();
+    game.phase = 'finished';
+    game.restart();
+    assert.deepEqual(colorOf(), before);
+  });
+
   test('starten braucht mindestens eine Person', () => {
     const game = new WuerfelGame();
     assert.match(game.start() ?? '', /mindestens eine/);

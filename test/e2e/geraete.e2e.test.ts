@@ -123,6 +123,22 @@ describe('Layout auf Handys', () => {
       // Halten per Antippen (Touch)
       await page.tap('#dice [data-die="0"]');
       await page.locator('#dice [data-die="0"].held').waitFor();
+      await page.tap('#dice [data-die="1"]');
+      await page.locator('#dice [data-die="1"].held').waitFor();
+      // „gehalten“ steht vollständig unter dem eigenen Würfel und überschneidet sich nicht
+      const tags = await page.$$eval('#dice .held-tag', (els) => els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const die = el.closest('.die')!.getBoundingClientRect();
+        return { left: r.left, right: r.right, dieLeft: die.left, dieRight: die.right, cut: el.scrollWidth > el.clientWidth };
+      }));
+      assert.equal(tags.length, 2);
+      for (const t of tags) {
+        assert.ok(!t.cut, 'Beschriftung „gehalten“ wird abgeschnitten');
+        assert.ok(t.left >= t.dieLeft - 0.5 && t.right <= t.dieRight + 0.5, 'Beschriftung breiter als der Würfel');
+      }
+      assert.ok(tags[0].right <= tags[1].left, 'Beschriftungen überschneiden sich');
+      await page.tap('#dice [data-die="1"]');
+      await page.locator('#dice [data-die="1"]:not(.held)').waitFor();
 
       // Feld im Bogen antippen → Bestätigungsleiste vollständig sichtbar
       await page.locator('#sheet [data-pick="sechser"]').scrollIntoViewIfNeeded();

@@ -16,6 +16,8 @@ export interface Seat {
   /** Gerät, dem der Platz gehört (bei Computer-Spielern das Gerät, das ihn hinzugefügt hat). */
   ownerId: string;
   bot: boolean;
+  /** Feste Farbe (Index in der Farbpalette des Clients); bleibt beim Auslosen erhalten. */
+  color: number;
 }
 
 export interface SeatLimits {
@@ -45,7 +47,7 @@ export abstract class TableGame<View extends object = object> {
       return `Es können höchstens ${this.limits.maxSeats} Personen mitspielen.`;
     }
     if (this.nameTaken(name)) return `„${name}“ spielt schon mit – bitte einen anderen Namen wählen.`;
-    this.seats.push({ id: `s${++seatCounter}`, name, ownerId, bot });
+    this.seats.push({ id: `s${++seatCounter}`, name, ownerId, bot, color: this.freeColor() });
     return null;
   }
 
@@ -158,10 +160,19 @@ export abstract class TableGame<View extends object = object> {
         name: s.name,
         ownerId: s.ownerId,
         bot: s.bot,
+        color: s.color,
         ownerConnected: s.bot || connected.has(s.ownerId),
       })),
       ...this.gameView(connected),
     };
+  }
+
+  /** Kleinste Farbe, die noch niemand hat. */
+  private freeColor(): number {
+    const used = new Set(this.seats.map((s) => s.color));
+    let color = 0;
+    while (used.has(color)) color++;
+    return color;
   }
 
   private nameTaken(name: string, exceptSeatId?: string): boolean {
