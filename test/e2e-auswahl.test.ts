@@ -16,6 +16,7 @@ describe('Auswahl der Browser-Tests', () => {
     assert.equal(gameOf('test/e2e/wuerfel-geraete.e2e.test.ts'), 'wuerfel');
     assert.equal(gameOf('src/games/table.ts'), null);
     assert.equal(gameOf('public/app.js'), null);
+    assert.equal(gameOf('test/e2e/wuerfel-geraete.ts'), 'wuerfel');
     assert.equal(gameOf('test/e2e/setup.ts'), null);
   });
 

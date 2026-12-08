@@ -1,4 +1,5 @@
-// Layout-Prüfung auf vielen Handys: kleine iPhones, große iPhones, Querformat und Klapp-Handys.
+// Layout-Prüfung auf vielen Handys – gemeinsame Prüfschritte. Die Gerätelisten stehen in den
+// Testdateien wuerfel-geraete-*.e2e.test.ts (aufgeteilt, damit sie in der CI parallel laufen).
 // Mit E2E_SCREENSHOTS=<ordner> werden zusätzlich Bildschirmfotos gespeichert.
 
 import assert from 'node:assert/strict';
@@ -8,26 +9,6 @@ import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import { addSeat, createRoom, env, phone, roll, startGame } from './setup.js';
 
-const DEVICES = [
-  'iPhone SE',
-  'iPhone SE (3rd gen)',
-  'iPhone 13 Mini',
-  'iPhone 15',
-  'iPhone 16e',
-  'iPhone 17',
-  'iPhone 17 Pro',
-  'iPhone Air',
-  'iPhone 17 Pro Max',
-  'iPhone 17 landscape',
-  'iPhone 17 Pro landscape',
-  'iPhone SE landscape',
-  'iPhone 17 Pro Max landscape',
-  'Galaxy Z Fold 7 Cover',
-  'Galaxy Z Fold 7',
-  'Galaxy Z Flip 7',
-  'Galaxy Z Flip 7 Cover',
-  'Pixel 7',
-] as const;
 
 const shotDir = process.env.E2E_SCREENSHOTS;
 if (shotDir) mkdirSync(shotDir, { recursive: true });
@@ -48,8 +29,9 @@ async function fullyVisible(page: Page, selector: string) {
   });
 }
 
-describe('Layout auf Handys', () => {
-  for (const name of DEVICES) {
+export function layoutTests(title: string, deviceNames: readonly string[]) {
+ describe(title, () => {
+  for (const name of deviceNames) {
     test(name, async () => {
       const descriptor = devices[name];
       assert.ok(descriptor, `Gerät ${name} unbekannt`);
@@ -188,3 +170,4 @@ describe('Layout auf Handys', () => {
     });
   }
 });
+}

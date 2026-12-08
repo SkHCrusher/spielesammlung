@@ -41,7 +41,7 @@ Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fü
   Rechte („wer ist dran“), Offline/Rückkehr
 - `test/e2e/wuerfel.e2e.test.ts` – Oberfläche: Regal und Spielseite, alle drei Spielarten, zwei Geräte,
   Einladungslink und Code, komplette Partie, Neuladen
-- `test/e2e/wuerfel-geraete.e2e.test.ts` – Layout auf 15 Geräten (iPhone SE bis Pro Max, Querformat, Galaxy Z Fold/Flip):
+- `test/e2e/wuerfel-geraete-hoch.e2e.test.ts` / `wuerfel-geraete-quer.e2e.test.ts` – Layout auf 18 Geräten (iPhone SE bis Pro Max, Querformat, Galaxy Z Fold/Flip, Pixel; Prüfschritte in `wuerfel-geraete.ts`):
   kein seitlicher Überlauf, Würfeln-Knopf ohne Scrollen sichtbar, Antippen, Bestätigungsleiste, Ergebnis-Dialog
 - Browser wählen mit `E2E_BROWSER=webkit` (Safari-Engine), Bildschirmfotos mit `E2E_SCREENSHOTS=ordner`
 - GitHub Actions (`.github/workflows/ci.yml`) führt alles bei jedem Pull Request aus – Browser-Tests in
