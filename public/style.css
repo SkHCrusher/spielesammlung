@@ -53,7 +53,14 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   border-bottom: 1px solid var(--panel-border);
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; letter-spacing: -.01em; }
-.brand svg { width: 28px; height: 28px; }
+.brand svg { width: 28px; height: 28px; flex: none; }
+/* Der Schriftzug darf schrumpfen – die Raum-Knöpfe haben Vorrang (Safari rendert etwas breiter). */
+.brand { min-width: 0; }
+.brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-tools { flex: none; }
+@media (max-width: 520px) {
+  body[data-view="lobby"] .brand span, body[data-view="play"] .brand span { display: none; }
+}
 .room-tools { display: flex; align-items: center; gap: 8px; }
 .chip {
   display: inline-flex; align-items: center; gap: 8px;

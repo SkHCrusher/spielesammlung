@@ -81,6 +81,15 @@ describe('Layout auf Handys', () => {
       assert.equal(codeLines, 1, 'Raumcode in einer Zeile');
       const chipHeight = await page.$eval('#room-tools .chip', (el) => el.getBoundingClientRect().height);
       assert.ok(chipHeight < 44, `Raumcode bricht um (${chipHeight}px hoch)`);
+      // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium
+      const topbarSlack = await page.evaluate(() => {
+        const bar = document.querySelector('.topbar')!;
+        const style = getComputedStyle(bar);
+        const inner = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const used = [...bar.children].reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + parseFloat(style.columnGap);
+        return inner - used;
+      });
+      assert.ok(topbarSlack >= 16, `Kopfzeile zu knapp (${topbarSlack.toFixed(1)}px Luft)`);
       await shot(page, name, '2-einrichtung', true);
 
       // Spiel
