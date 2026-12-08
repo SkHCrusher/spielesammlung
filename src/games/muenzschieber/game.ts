@@ -105,6 +105,11 @@ function startLayout(): { x: number; y: number; z: number }[] {
   return warmLayout;
 }
 
+/** Startaufstellung vorab rechnen (dauert etwa eine Sekunde) – sonst hakt der erste Spielstart. */
+export function warmUp(): void {
+  startLayout();
+}
+
 export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   private coins: Coin[] = [];
   private nextId = 1;

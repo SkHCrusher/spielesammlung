@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createGameServer } from '../src/app.js';
+import { warmUp } from '../src/games/muenzschieber/game.js';
 import { publicId } from '../src/rooms.js';
 import { scriptedDice } from './helpers.js';
 
@@ -29,6 +30,7 @@ let url = '';
 const sockets: Socket[] = [];
 
 before(async () => {
+  warmUp(); // wie beim Serverstart: die Startaufstellung des Münzschiebers steht, bevor jemand spielt
   await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
 });
