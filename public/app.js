@@ -248,9 +248,29 @@ window.Sammlung = (() => {
     $('modes').innerHTML = modes.map((mode) => `
       <button class="mode" data-mode="${mode}" type="button">
         <span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MODES[mode].icon}</svg></span>
-        <span class="mode-text"><strong>${MODES[mode].title}</strong><span>${MODES[mode].text}</span></span>
+        <span class="mode-text"><strong>${MODES[mode].title}</strong><span>${modeText(gameId, mode, 'text')}</span></span>
         <span class="mode-go" aria-hidden="true">→</span>
       </button>`).join('');
+  }
+
+  /** Texte einer Spielart – ein Spiel kann sie anpassen (module.modeTexts). */
+  function modeText(gameId, mode, key) {
+    return games[gameId]?.modeTexts?.[mode]?.[key] ?? MODES[mode][key];
+  }
+
+  /** Einstellungen des Spiels (z. B. Spieldauer): wählt die Spielleitung, alle sehen sie. */
+  function renderSettings(game, host) {
+    const specs = game.settingSpecs ?? [];
+    $('lobby-settings').hidden = specs.length === 0;
+    $('lobby-settings').innerHTML = specs.map((spec) => `
+      <div class="setting">
+        <span class="setting-label">${esc(spec.label)}</span>
+        <div class="segmented" role="group" aria-label="${esc(spec.label)}">
+          ${spec.options.map((o) => `<button type="button" class="${game.settings[spec.id] === o.value ? 'on' : ''}"
+            data-setting="${esc(spec.id)}" data-value="${o.value}" ${host ? '' : 'disabled'}
+            aria-pressed="${game.settings[spec.id] === o.value}">${esc(o.label)}</button>`).join('')}
+        </div>
+      </div>`).join('');
   }
 
   /** Fragt einmal nach dem Namen und merkt ihn sich. */
@@ -345,7 +365,7 @@ window.Sammlung = (() => {
     const info = catalog.find((g) => g.id === state.type);
     $('lobby-game').textContent = info?.title ?? '';
     $('lobby-title').textContent = mode.lobbyTitle;
-    $('lobby-lead').textContent = mode.lobbyLead;
+    $('lobby-lead').textContent = modeText(state.type, state.mode, 'lobbyLead');
 
     const online = state.mode === 'online';
     $('invite-box').hidden = !online;
@@ -383,11 +403,12 @@ window.Sammlung = (() => {
     $('add-bot').lastChild.textContent = solo ? ' Noch ein Computer' : ' Computer dazu';
     $('shuffle').hidden = n < 2 || !host;
     $('start').hidden = !host;
+    renderSettings(game, host);
     $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
     const humans = game.seats.filter((s) => !s.bot).length;
     const bots = n - humans;
     $('lobby-hint').textContent = n === 0 ? ''
-      : n === 1 ? (bots ? 'Ohne Menschen geht es nicht.' : 'Eine Person – du spielst allein auf Rekordjagd.')
+      : n === 1 ? (bots ? 'Ohne Menschen geht es nicht.' : games[state.type]?.soloHint ?? 'Eine Person – du spielst allein auf Rekordjagd.')
       : `${humans} ${humans === 1 ? 'Person' : 'Personen'}${bots ? ` und ${bots} Computer` : ''}`;
     if (!host) $('lobby-hint').textContent = `${app.hostName()} leitet das Spiel und startet, sobald alle da sind.`;
   }
@@ -451,8 +472,9 @@ window.Sammlung = (() => {
     const winners = ranking.filter((r) => r.total === best).map((r) => app.seatName(r.seatId));
     const humans = game.seats.filter((s) => !s.bot);
     const solo = game.seats.length === 1;
+    const unit = games[app.room.type]?.unit ?? 'Punkte';
     $('winner-line').textContent = solo
-      ? `${best} Punkte!`
+      ? `${best} ${unit}!`
       : winners.length > 1 ? `${winners.join(' & ')} gewinnen!`
       : humans.length === 1 && winners[0] === humans[0].name ? 'Du hast gewonnen!'
       : `${winners[0]} gewinnt!`;
@@ -528,6 +550,10 @@ window.Sammlung = (() => {
       if (await app.emit('game:shuffle')) app.toast('Reihenfolge ausgelost');
     });
     $('start').addEventListener('click', () => app.emit('game:start'));
+    $('lobby-settings').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-setting]');
+      if (button && !button.disabled) app.emit('game:setting', { id: button.dataset.setting, value: Number(button.dataset.value) });
+    });
     $('share-lobby').addEventListener('click', () => app.share());
     $('share').addEventListener('click', () => app.share());
     $('open-rules').addEventListener('click', () => {

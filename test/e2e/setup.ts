@@ -47,8 +47,8 @@ export async function phone(options: BrowserContextOptions): Promise<TestPage> {
 export type Mode = 'solo' | 'local' | 'online';
 
 /** Regal → Würfelglück → Spielart wählen → Einrichtung. Bei „local“ wird `name` als erste Person eingetragen. */
-export async function createRoom(page: Page, name: string, mode: Mode = 'online') {
-  await page.goto(`${env.url}/wuerfel`);
+export async function createRoom(page: Page, name: string, mode: Mode = 'online', game = 'wuerfel') {
+  await page.goto(`${env.url}/${game}`);
   await page.click(`#modes [data-mode="${mode}"]`);
   if (mode === 'local') {
     await page.locator('#lobby:not([hidden])').waitFor();
@@ -68,7 +68,8 @@ export async function addSeat(page: Page, name: string) {
 
 export async function startGame(page: Page) {
   await page.click('#start');
-  await page.locator('#play:not([hidden]) #felt').waitFor();
+  // Spielansicht ist da (gleich welches Spiel)
+  await page.locator('#play:not([hidden]) > *').first().waitFor();
 }
 
 /** Würfelt mit vorgegebenen Augen und wartet, bis die Animation vorbei ist. */
@@ -82,14 +83,20 @@ export async function roll(page: Page, values: number[]) {
 export const pipCounts = (page: Page) =>
   page.$$eval('#dice .die', (els) => els.map((el) => el.querySelectorAll('.pip').length));
 
+/** Der Raum, in dem die Seite gerade ist – direkt auf dem Server (für Testaufbauten). */
+export async function serverRoom(page: Page) {
+  const code = await page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
+  const room = server.rooms.get(code);
+  if (!room) throw new Error(`Raum ${code} nicht gefunden`);
+  return room;
+}
+
 /**
  * Spielt Züge direkt auf dem Server (ohne Oberfläche), damit Tests einer ganzen Partie schnell
  * zum Ende kommen: je Zug einmal würfeln (`diceFor(zug)`) und ins erste freie Feld eintragen.
  */
 export async function fastForward(page: Page, turns: number, diceFor: (turn: number) => number[]) {
-  const code = await page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
-  const room = server.rooms.get(code);
-  if (!room) throw new Error(`Raum ${code} nicht gefunden`);
+  const room = await serverRoom(page);
   for (let turn = 0; turn < turns; turn++) {
     dice.push(...diceFor(turn));
     const error = room.game.move('roll', {});

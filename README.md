@@ -25,6 +25,15 @@ Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fü
   mit Plus/Minus zum Soll, Erklärung per Tipp auf den Feldnamen.
 - Ist ein Gerät offline, dürfen die anderen dessen Züge übernehmen, damit das Spiel nicht hängt.
 
+### Einundzwanzig
+Alle gegen den Kartengeber: näher an 21 als der Geber, ohne darüber. 6 Decks, Start mit 1000 Chips,
+Mindesteinsatz 10.
+- Einsätze setzen alle gleichzeitig; dann reihum Karte, Halten, Verdoppeln, Teilen (bis 4 Hände, geteilte Asse je eine Karte).
+- Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2.
+- Spieldauer stellt die Spielleitung in der Lobby ein: 5/10/20 Runden oder offen (Spielleitung beendet).
+  Wer unter 10 Chips fällt, setzt aus. Die meisten Chips gewinnen.
+- Computer-Mitspieler und ★ Tipp nach der Grundstrategie.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -65,12 +74,15 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/table.ts` – gemeinsamer Spielkern `TableGame`: Plätze (Mensch/Computer), Reihenfolge, wer dran ist, wer ziehen darf
 - `src/games/registry.ts` – Spieleregal: Name, Beschreibung, Personenzahl, erlaubte Spielarten
 - `src/games/wuerfel/` – Würfelglück: `scoring.ts` (Wertung), `game.ts` (Spielablauf), `bot.ts` (Computer-Gegner)
+- `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
 
 ### Neues Spiel hinzufügen
 1. `src/games/<spiel>/game.ts`: von `TableGame` erben (`move`, `botStep`, `gameView`, `onStart`, `onRestart`).
-2. In `src/games/registry.ts` eintragen (Titel, Personenzahl, Spielarten).
+2. In `src/games/registry.ts` eintragen (Titel, Personenzahl, Spielarten, `soloBots`).
+   Optional: Einstellungen für die Lobby (`SettingSpec`), vorzeitiges Ende (`onEnd`), gleichzeitige Züge (`actingSeat`).
 3. `public/games/<spiel>.js` mit `Sammlung.registerGame({ id, title, art, rules, mount, render })` und
    `public/games/<spiel>.css` mit den Farben unter `[data-game="<spiel>"]`; beides in `index.html` einbinden.
-4. Tests für Regeln und Computer-Gegner schreiben.
+   Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Chips“), `rankingDetail`.
+4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.
