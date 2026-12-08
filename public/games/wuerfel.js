@@ -290,11 +290,12 @@
     }
     lastActionSeq = a ? a.seq : (lastActionSeq ?? 0);
 
-    // Du bist dran (wenn mehrere Geräte mitspielen)
+    // Neuer Zug, den dieses Gerät spielt → zurück zu den Würfeln (man steht oft noch unten am Bogen)
     if (t && t.seatId !== lastTurnSeat) {
       const seat = app.seat(t.seatId);
-      if (lastTurnSeat !== null && room.mode === 'online' && seat && !seat.bot && seat.ownerId === app.clientId) {
-        navigator.vibrate?.(60);
+      if (lastTurnSeat !== null && seat && app.canAct()) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (room.mode === 'online') navigator.vibrate?.(60);
       }
       lastTurnSeat = t.seatId;
     }

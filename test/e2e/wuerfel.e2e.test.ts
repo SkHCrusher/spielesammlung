@@ -90,6 +90,49 @@ describe('Würfelglück im Browser', () => {
     assert.equal(await page.locator('#seat-list .seat').count(), 2);
   });
 
+  test('Auslosen: jede Person behält ihre Farbe', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await addSeat(page, 'Ben');
+    await addSeat(page, 'Carla');
+    const colors = () => page.$$eval('#seat-list .seat', (els) =>
+      Object.fromEntries(els.map((el) => [el.querySelector('.seat-text strong')!.textContent, (el as HTMLElement).style.getPropertyValue('--c')])));
+    const order = () => page.$$eval('#seat-list .seat .seat-text strong', (els) => els.map((el) => el.textContent).join(','));
+    const before = await colors();
+    assert.equal(new Set(Object.values(before)).size, 3, 'drei verschiedene Farben');
+    const startOrder = await order();
+    for (let i = 0; i < 10 && (await order()) === startOrder; i++) {
+      await page.click('#shuffle');
+      await page.waitForTimeout(100);
+    }
+    assert.notEqual(await order(), startOrder, 'Reihenfolge hat sich geändert');
+    assert.deepEqual(await colors(), before);
+    // Im Spiel: Farbe in Bogen und Leiste wie in der Einrichtung
+    await startGame(page);
+    const stripColors = await page.$$eval('#players-strip .strip-item', (els) =>
+      Object.fromEntries(els.map((el) => [el.querySelector('.strip-name')!.textContent, (el as HTMLElement).style.getPropertyValue('--c')])));
+    assert.deepEqual(stripColors, before);
+  });
+
+  test('Spielstart und Zugwechsel scrollen nach oben', async () => {
+    const page = await phone({ ...devices['iPhone SE'] });
+    await createRoom(page, 'Anna', 'local');
+    for (const name of ['Ben', 'Carla', 'Dieter', 'Eva']) await addSeat(page, name);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.ok(await page.evaluate(() => window.scrollY) > 50, 'Einrichtung ist nach unten gescrollt');
+    await startGame(page);
+    await page.waitForFunction(() => window.scrollY === 0);
+
+    // Eintragen unten im Bogen → nächste Person ist dran → zurück nach oben zu den Würfeln
+    await roll(page, [1, 2, 3, 4, 6]);
+    await page.locator('#sheet [data-pick="chance"]').scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(() => window.scrollY) > 50);
+    await page.click('#sheet [data-pick="chance"]');
+    await page.click('#confirm-ok');
+    await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
+    await page.waitForFunction(() => window.scrollY === 0);
+  });
+
   test('Raumcode auf der Startseite eingeben', async () => {
     const host = await phone();
     await createRoom(host, 'Hanna');

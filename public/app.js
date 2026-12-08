@@ -92,9 +92,10 @@ window.Sammlung = (() => {
     },
 
     // ---- Hilfen für Spielmodule -----------------------------------------------------------------
+    /** Jeder Platz behält seine Farbe – auch wenn die Reihenfolge ausgelost wird. */
     seatColor(seatId) {
-      const index = app.room?.game.seats.findIndex((s) => s.id === seatId) ?? 0;
-      return COLORS[Math.max(0, index) % COLORS.length];
+      const color = app.seat(seatId)?.color ?? 0;
+      return COLORS[color % COLORS.length];
     },
     seat(seatId) {
       return app.room?.game.seats.find((s) => s.id === seatId);
@@ -135,6 +136,7 @@ window.Sammlung = (() => {
       } catch { /* abgebrochen */ }
     },
     showFinish,
+    scrollToTop: () => scrollToTop(),
     restart: () => app.emit('game:restart'),
     start,
   };
@@ -159,11 +161,19 @@ window.Sammlung = (() => {
   }
 
   function showView(id) {
+    // Neue Ansicht (z. B. Spiel startet, neue Runde) beginnt immer oben.
+    if (document.body.dataset.view !== id) scrollToTop();
     for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== id;
     document.body.dataset.view = id;
     const inRoom = id === 'lobby' || id === 'play';
     $('room-tools').hidden = !inRoom;
     $('share').hidden = !inRoom || app.room?.mode !== 'online';
+  }
+
+  function scrollToTop() {
+    window.scrollTo(0, 0);
+    // iOS setzt die Position nach dem Umbau des Layouts manchmal zurück – einmal nachziehen.
+    requestAnimationFrame(() => window.scrollTo(0, 0));
   }
 
   /** Zeigt je nach Zustand die passende Ansicht. */
@@ -179,7 +189,7 @@ window.Sammlung = (() => {
       if (invite) $('code').value = invite;
       showView('home');
     }
-    window.scrollTo(0, 0);
+    scrollToTop();
   }
 
   // ---- Spieleregal -----------------------------------------------------------------------------
@@ -327,7 +337,7 @@ window.Sammlung = (() => {
       if (seat.bot) device = 'Computer';
       else if (online) device = seat.ownerId === app.clientId ? 'an diesem Gerät' : `Handy von ${esc(app.playerName(seat.ownerId))}`;
       const offline = !seat.bot && online && !seat.ownerConnected;
-      return `<li class="seat" style="--c:${COLORS[i % COLORS.length]}">
+      return `<li class="seat" style="--c:${app.seatColor(seat.id)}">
         <span class="seat-no">${i + 1}</span>
         ${app.avatar(seat, 'lg')}
         <div class="seat-text"><strong>${esc(seat.name)}</strong>
@@ -506,6 +516,8 @@ window.Sammlung = (() => {
   }
 
   async function start() {
+    // Beim Zurück/Neuladen nicht an alte Scrollpositionen springen – wir steuern das selbst.
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     bind();
     try {
       catalog = await (await fetch('/api/games')).json();
