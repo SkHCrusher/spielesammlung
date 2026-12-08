@@ -60,6 +60,19 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
     (15 je Sekunde, als Unterschiede, samt Lagenwechseln) gehen mit, der Client spielt sie auf einem Canvas ab.
 - Computer-Mitspieler rechnen 9 Einwurfstellen durch und nehmen eine der besten.
 
+### Schiffe versenken
+
+Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an einem Gerät.
+
+- Feld 10 × 10 mit fünf Schiffen (5, 4, 3, 3, 2) oder 8 × 8 mit vier Schiffen (4, 3, 3, 2).
+- Aufstellen: zufällige Aufstellung, „Neu mischen“, einzelne Schiffe verschieben und drehen.
+  Schiffe berühren sich nicht, auch nicht über Eck.
+- Wer trifft, schießt noch einmal. Um versenkte Schiffe wird das Wasser automatisch markiert.
+- Die Aufstellung bleibt geheim: Der Server schickt jedem Gerät eine eigene Ansicht (`privateViews`
+  im Spielkern) – die Schiffe des Gegners erreichen den Browser erst, wenn sie versenkt sind.
+  An einem Gerät wird das Feld vor jedem Wechsel verdeckt.
+- Ist der Gegner nicht verbunden, wartet das Spiel; die Spielleitung kann es beenden.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -102,6 +115,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/wuerfel/` – Würfelglück: `scoring.ts` (Wertung), `game.ts` (Spielablauf), `bot.ts` (Computer-Gegner)
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
+- `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
 

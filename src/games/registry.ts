@@ -5,6 +5,7 @@
 import type { Random, TableGame } from './table.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
+import { SchiffeGame } from './schiffe/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
 /** alone = ganz allein, solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
@@ -50,6 +51,15 @@ export const GAMES: Record<string, GameDefinition> = {
     duration: '10–20 Min.',
     modes: MODES,
     create: (random) => new MuenzschieberGame(random),
+  },
+  schiffe: {
+    id: 'schiffe',
+    title: 'Schiffe versenken',
+    tagline: 'Flotte verdeckt aufstellen, abwechselnd schießen – wer versenkt zuerst alle Schiffe?',
+    players: { min: 2, max: 2 },
+    duration: '10–20 Min.',
+    modes: ['solo', 'local', 'online'],
+    create: (random) => new SchiffeGame(random),
   },
 };
 

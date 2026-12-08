@@ -186,8 +186,17 @@ export abstract class TableGame<View extends object = object> {
     return 0;
   }
 
-  /** Spielspezifischer Teil der Ansicht für die Clients. */
-  protected abstract gameView(connected: ReadonlySet<string>): View;
+  /**
+   * Zeigt dieses Spiel jedem Gerät etwas anderes (verdeckte Aufstellung, Handkarten …)? Dann
+   * schickt der Server jedem Gerät seine eigene Ansicht statt einer für den ganzen Raum.
+   */
+  readonly privateViews: boolean = false;
+
+  /**
+   * Spielspezifischer Teil der Ansicht für die Clients. `viewerId` ist das Gerät, für das die
+   * Ansicht bestimmt ist – nur für Spiele mit `privateViews` von Belang.
+   */
+  protected abstract gameView(connected: ReadonlySet<string>, viewerId?: string): View;
 
   protected abstract onStart(): void;
   protected abstract onRestart(): void;
@@ -197,7 +206,7 @@ export abstract class TableGame<View extends object = object> {
     this.current = (this.current + 1) % this.seats.length;
   }
 
-  view(connected: ReadonlySet<string>) {
+  view(connected: ReadonlySet<string>, viewerId?: string) {
     return {
       phase: this.phase,
       minSeats: this.limits.minSeats,
@@ -213,7 +222,7 @@ export abstract class TableGame<View extends object = object> {
         color: s.color,
         ownerConnected: s.bot || connected.has(s.ownerId),
       })),
-      ...this.gameView(connected),
+      ...this.gameView(connected, viewerId),
     };
   }
 

@@ -64,7 +64,14 @@ export function createGameServer(options: GameServerOptions = {}) {
   // Nachrichten sind winzig (Name, Raumcode, Spielzug) – große Pakete gar nicht erst annehmen
   const io = new Server(httpServer, { maxHttpBufferSize: 16 * 1024 });
   const rooms = new RoomStore(options.random);
-  const lobby = new Lobby(rooms, (room) => io.to(room.code).emit('room:state', roomState(room, rooms)), {
+  const lobby = new Lobby(rooms, (room) => {
+    if (!room.game.privateViews) return void io.to(room.code).emit('room:state', roomState(room, rooms));
+    // Verdeckte Spiele (z. B. Schiffe versenken): jedes Gerät bekommt nur, was es sehen darf
+    for (const socketId of io.sockets.adapter.rooms.get(room.code) ?? []) {
+      const socket = io.sockets.sockets.get(socketId);
+      socket?.emit('room:state', roomState(room, rooms, socket.data.clientId));
+    }
+  }, {
     botDelayMs: options.botDelayMs,
   });
 
