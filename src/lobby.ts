@@ -75,7 +75,7 @@ export class Lobby {
         return;
       }
       this.broadcast(room);
-    }, this.botDelayMs);
+    }, this.botDelayMs + (room.game.botPauseMs() * this.botDelayMs) / 1100);
     timer.unref?.();
     this.botTimers.set(room.code, timer);
   }

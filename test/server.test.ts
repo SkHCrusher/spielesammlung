@@ -124,7 +124,7 @@ describe('HTTP', () => {
 describe('Spieleregal', () => {
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['solo', 'local', 'online']);
@@ -511,6 +511,22 @@ describe('Spielarten', () => {
     s = await d.waitFor((st) => st.game.lastAction?.seatId === st.game.seats[2].id, 'Computer haben gezogen', 5000);
     assert.equal(s.game.currentSeatId, s.game.seats[0].id);
     for (const seat of s.game.seats) assert.equal(Object.keys(s.game.sheets[seat.id].sheet).length, 1, seat.name);
+  });
+
+  test('Münzschieber: drei Einwürfe, dann wirft der Computer selbst ein und gibt den Zug zurück', async () => {
+    const d = await fastDevice();
+    await d.emit('room:create', { game: 'muenzschieber', mode: 'solo', name: 'Tobi' });
+    await d.waitFor((st) => st.game.seats.length === 2);
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+    type Drop = { seq: number; seatId: string; gain: number; recording: { frames: number[][] } };
+    type Coins = { lastDrop: Drop | null; players: Record<string, { coins: number }>; dropsLeft: number };
+    for (let i = 0; i < 3; i++) assert.deepEqual(await d.emit('game:move', { type: 'drop', x: 0.3 + i * 0.2 }), { ok: true });
+    const s = await d.waitFor((st) => (st.game as unknown as Coins).lastDrop?.seatId === st.game.seats[1].id
+      && st.game.currentSeatId === st.game.seats[0].id, 'Computer hat dreimal eingeworfen', 8000);
+    const game = s.game as unknown as Coins;
+    assert.equal(game.dropsLeft, 3);
+    assert.ok(game.lastDrop!.recording.frames.length > 10, 'Aufzeichnung für die Wiedergabe');
+    assert.deepEqual(await d.emit('game:move', { type: 'drop', x: 'mitte' }), { ok: false, error: 'Wohin soll die Münze?' });
   });
 
   test('während der Computer dran ist, darf niemand ziehen', async () => {

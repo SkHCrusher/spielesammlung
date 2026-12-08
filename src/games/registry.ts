@@ -4,6 +4,7 @@
 
 import type { Random, TableGame } from './table.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
+import { MuenzschieberGame } from './muenzschieber/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
 /** solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
@@ -41,6 +42,15 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: MODES,
     soloBots: 0,
     create: (random) => new EinundzwanzigGame(random),
+  },
+  muenzschieber: {
+    id: 'muenzschieber',
+    title: 'Münzschieber',
+    tagline: 'Alle am selben Automaten: Münze einwerfen, der Schieber drückt – wer räumt die Kante ab?',
+    players: { min: 1, max: 6 },
+    duration: '10–20 Min.',
+    modes: MODES,
+    create: (random) => new MuenzschieberGame(random),
   },
 };
 

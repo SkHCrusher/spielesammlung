@@ -36,6 +36,18 @@ Mindesteinsatz 3 € (Einsätze in ganzen Euro, Chips zu 1/2/5/10 €).
   Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.
 - Computer-Mitspieler und ★ Tipp nach der Grundstrategie.
 
+### Münzschieber
+Alle spielen reihum am selben Automaten: Münze einwerfen, der Schieber drückt das Feld nach vorne,
+was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.
+- Start mit 20 Münzen (ohne Geldwert), pro Zug drei Einwürfe; Einwurfstelle per Tippen/Wischen oder ◀ ▶.
+- Goldmünzen zählen 5 (4 liegen zu Beginn auf der Fläche, jede eingeworfene Münze ist mit 1 zu 6 golden).
+  Seitenrinnen links/rechts gehen an den Automaten.
+- Spieldauer 5/10/15 Runden; wer keine Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen.
+- Physik auf dem Server (`physics.ts`): Münzen als Kreise, Schieber als bewegte Wand, fester Zeitschritt,
+  ohne Zufall – gleiche Lage, gleiches Ergebnis. Ein Einwurf rechnet einen Hub (2,4 s) und schickt die Bilder
+  (15 je Sekunde, als Unterschiede) mit; der Client spielt sie auf einem Canvas ab.
+- Computer-Mitspieler rechnen 9 Einwurfstellen durch und nehmen eine der besten.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -77,6 +89,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/registry.ts` – Spieleregal: Name, Beschreibung, Personenzahl, erlaubte Spielarten
 - `src/games/wuerfel/` – Würfelglück: `scoring.ts` (Wertung), `game.ts` (Spielablauf), `bot.ts` (Computer-Gegner)
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
+- `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
 
@@ -88,5 +101,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
    `public/games/<spiel>.css` mit den Farben unter `[data-game="<spiel>"]`; beides in `index.html` einbinden.
    Gemeinsames (Knöpfe, Dialoge, „Verbinde …“-Schleier, Kopfzeile) steht zentral in `public/style.css`;
    in die Spiel-CSS kommt nur, was es dort so nicht gibt oder bewusst abweicht.
-   Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Punkte“), `formatTotal` (Beträge formatieren, z. B. Euro), `rankingDetail`.
+   Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Punkte“), `formatTotal` (Beträge formatieren, z. B. Euro), `rankingDetail`,
+   `holdFinish` (Ergebnis zurückhalten, solange eine Animation läuft; danach `app.finishReady()`).
+   Im Spielkern optional `botPauseMs()`: zusätzliche Pause vor dem nächsten Computer-Zug (z. B. für Animationen).
 4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.

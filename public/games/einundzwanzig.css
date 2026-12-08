@@ -231,7 +231,6 @@
    alles auf einer Bildschirmhöhe, nur die Plätze scrollen bei vielen Mitspielern. */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
   body[data-game="einundzwanzig"][data-view="play"] main { padding-bottom: 8px; }
-  body[data-game="einundzwanzig"][data-view="play"] .status:empty { display: none; }
   .ez-layout {
     position: relative; max-width: none;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);

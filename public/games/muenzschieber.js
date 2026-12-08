@@ -1,0 +1,537 @@
+// Spielmodul „Münzschieber“: zeichnet den Automaten auf ein Canvas, lässt zielen und einwerfen und
+// spielt die vom Server gerechneten Bewegungen ab. Physik und Regeln stecken in src/games/muenzschieber.
+
+(() => {
+  const RULES = `
+    <ul>
+      <li><b>Ziel:</b> Am Ende die meisten Münzen haben. Alle starten mit 20 Münzen.</li>
+      <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
+      <li>Hinten fährt der <b>Schieber</b> vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
+      <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
+      <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
+      <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
+      <li><b>Spielende:</b> nach der eingestellten Rundenzahl. Wer keine Münzen mehr hat, setzt aus.</li>
+    </ul>`;
+
+  const TEMPLATE = `
+    <div class="ms-layout" id="ms-layout">
+      <div class="ms-players" id="ms-players"></div>
+      <div class="ms-cabinet" id="ms-cabinet">
+        <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
+        <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
+      </div>
+      <div class="ms-controls" id="ms-controls"></div>
+      <p class="ms-foot" id="ms-foot"></p>
+      <div class="sync-veil" role="status">Verbinde …</div>
+    </div>`;
+
+  /** Unterhalb der Kante: Schale, in die die Münzen fallen (in Flächeneinheiten). */
+  const TRAY = 0.12;
+  const LANDSCAPE = '(orientation: landscape) and (max-height: 520px) and (min-width: 560px)';
+
+  let app;
+  let room;
+  let game;
+  let canvas;
+  let ctx;
+  let size = { w: 0, h: 0, scale: 1, dpr: 1 };
+  const aims = {}; // Einwurfstelle je Platz (0–1)
+  /** Abzuspielende Einwürfe: { drop, coins } – coins = Lage nach dem Einwurf (für ruhende Münzen). */
+  let queue = [];
+  let playing = null; // { drop, coins, start, positions, falls, done }
+  let lastSeq = null;
+  let raf = 0;
+  let tipShown = false;
+  /** Noch nicht gezeigte Veränderungen je Platz (Gewinne, die erst beim Fallen sichtbar werden). */
+  const pending = {};
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => app.esc(s);
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- Zeichnen ---------------------------------------------------------------------------------
+
+  function resize() {
+    if (!canvas) return;
+    const b = game?.board;
+    if (!b) return;
+    const cabinet = $('ms-cabinet');
+    const pad = parseFloat(getComputedStyle(cabinet).paddingLeft) || 0;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const ratio = (b.edge + TRAY) / b.width;
+    let w;
+    let h;
+    if (matchMedia(LANDSCAPE).matches) {
+      // Quer: die Höhe bestimmt die Größe, der Automat steht links
+      h = Math.max(120, cabinet.clientHeight - 2 * pad);
+      w = h / ratio;
+    } else {
+      // Hoch: Breite füllen, aber so niedrig, dass Spieler, Automat und Bedienung ohne Scrollen passen
+      w = $('ms-layout').clientWidth - 2 * pad;
+      h = w * ratio;
+      const maxH = Math.max(260, window.innerHeight - 306);
+      if (h > maxH) { h = maxH; w = h / ratio; }
+    }
+    if (Math.abs(w - size.w) < 0.5 && Math.abs(h - size.h) < 0.5 && dpr === size.dpr) return paint();
+    size = { w, h, scale: w / b.width, dpr };
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    paint();
+  }
+
+  const X = (x) => x * size.scale;
+  const Y = (y) => y * size.scale;
+
+  function pusherAt(t) {
+    const b = game.board;
+    return b.pusherBack + (b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
+  }
+
+  function drawCoin(x, y, gold, alpha = 1, scale = 1) {
+    const r = X(game.board.coinR) * scale;
+    const cx = X(x);
+    const cy = Y(y);
+    ctx.globalAlpha = alpha;
+    // Kante (etwas dicker nach unten – wirkt wie eine liegende Münze)
+    ctx.fillStyle = gold ? '#9a6a12' : '#6d7480';
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.16, r, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+    if (gold) { g.addColorStop(0, '#fff3b0'); g.addColorStop(0.55, '#f2c14e'); g.addColorStop(1, '#c48a1a'); }
+    else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#c9ced6'); g.addColorStop(1, '#8b939f'); }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = gold ? 'rgba(120, 80, 0, .55)' : 'rgba(60, 66, 76, .45)';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    if (gold && r > 7) {
+      ctx.fillStyle = 'rgba(110, 70, 0, .85)';
+      ctx.font = `800 ${Math.round(r * 0.95)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(game.goldValue), cx, cy + r * 0.05);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paint() {
+    if (!ctx || !game?.board) return;
+    const b = game.board;
+    ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+    ctx.clearRect(0, 0, size.w, size.h);
+
+    // Spielfläche
+    const felt = ctx.createLinearGradient(0, 0, 0, Y(b.edge));
+    felt.addColorStop(0, '#191c5e');
+    felt.addColorStop(1, '#2c3394');
+    ctx.fillStyle = felt;
+    ctx.fillRect(0, 0, X(b.width), Y(b.edge));
+    // feine Rillen im Boden
+    ctx.strokeStyle = 'rgba(255, 255, 255, .05)';
+    ctx.lineWidth = 1;
+    for (let y = 0.1; y < b.edge; y += 0.1) {
+      ctx.beginPath();
+      ctx.moveTo(0, Y(y));
+      ctx.lineTo(X(b.width), Y(y));
+      ctx.stroke();
+    }
+
+    // Schale unter der Kante: Mitte gewinnt, Rinnen links/rechts für den Automaten
+    const trayTop = Y(b.edge);
+    const trayH = Y(TRAY);
+    const win = ctx.createLinearGradient(0, trayTop, 0, trayTop + trayH);
+    win.addColorStop(0, '#5a3d0a');
+    win.addColorStop(1, '#2b1d05');
+    ctx.fillStyle = win;
+    ctx.fillRect(X(b.gutter), trayTop, X(b.width - 2 * b.gutter), trayH);
+    ctx.fillStyle = '#6e1020';
+    ctx.fillRect(0, trayTop, X(b.gutter), trayH);
+    ctx.fillRect(X(b.width - b.gutter), trayTop, X(b.gutter), trayH);
+    ctx.fillStyle = 'rgba(255, 211, 77, .85)';
+    ctx.font = `800 ${Math.max(9, Math.round(trayH * 0.32))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GEWINN', X(b.width / 2), trayTop + trayH * 0.55);
+    // Vorderkante
+    ctx.fillStyle = '#d9a43a';
+    ctx.fillRect(0, trayTop - 2, X(b.width), 4);
+    // Rinnen auf der Fläche andeuten
+    ctx.fillStyle = 'rgba(200, 33, 61, .28)';
+    ctx.fillRect(0, Y(b.edge - 0.06), X(b.gutter), Y(0.06));
+    ctx.fillRect(X(b.width - b.gutter), Y(b.edge - 0.06), X(b.gutter), Y(0.06));
+
+    // Münzen
+    const t = playing ? playing.t : 0;
+    const coins = playing ? playing.view : staticCoins();
+    for (const c of coins) {
+      if (c.fallen) continue;
+      drawCoin(c.x, c.y, c.gold);
+    }
+    // Fallende Münzen rutschen in die Schale bzw. Rinne
+    if (playing) {
+      for (const f of playing.fallen) {
+        const k = Math.min(1, (playing.t - f.at) / 0.45);
+        if (k >= 1) continue;
+        drawCoin(f.x, b.edge + TRAY * 0.15 + k * TRAY * 0.55, f.gold, 1 - k * 0.7, 1 - k * 0.25);
+      }
+    }
+
+    // Schieber (liegt über den Münzen dahinter)
+    const face = pusherAt(t);
+    const brass = ctx.createLinearGradient(0, 0, 0, Y(face));
+    brass.addColorStop(0, '#6b4a12');
+    brass.addColorStop(0.7, '#c9962e');
+    brass.addColorStop(1, '#f2c14e');
+    ctx.fillStyle = brass;
+    ctx.fillRect(0, 0, X(b.width), Y(face));
+    ctx.fillStyle = 'rgba(0, 0, 0, .25)';
+    ctx.fillRect(0, Y(face) - 3, X(b.width), 3);
+    ctx.strokeStyle = 'rgba(255, 255, 255, .25)';
+    for (let x = 0.08; x < b.width; x += 0.12) {
+      ctx.beginPath();
+      ctx.moveTo(X(x), Y(0.02));
+      ctx.lineTo(X(x), Y(face) - 6);
+      ctx.stroke();
+    }
+
+    // Zielhilfe: wo die nächste Münze landet
+    const aim = currentAim();
+    if (aim !== null && !playing && canDrop()) {
+      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = 'rgba(255, 211, 77, .7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(X(aim), Y(b.pusherBack) + X(b.coinR));
+      ctx.lineTo(X(aim), Y(b.pusherBack + b.pusherStroke + 0.3));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawCoin(aim, b.pusherBack + b.coinR, false, 0.85);
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(X(aim), Y(b.pusherBack + b.coinR), X(b.coinR) + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function staticCoins() {
+    return (game.coins ?? []).map(([id, x, y, gold]) => ({ id, x: x / 1000, y: y / 1000, gold: gold === 1 }));
+  }
+
+  // ---- Wiedergabe ---------------------------------------------------------------------------------
+
+  /** Bilder (erstes absolut, dann Unterschiede) in absolute Lagen umrechnen. */
+  function decode(rec) {
+    const out = [];
+    let prev = null;
+    for (const f of rec.frames) {
+      const abs = prev ? f.map((d, i) => prev[i] + d) : f.slice();
+      out.push(abs);
+      prev = abs;
+    }
+    return out;
+  }
+
+  function enqueue(drop, coins) {
+    queue.push({ drop, coins });
+    // Was die Münzen gleich bringen, wird erst beim Herunterfallen gezählt
+    pending[drop.seatId] = (pending[drop.seatId] ?? 0) - drop.gain + 1;
+    if (!playing) next();
+  }
+
+  function next() {
+    const item = queue.shift();
+    if (!item) {
+      playing = null;
+      paint();
+      drawControls();
+      drawPlayers();
+      app.finishReady?.();
+      return;
+    }
+    const { drop, coins } = item;
+    pending[drop.seatId] -= 1; // die Münze ist eingeworfen
+    const rec = drop.recording;
+    const frames = decode(rec);
+    const moving = new Set(rec.ids);
+    const gold = new Set(rec.gold);
+    const still = coins.filter(([id]) => !moving.has(id)).map(([id, x, y, g]) => ({ id, x: x / 1000, y: y / 1000, gold: g === 1 }));
+    const fallAt = new Map(rec.falls.map((f) => [f.id, f]));
+    playing = {
+      drop, frames, still, gold, fallAt, ids: rec.ids,
+      start: performance.now(), t: 0, view: still, fallen: [], counted: new Set(),
+    };
+    if (reduced()) {
+      finishPlaying();
+      return;
+    }
+    drawControls();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    if (!playing) return;
+    const b = game.board;
+    const p = playing;
+    // Der Zeitstempel des Bildes kann minimal vor dem Start liegen – nie negativ werden
+    p.t = Math.max(0, (now - p.start) / 1000);
+    const pos = p.t * b.fps;
+    const i = Math.min(p.frames.length - 1, Math.floor(pos));
+    const j = Math.min(p.frames.length - 1, i + 1);
+    const k = Math.min(1, pos - i);
+    const moving = p.ids.map((id, n) => {
+      const fall = p.fallAt.get(id);
+      const fallen = fall && pos >= fall.frame;
+      const x = (p.frames[i][2 * n] * (1 - k) + p.frames[j][2 * n] * k) / 1000;
+      const y = (p.frames[i][2 * n + 1] * (1 - k) + p.frames[j][2 * n + 1] * k) / 1000;
+      if (fallen && !p.counted.has(id)) {
+        p.counted.add(id);
+        p.fallen.push({ x, gold: p.gold.has(id), at: p.t });
+        celebrate(fall, x);
+      }
+      return { id, x, y, gold: p.gold.has(id), fallen };
+    });
+    p.view = [...p.still, ...moving];
+    paint();
+    const tail = p.fallen.length ? Math.max(...p.fallen.map((f) => f.at)) + 0.45 : 0;
+    if (p.t >= Math.max(b.period, tail)) return finishPlaying();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function finishPlaying() {
+    const p = playing;
+    // Was noch nicht gezählt wurde (z. B. ohne Animation), jetzt zählen
+    for (const f of p.drop.recording.falls) if (!p.counted.has(f.id)) celebrate(f, null, true);
+    const { drop } = p;
+    if (drop.gain >= game.goldValue || drop.gain >= 4) {
+      app.toast(`🎉 ${app.seatName(drop.seatId)} räumt ab: +${drop.gain}`, 'party', 2600);
+      app.confetti($('ms-cabinet'), { count: 40 });
+    }
+    playing = null;
+    next();
+  }
+
+  /** Münze ist gefallen: vorne zählt sie für die Person, die eingeworfen hat. */
+  function celebrate(fall, x, silent = false) {
+    if (fall.side !== 'front') {
+      if (!silent && x !== null) pop(x, '✕', 'lost');
+      return;
+    }
+    const value = fall.gold ? game.goldValue : 1;
+    const seatId = playing.drop.seatId;
+    pending[seatId] = (pending[seatId] ?? 0) + value;
+    if (!silent && x !== null) pop(x, `+${value}`, fall.gold ? 'gold' : '');
+    drawPlayers();
+  }
+
+  function pop(x, text, kind) {
+    const layer = $('ms-pops');
+    if (!layer) return;
+    const el = document.createElement('span');
+    el.className = `ms-pop ${kind}`;
+    el.textContent = text;
+    el.style.left = `${X(x)}px`;
+    el.style.top = `${Y(game.board.edge)}px`;
+    layer.append(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  // ---- Spieler, Bedienung, Fußzeile --------------------------------------------------------------
+
+  /** Anzeige: Vorrat minus das, was die laufende Wiedergabe noch bringt. */
+  function shownCoins(seatId) {
+    return game.players[seatId].coins + (pending[seatId] ?? 0);
+  }
+
+  function drawPlayers() {
+    const active = room.game.phase === 'playing' ? game.currentSeatId : null;
+    const turnSeat = playing ? playing.drop.seatId : active;
+    $('ms-players').innerHTML = game.seats.map((seat) => {
+      const p = game.players[seat.id];
+      const on = seat.id === turnSeat;
+      return `<div class="ms-player ${on ? 'active' : ''} ${p.out ? 'out' : ''}" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
+        ${app.avatar(seat, 'sm')}<span class="ms-pname">${esc(seat.name)}</span>
+        <span class="ms-pcoins" title="Münzen"><i class="ms-coin" aria-hidden="true"></i><b>${shownCoins(seat.id)}</b></span>
+      </div>`;
+    }).join('');
+  }
+
+  function currentAim() {
+    const seatId = game?.currentSeatId;
+    if (!seatId) return null;
+    return aims[seatId] ?? 0.5;
+  }
+
+  function canDrop() {
+    return room.game.phase === 'playing' && app.canAct() && game.players[game.currentSeatId]?.coins > 0;
+  }
+
+  function drawControls() {
+    const el = $('ms-controls');
+    if (room.game.phase === 'finished') {
+      if (playing || queue.length) { el.innerHTML = '<p class="ms-wait">Letzte Münzen rollen …</p>'; return; }
+      el.innerHTML = app.isHost()
+        ? '<button class="btn primary big" data-again type="button">Nochmal spielen</button>'
+        : `<p class="ms-wait">Warte auf ${esc(app.hostName())} …</p>`;
+      el.insertAdjacentHTML('beforeend', '<button class="link ms-show-result" data-result type="button">Ergebnis anzeigen</button>');
+      return;
+    }
+    const seat = app.seat(game.currentSeatId);
+    if (!seat) { el.innerHTML = ''; return; }
+    const left = game.dropsLeft;
+    const pips = Array.from({ length: game.perTurn }, (_, i) => `<i class="${i < game.perTurn - left ? 'used' : ''}"></i>`).join('');
+    if (canDrop()) {
+      if (!tipShown) {
+        tipShown = true;
+        app.toast('Tipp: Über den Automaten wischen, um die Einwurfstelle zu wählen');
+      }
+      el.innerHTML = `
+        <div class="ms-turn">
+          <div class="ms-turn-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> wirft ein</span>
+            <span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span></div>
+          <div class="ms-aim-row">
+            <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links">◀</button>
+            <button class="btn primary ms-drop" type="button" data-drop ${playing ? 'disabled' : ''}>Einwerfen</button>
+            <button class="btn ms-nudge" type="button" data-nudge="1" aria-label="weiter rechts">▶</button>
+          </div>
+        </div>`;
+      return;
+    }
+    el.innerHTML = `<p class="ms-wait">${app.avatar(seat, 'sm')} <b>${esc(seat.name)}</b> wirft ein … <span class="ms-pips">${pips}</span></p>`;
+  }
+
+  function drawFoot() {
+    const parts = [];
+    if (room.game.phase === 'playing') {
+      parts.push(`Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}`);
+      parts.push(`Gold zählt ${game.goldValue}`);
+    }
+    let html = parts.join(' · ');
+    if (room.game.phase === 'playing' && app.isHost()) html += ' · <button class="link" type="button" data-end>Spiel beenden</button>';
+    $('ms-foot').innerHTML = html;
+  }
+
+  // ---- Eingaben ----------------------------------------------------------------------------------
+
+  function setAim(clientX) {
+    if (!canDrop() || playing) return;
+    const rect = canvas.getBoundingClientRect();
+    const b = game.board;
+    const x = ((clientX - rect.left) / rect.width) * b.width;
+    aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, x));
+    paint();
+  }
+
+  async function dropCoin() {
+    if (!canDrop() || playing) return;
+    const button = document.querySelector('[data-drop]');
+    if (button) button.disabled = true;
+    await app.move('drop', { x: currentAim() });
+  }
+
+  function bind(root) {
+    canvas = $('ms-canvas');
+    ctx = canvas.getContext('2d');
+    let dragging = false;
+    canvas.addEventListener('pointerdown', (e) => { dragging = true; setAim(e.clientX); });
+    canvas.addEventListener('pointermove', (e) => { if (dragging) setAim(e.clientX); });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    new ResizeObserver(() => resize()).observe($('ms-cabinet'));
+    root.addEventListener('click', (e) => {
+      const target = e.target.closest('button');
+      if (!target || target.disabled) return;
+      if (target.hasAttribute('data-drop')) return dropCoin();
+      if (target.dataset.nudge) {
+        const b = game.board;
+        const x = currentAim() + Number(target.dataset.nudge) * 0.05;
+        aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, x));
+        return paint();
+      }
+      if (target.hasAttribute('data-end')) {
+        if (confirm('Spiel jetzt beenden? Wer die meisten Münzen hat, gewinnt.')) app.emit('game:end');
+        return;
+      }
+      if (target.hasAttribute('data-again')) return app.restart();
+      if (target.hasAttribute('data-result')) return app.showFinish();
+    });
+    root.addEventListener('keydown', (e) => {
+      if (!canDrop()) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const b = game.board;
+        aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, currentAim() + (e.key === 'ArrowLeft' ? -0.03 : 0.03)));
+        paint();
+        e.preventDefault();
+      }
+    });
+  }
+
+  // ---- Modul -------------------------------------------------------------------------------------
+
+  Sammlung.registerGame({
+    id: 'muenzschieber',
+    title: 'Münzschieber',
+    art: '<span class="ms-art"><i></i><i class="g"></i><i></i></span>',
+    rules: RULES,
+    unit: 'Münzen',
+    soloHint: 'Du spielst gegen einen Computer am selben Automaten.',
+    modeTexts: {
+      solo: {
+        lobbyLead: 'Du und ein Computer am selben Automaten. Weitere Computer kannst du dazuholen.',
+      },
+      local: {
+        lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen – ihr werft reihum am selben Automaten ein.',
+      },
+      online: {
+        lobbyLead: 'Schick den Link oder den Code an deine Freunde. Alle spielen am selben Automaten.',
+      },
+    },
+
+    mount(root, appRef) {
+      app = appRef;
+      root.innerHTML = TEMPLATE;
+      bind(root);
+    },
+
+    render(state, appRef) {
+      app = appRef;
+      room = state;
+      game = state.game;
+      const d = game.lastDrop;
+      if (d && lastSeq !== null && d.seq !== lastSeq) enqueue(d, game.coins);
+      lastSeq = d ? d.seq : (lastSeq ?? 0);
+      if (!size.w) resize();
+      if (!playing) paint();
+      drawPlayers();
+      drawControls();
+      drawFoot();
+    },
+
+    /** Ergebnis erst zeigen, wenn die letzten Münzen gefallen sind. */
+    holdFinish() {
+      return !!playing || queue.length > 0;
+    },
+
+    rankingDetail(seatId, state) {
+      const won = state.game.players[seatId]?.won ?? 0;
+      return `${won} gewonnen`;
+    },
+
+    reset() {
+      cancelAnimationFrame(raf);
+      game = null;
+      queue = [];
+      playing = null;
+      lastSeq = null;
+      for (const k of Object.keys(pending)) delete pending[k];
+      size = { w: 0, h: 0, scale: 1, dpr: 1 };
+    },
+  });
+})();

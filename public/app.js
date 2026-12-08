@@ -151,6 +151,8 @@ window.Sammlung = (() => {
       } catch { /* abgebrochen */ }
     },
     showFinish,
+    /** Spielmodule melden damit, dass ihre Animation fertig ist (siehe holdFinish). */
+    finishReady: () => maybeShowFinish(),
     confetti,
     scrollToTop: () => scrollToTop(),
     restart: () => app.emit('game:restart'),
@@ -356,7 +358,15 @@ window.Sammlung = (() => {
     $('play-again').hidden = !app.isHost();
     $('finish-wait').hidden = app.isHost();
     $('finish-wait').textContent = `${app.hostName()} kann eine neue Runde starten.`;
-    if (state.game.phase === 'finished' && !finishDismissed && !$('finish-dialog').open) showFinish();
+    maybeShowFinish();
+  }
+
+  /** Ergebnis zeigen, sobald das Spiel vorbei ist – Spiele mit Animation dürfen kurz zurückhalten (holdFinish). */
+  function maybeShowFinish() {
+    const state = app.room;
+    if (!state || state.game.phase !== 'finished' || finishDismissed || $('finish-dialog').open) return;
+    if (games[state.type]?.holdFinish?.()) return;
+    showFinish();
   }
 
   function renderLobby(state) {
