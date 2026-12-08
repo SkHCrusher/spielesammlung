@@ -141,7 +141,8 @@ export class Lobby {
 
         const room = this.rooms.create(definition, mode);
         enter(room, name ?? 'Gerät', mode !== 'local');
-        if (mode === 'solo') room.game.addBot(clientId);
+        // Gegen den Computer: so viele Computer-Gegner, wie das Spiel vorsieht (Einundzwanzig: keiner – der Geber spielt).
+        if (mode === 'solo') for (let i = 0; i < (definition.soloBots ?? 1); i++) room.game.addBot(clientId);
         ack({ ok: true, code: room.code, game: room.type });
         this.broadcast(room);
       },
@@ -215,6 +216,8 @@ export class Lobby {
       'game:shuffle': lead((room) => room.game.shuffleSeats()),
       'game:start': lead((room) => room.game.start()),
       'game:restart': lead((room) => room.game.restart()),
+      'game:setting': lead((room, { id, value }) => room.game.setSetting(String(id), Number(value))),
+      'game:end': lead((room) => room.game.end()),
       // Spielleitung entfernt ein anderes Gerät samt seinen Plätzen aus dem Raum.
       'room:kick': lead((room, { playerId }) => {
         const id = String(playerId);
@@ -230,7 +233,7 @@ export class Lobby {
       'game:move': roomAction((room, payload) => {
         const game = room.game;
         if (game.phase !== 'playing') return 'Das Spiel läuft nicht.';
-        if (!game.canControl(clientId, this.rooms.connectedIds(room))) {
+        if (!game.canControl(clientId, this.rooms.connectedIds(room), payload)) {
           return game.isBotTurn() ? 'Der Computer ist gerade dran.' : 'Gerade ist jemand anderes dran.';
         }
         return game.move(payload.type, payload);

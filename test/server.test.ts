@@ -124,7 +124,8 @@ describe('HTTP', () => {
 describe('Spieleregal', () => {
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig']);
+    assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['solo', 'local', 'online']);
     assert.deepEqual(games[0].players, { min: 1, max: 6 });
@@ -309,6 +310,40 @@ describe('Spielleitung', () => {
     anna.socket.emit('room:leave');
     assert.equal((await carla.waitFor((st) => st.players.length === 1)).hostId, carla.id);
     assert.deepEqual(await carla.emit('game:start'), { ok: true });
+  });
+});
+
+describe('Einundzwanzig über den Server', () => {
+  test('Spielleitung stellt die Spieldauer ein und beendet ein offenes Spiel; alle setzen gleichzeitig', async () => {
+    const host = await device('host');
+    const created = await host.emit('room:create', { name: 'Anna', game: 'einundzwanzig' });
+    const code = (created as { code: string }).code;
+    const ben = await device('gast');
+    await ben.emit('room:join', { code, name: 'Ben' });
+    await host.waitFor((s) => s.game.seats.length === 2);
+    const denied = { ok: false, error: 'Das kann nur die Spielleitung.' };
+    assert.deepEqual(await ben.emit('game:setting', { id: 'rounds', value: 0 }), denied);
+    assert.deepEqual(await host.emit('game:setting', { id: 'rounds', value: 7 }), { ok: false, error: 'Diesen Wert gibt es nicht.' });
+    assert.deepEqual(await host.emit('game:setting', { id: 'rounds', value: 0 }), { ok: true });
+    await ben.waitFor((s) => (s.game as unknown as { settings: { rounds: number } }).settings.rounds === 0, 'Einstellung');
+    assert.deepEqual(await host.emit('game:start'), { ok: true });
+    const seats = (await ben.waitFor((s) => s.game.phase === 'playing')).game.seats;
+    const annaSeat = seats.find((x) => x.ownerId === host.id)!.id;
+    const benSeat = seats.find((x) => x.ownerId === ben.id)!.id;
+    // Ben setzt für sich, nicht für Anna
+    assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: annaSeat, amount: 10 }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
+    assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: benSeat, amount: 50 }), { ok: true });
+    assert.deepEqual(await ben.emit('game:end'), denied);
+    assert.deepEqual(await host.emit('game:end'), { ok: true });
+    const done = await ben.waitFor((s) => s.game.phase === 'finished');
+    assert.deepEqual(done.game.ranking.map((r) => r.total), [1000, 1000], 'Einsatz zurück');
+  });
+
+  test('gegen den Computer: nur du gegen den Geber, kein Computer-Mitspieler', async () => {
+    const host = await device('host');
+    await host.emit('room:create', { name: 'Anna', game: 'einundzwanzig', mode: 'solo' });
+    const s = await host.waitFor((st) => st.game.seats.length === 1);
+    assert.equal(s.game.seats[0].bot, false);
   });
 });
 
