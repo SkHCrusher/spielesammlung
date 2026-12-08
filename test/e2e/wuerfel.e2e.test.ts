@@ -273,6 +273,35 @@ describe('Würfelglück im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Siegerehrung: Krone für den Gewinner, Regenwolke für die anderen, Punkte zählen hoch', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await addSeat(page, 'Ben');
+    await startGame(page);
+    for (let turn = 0; turn < 26; turn++) {
+      // Anna würfelt immer Sechsen, Ben immer Einsen → Anna gewinnt
+      await roll(page, turn % 2 === 0 ? [6, 6, 6, 6, 6] : [1, 1, 1, 1, 1]);
+      await page.click('#sheet [data-pick]:not([disabled]) >> nth=0');
+      await page.click('#confirm-ok');
+      await page.locator('#confirm-bar').waitFor({ state: 'hidden' });
+    }
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.match(await page.textContent('#winner-line') ?? '', /Anna gewinnt/);
+    assert.equal(await page.locator('#podium li.winner .crown').count(), 1);
+    assert.match(await page.textContent('#podium li.winner') ?? '', /Anna/);
+    assert.equal(await page.locator('#podium li.loser .rain').count(), 1);
+    assert.match(await page.textContent('#podium li.loser') ?? '', /Ben/);
+    // Konfetti liegt über dem Dialog (oberste Ebene); ggf. zusätzlich noch das vom letzten Fünferpasch
+    await page.waitForFunction(() => [...document.querySelectorAll('.confetti')].some((el) => el.matches(':popover-open')));
+    // Punkte zählen hoch und enden beim richtigen Stand
+    const totals = await page.evaluate(() => (window as unknown as { Sammlung: { room: { game: { ranking: { total: number }[] } } } }).Sammlung.room.game.ranking.map((r) => String(r.total)));
+    await page.waitForFunction((expected) => [...document.querySelectorAll('#podium b')].map((b) => b.textContent).join() === expected.join(), totals);
+    // Kein Fokusrahmen auf einem Knopf
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'finish-dialog');
+    await page.waitForFunction(() => !document.querySelector('.confetti'), null, { timeout: 5000 });
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Raumcode auf der Startseite eingeben', async () => {
     const host = await phone();
     await createRoom(host, 'Hanna');

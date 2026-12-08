@@ -141,6 +141,7 @@ window.Sammlung = (() => {
       } catch { /* abgebrochen */ }
     },
     showFinish,
+    confetti,
     scrollToTop: () => scrollToTop(),
     restart: () => app.emit('game:restart'),
     start,
@@ -370,6 +371,55 @@ window.Sammlung = (() => {
 
   // ---- Ergebnis --------------------------------------------------------------------------------
 
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /**
+   * Konfetti aus der Mitte eines Elements. Liegt als Popover in der obersten Ebene,
+   * damit es auch über offenen Dialogen fliegt.
+   */
+  function confetti(origin, { count = 60, spread = 1 } = {}) {
+    if (reducedMotion()) return;
+    const colors = [...COLORS, '#ffffff'];
+    const layer = document.createElement('div');
+    layer.className = 'confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    const rect = origin.getBoundingClientRect();
+    layer.style.setProperty('--ox', `${rect.left + rect.width / 2}px`);
+    layer.style.setProperty('--oy', `${rect.top + rect.height * 0.4}px`);
+    for (let i = 0; i < count; i++) {
+      const piece = document.createElement('i');
+      const angle = Math.random() * Math.PI * 2;
+      const power = (120 + Math.random() * 220) * spread;
+      piece.style.setProperty('--dx', `${Math.cos(angle) * power}px`);
+      piece.style.setProperty('--dy', `${Math.sin(angle) * power - 160}px`);
+      piece.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+      piece.style.setProperty('--delay', `${Math.random() * 120}ms`);
+      piece.style.setProperty('--dur', `${1300 + Math.random() * 900}ms`);
+      piece.style.background = colors[i % colors.length];
+      if (i % 3 === 0) piece.style.borderRadius = '50%';
+      layer.append(piece);
+    }
+    document.body.append(layer);
+    if (layer.showPopover) {
+      layer.popover = 'manual';
+      layer.showPopover();
+    }
+    setTimeout(() => layer.remove(), 2600);
+  }
+
+  /** Zählt die Punkte im Ergebnis von 0 hoch. */
+  function countUp(el, target, delay) {
+    if (reducedMotion()) return;
+    el.textContent = '0';
+    const start = performance.now() + delay;
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 900));
+      el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
+      if (t < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function showFinish() {
     const game = app.room.game;
     const ranking = game.ranking ?? [];
@@ -377,7 +427,8 @@ window.Sammlung = (() => {
     const best = ranking[0].total;
     const winners = ranking.filter((r) => r.total === best).map((r) => app.seatName(r.seatId));
     const humans = game.seats.filter((s) => !s.bot);
-    $('winner-line').textContent = game.seats.length === 1
+    const solo = game.seats.length === 1;
+    $('winner-line').textContent = solo
       ? `${best} Punkte!`
       : winners.length > 1 ? `${winners.join(' & ')} gewinnen!`
       : humans.length === 1 && winners[0] === humans[0].name ? 'Du hast gewonnen!'
@@ -388,10 +439,23 @@ window.Sammlung = (() => {
     $('podium').innerHTML = ranking.map((r, i) => {
       if (i === 0 || r.total !== ranking[i - 1].total) place = i;
       const seat = app.seat(r.seatId);
-      return `<li><span class="place">${medals[place] ?? `${place + 1}.`}</span>${app.avatar(seat)}<span class="pname">${esc(seat.name)}</span>
-        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b>${r.total}</b></li>`;
+      const won = r.total === best;
+      // Gewinner: Krone fällt auf den Avatar. Verlierer: kleine Regenwolke.
+      const badge = won
+        ? '<span class="crown" aria-hidden="true">👑</span>'
+        : '<span class="rain" aria-hidden="true"><span class="cloud">☁️</span><i></i><i></i><i></i></span>';
+      return `<li class="${won ? 'winner' : 'loser'}" style="--i:${i}"><span class="place">${medals[place] ?? `${place + 1}.`}</span>
+        <span class="podium-avatar">${app.avatar(seat)}${solo ? '' : badge}</span><span class="pname">${esc(seat.name)}</span>
+        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b data-total="${r.total}">${r.total}</b></li>`;
     }).join('');
-    $('finish-dialog').showModal();
+    const dialog = $('finish-dialog');
+    dialog.showModal();
+    // Fokus auf den Dialog selbst – sonst zeigt Safari einen blauen Rahmen um den ersten Knopf.
+    dialog.focus();
+    $('podium').querySelectorAll('b[data-total]').forEach((el, i) => countUp(el, Number(el.dataset.total), 250 + i * 140));
+    setTimeout(() => {
+      if (dialog.open) confetti($('podium').querySelector('.winner') ?? dialog, { count: 90, spread: 1.2 });
+    }, 450);
   }
 
   // ---- Eingaben --------------------------------------------------------------------------------
