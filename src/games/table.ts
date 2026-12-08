@@ -20,6 +20,14 @@ export interface Seat {
   color: number;
 }
 
+/** Einstellung, die die Spielleitung in der Lobby wählt (z. B. Rundenzahl). */
+export interface SettingSpec {
+  id: string;
+  label: string;
+  options: readonly { value: number; label: string }[];
+  default: number;
+}
+
 export interface SeatLimits {
   minSeats: number;
   maxSeats: number;
@@ -33,11 +41,25 @@ export abstract class TableGame<View extends object = object> {
   phase: Phase = 'setup';
   seats: Seat[] = [];
   protected current = 0;
+  /** Gewählte Einstellungen (id → Wert); gelten ab dem nächsten Start. */
+  settings: Record<string, number>;
 
   constructor(
     readonly limits: SeatLimits,
     protected readonly random: Random = randomInt,
-  ) {}
+    readonly settingSpecs: readonly SettingSpec[] = [],
+  ) {
+    this.settings = Object.fromEntries(settingSpecs.map((s) => [s.id, s.default]));
+  }
+
+  setSetting(id: string, value: number): ActionResult {
+    if (this.phase !== 'setup') return 'Einstellungen gehen nur vor dem Start.';
+    const spec = this.settingSpecs.find((s) => s.id === id);
+    if (!spec) return 'Diese Einstellung gibt es nicht.';
+    if (!spec.options.some((o) => o.value === value)) return 'Diesen Wert gibt es nicht.';
+    this.settings[id] = value;
+    return null;
+  }
 
   // ---- Einrichtung ---------------------------------------------------------------------------
 
@@ -111,6 +133,16 @@ export abstract class TableGame<View extends object = object> {
     return null;
   }
 
+  /** Spielleitung beendet das Spiel vorzeitig (nur, wenn das Spiel das erlaubt). */
+  end(): ActionResult {
+    if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
+    return this.onEnd();
+  }
+
+  protected onEnd(): ActionResult {
+    return 'Dieses Spiel lässt sich nicht vorzeitig beenden.';
+  }
+
   // ---- Züge ----------------------------------------------------------------------------------
 
   currentSeat(): Seat | undefined {
@@ -126,10 +158,18 @@ export abstract class TableGame<View extends object = object> {
    * mehr verbunden, dann darf jemand anderes für ihn weiterspielen, damit das Spiel nicht hängt.
    * Computer-Spieler zieht nur der Server.
    */
-  canControl(clientId: string, connected: ReadonlySet<string>): boolean {
-    const seat = this.currentSeat();
+  canControl(clientId: string, connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
+    const seat = this.actingSeat(payload);
     if (!seat || seat.bot) return false;
     return seat.ownerId === clientId || !connected.has(seat.ownerId);
+  }
+
+  /**
+   * Für welchen Platz gilt dieser Zug? Normalerweise der Platz, der dran ist. Spiele, in denen
+   * alle gleichzeitig handeln (z. B. Einsätze setzen), nennen den Platz im Zug (payload.seatId).
+   */
+  protected actingSeat(_payload: Record<string, unknown>): Seat | undefined {
+    return this.currentSeat();
   }
 
   /** Ein Spielzug der Person, die dran ist (Rechte prüft der Aufrufer mit canControl). */
@@ -155,6 +195,8 @@ export abstract class TableGame<View extends object = object> {
       minSeats: this.limits.minSeats,
       maxSeats: this.limits.maxSeats,
       currentSeatId: this.currentSeat()?.id ?? null,
+      settingSpecs: this.settingSpecs,
+      settings: this.settings,
       seats: this.seats.map((s) => ({
         id: s.id,
         name: s.name,

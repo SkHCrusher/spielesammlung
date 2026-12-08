@@ -3,6 +3,7 @@
 // Einladungslinks und Wiederverbinden kommen automatisch aus dem gemeinsamen Kern.
 
 import type { Random, TableGame } from './table.js';
+import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
 /** solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
@@ -16,6 +17,8 @@ export interface GameDefinition {
   players: { min: number; max: number };
   duration: string;
   modes: readonly Mode[];
+  /** Computer-Gegner, die „gegen den Computer“ schon am Tisch sitzen (Standard: 1). */
+  soloBots?: number;
   create(random?: Random): TableGame;
 }
 
@@ -28,6 +31,16 @@ export const GAMES: Record<string, GameDefinition> = {
     duration: '20–40 Min.',
     modes: MODES,
     create: (random) => new WuerfelGame(random),
+  },
+  einundzwanzig: {
+    id: 'einundzwanzig',
+    title: 'Einundzwanzig',
+    tagline: 'Alle gegen den Geber: Wer kommt näher an 21, ohne sich zu überkaufen?',
+    players: { min: 1, max: 6 },
+    duration: '10–30 Min.',
+    modes: MODES,
+    soloBots: 0,
+    create: (random) => new EinundzwanzigGame(random),
   },
 };
 

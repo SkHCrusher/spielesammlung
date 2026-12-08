@@ -1,0 +1,497 @@
+// Spielablauf von „Einundzwanzig“: alle gegen den Kartengeber.
+// Runde: Einsätze setzen (alle gleichzeitig) → austeilen → reihum Karte/Halten/Verdoppeln/Teilen
+// → Geber deckt auf und zieht bis 17 → Auszahlung. Wer am Ende die meisten Chips hat, gewinnt.
+
+import { TableGame, type ActionResult, type Random, type Seat, type SettingSpec } from '../table.js';
+import {
+  cardValue,
+  freshShoe,
+  handValue,
+  isBlackjack,
+  isCard,
+  rankOf,
+  RESHUFFLE_BELOW,
+  type Card,
+} from './cards.js';
+import { advise, botBet, type Decision } from './strategy.js';
+
+export const MAX_SEATS = 6;
+/** Startgeld in Euro. */
+export const START_CHIPS = 75;
+/** Mindesteinsatz in Euro (Einsätze in ganzen Euro, Blackjack zahlt 3:2 auch in 50 Cent). */
+export const MIN_BET = 3;
+/** Höchstens so viele Hände nach dem Teilen. */
+export const MAX_HANDS = 4;
+
+export const SETTINGS: readonly SettingSpec[] = [
+  {
+    id: 'rounds',
+    label: 'Spieldauer',
+    options: [
+      { value: 5, label: '5 Runden' },
+      { value: 10, label: '10 Runden' },
+      { value: 20, label: '20 Runden' },
+      { value: 0, label: 'Offen' },
+    ],
+    default: 10,
+  },
+];
+
+export type Stage = 'betting' | 'turns' | 'dealer';
+export type HandStatus = 'playing' | 'stand' | 'bust' | 'blackjack';
+export type HandResult = 'win' | 'lose' | 'push' | 'blackjack';
+
+interface Hand {
+  cards: Card[];
+  bet: number;
+  doubled: boolean;
+  /** Entstanden durch Teilen: 21 mit zwei Karten zählt dann nicht als Blackjack. */
+  fromSplit: boolean;
+  status: HandStatus;
+  result: HandResult | null;
+  /** Ausgezahlte Chips (inkl. Einsatz), sobald abgerechnet. */
+  payout: number;
+}
+
+interface Player {
+  chips: number;
+  /** Einsatz dieser Runde; null = noch nicht gesetzt. */
+  bet: number | null;
+  hands: Hand[];
+  /** Gewinn/Verlust der letzten abgerechneten Runde. */
+  lastNet: number | null;
+}
+
+export interface LastAction {
+  seq: number;
+  seatId: string | null; // null = Geber
+  type: 'bet' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'reveal' | 'draw' | 'settle' | 'shuffle';
+}
+
+export interface EinundzwanzigView {
+  stage: Stage | null;
+  round: number;
+  rounds: number;
+  minBet: number;
+  startChips: number;
+  dealer: { cards: (Card | null)[]; value: number | null; soft: boolean; revealed: boolean; blackjack: boolean; bust: boolean };
+  players: Record<string, {
+    chips: number;
+    bet: number | null;
+    broke: boolean;
+    lastNet: number | null;
+    hands: {
+      cards: Card[];
+      bet: number;
+      value: number;
+      soft: boolean;
+      status: HandStatus;
+      doubled: boolean;
+      result: HandResult | null;
+      payout: number;
+    }[];
+  }>;
+  /** Wer gerade spielt (und welche Hand). */
+  active: { seatId: string; hand: number } | null;
+  options: { hit: boolean; stand: boolean; double: boolean; split: boolean } | null;
+  /** ★ Tipp nach der Grundstrategie – nur für Menschen. */
+  hint: Decision | null;
+  /** Plätze, die noch setzen müssen. */
+  waitingFor: string[];
+  lastAction: LastAction | null;
+  shoeLeft: number;
+  ranking: { seatId: string; total: number }[];
+}
+
+export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
+  private stage: Stage = 'betting';
+  private round = 0;
+  private players = new Map<string, Player>();
+  private dealer: Card[] = [];
+  private holeRevealed = false;
+  private shoe: Card[] = [];
+  /** Für Tests: diese Karten kommen als nächstes (vorne zuerst). */
+  private stacked: Card[] = [];
+  private actionSeq = 0;
+  private lastAction: LastAction | null = null;
+
+  constructor(random?: Random) {
+    super({ minSeats: 1, maxSeats: MAX_SEATS }, random, SETTINGS);
+  }
+
+  /** Für Tests: legt Karten oben auf den Schlitten. */
+  stackShoe(cards: readonly string[]): void {
+    for (const card of cards) if (!isCard(card)) throw new Error(`Keine Karte: ${card}`);
+    this.stacked.push(...(cards as Card[]));
+  }
+
+  // ---- Ablauf --------------------------------------------------------------------------------
+
+  protected onStart(): void {
+    this.players = new Map(this.seats.map((s) => [s.id, { chips: START_CHIPS, bet: null, hands: [], lastNet: null }]));
+    this.shoe = freshShoe(this.random);
+    this.dealer = [];
+    this.holeRevealed = false;
+    this.round = 1;
+    this.stage = 'betting';
+    this.lastAction = null;
+  }
+
+  protected onRestart(): void {
+    this.players = new Map();
+    this.dealer = [];
+    this.lastAction = null;
+  }
+
+  protected onEnd(): ActionResult {
+    if (this.stage !== 'betting') return 'Erst die laufende Runde zu Ende spielen.';
+    // Schon gesetzte Einsätze gehen zurück
+    for (const player of this.players.values()) {
+      if (player.bet !== null) player.chips += player.bet;
+      player.bet = null;
+    }
+    this.phase = 'finished';
+    return null;
+  }
+
+  override currentSeat(): Seat | undefined {
+    return this.phase === 'playing' && this.stage === 'turns' ? this.seats[this.current] : undefined;
+  }
+
+  protected override actingSeat(payload: Record<string, unknown>): Seat | undefined {
+    if (this.phase === 'playing' && this.stage === 'betting') return this.seats.find((s) => s.id === payload.seatId);
+    return this.currentSeat();
+  }
+
+  override isBotTurn(): boolean {
+    if (this.phase !== 'playing') return false;
+    if (this.stage === 'dealer') return true;
+    if (this.stage === 'betting') return this.seats.some((s) => s.bot && this.needsBet(s.id));
+    return super.isBotTurn();
+  }
+
+  private player(seatId: string): Player {
+    return this.players.get(seatId)!;
+  }
+
+  private needsBet(seatId: string): boolean {
+    const p = this.player(seatId);
+    return p.bet === null && p.chips >= MIN_BET;
+  }
+
+  move(type: unknown, payload: Record<string, unknown>): ActionResult {
+    if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
+    if (type === 'bet') {
+      const seat = this.actingSeat(payload);
+      return seat ? this.bet(seat.id, payload.amount) : 'Diesen Platz gibt es nicht.';
+    }
+    if (this.stage !== 'turns') return this.stage === 'betting' ? 'Erst setzen alle ihren Einsatz.' : 'Der Geber ist dran.';
+    switch (type) {
+      case 'hit': return this.hit();
+      case 'stand': return this.stand();
+      case 'double': return this.double();
+      case 'split': return this.split();
+      default: return 'Unbekannter Spielzug.';
+    }
+  }
+
+  bet(seatId: string, amount: unknown): ActionResult {
+    if (this.stage !== 'betting') return 'Gerade wird nicht gesetzt.';
+    const p = this.players.get(seatId);
+    if (!p) return 'Diesen Platz gibt es nicht.';
+    if (p.bet !== null) return 'Der Einsatz steht schon.';
+    if (p.chips < MIN_BET) return 'Kein Geld mehr – du setzt aus.';
+    if (!Number.isInteger(amount) || (amount as number) < MIN_BET) return `Der Einsatz ist mindestens ${MIN_BET} € (in ganzen Euro).`;
+    if ((amount as number) > p.chips) return 'So viel Geld hast du nicht.';
+    p.chips -= amount as number;
+    p.bet = amount as number;
+    this.note(seatId, 'bet');
+    if (!this.seats.some((s) => this.needsBet(s.id))) this.deal();
+    return null;
+  }
+
+  private draw(): Card {
+    if (this.stacked.length > 0) return this.stacked.shift()!;
+    if (this.shoe.length === 0) this.shoe = freshShoe(this.random);
+    return this.shoe.pop()!;
+  }
+
+  private deal(): void {
+    if (this.shoe.length < RESHUFFLE_BELOW) {
+      this.shoe = freshShoe(this.random);
+      this.note(null, 'shuffle');
+    }
+    const inRound = this.seats.filter((s) => this.player(s.id).bet !== null);
+    for (const seat of this.seats) {
+      const p = this.player(seat.id);
+      p.hands = p.bet === null ? [] : [{ cards: [], bet: p.bet, doubled: false, fromSplit: false, status: 'playing', result: null, payout: 0 }];
+    }
+    this.dealer = [];
+    this.holeRevealed = false;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const seat of inRound) this.player(seat.id).hands[0].cards.push(this.draw());
+      this.dealer.push(this.draw());
+    }
+    for (const seat of inRound) {
+      const hand = this.player(seat.id).hands[0];
+      if (isBlackjack(hand.cards)) hand.status = 'blackjack';
+    }
+    this.note(null, 'deal');
+    // Geber schaut bei Ass oder Zehn unter die verdeckte Karte: Blackjack → Runde sofort vorbei.
+    if (cardValue(this.dealer[0]) >= 10 || rankOf(this.dealer[0]) === 'A') {
+      if (isBlackjack(this.dealer)) {
+        this.holeRevealed = true;
+        this.settle();
+        return;
+      }
+    }
+    this.stage = 'turns';
+    this.proceed();
+  }
+
+  /** Nächste Hand, die noch spielt – oder der Geber ist dran. */
+  private proceed(): void {
+    for (let i = 0; i < this.seats.length; i++) {
+      const hands = this.player(this.seats[i].id).hands;
+      if (hands.some((h) => h.status === 'playing')) {
+        this.current = i;
+        return;
+      }
+    }
+    this.stage = 'dealer';
+  }
+
+  private activeHand(): Hand | undefined {
+    const seat = this.currentSeat();
+    return seat ? this.player(seat.id).hands.find((h) => h.status === 'playing') : undefined;
+  }
+
+  /** Nach einer Karte: über 21 → verloren, genau 21 → automatisch halten. */
+  private check(hand: Hand): void {
+    const { total } = handValue(hand.cards);
+    if (total > 21) hand.status = 'bust';
+    else if (total === 21) hand.status = 'stand';
+  }
+
+  private canDouble(hand: Hand, p: Player): boolean {
+    return hand.cards.length === 2 && p.chips >= hand.bet && !(hand.fromSplit && rankOf(hand.cards[0]) === 'A');
+  }
+
+  private canSplit(hand: Hand, p: Player): boolean {
+    return hand.cards.length === 2 && cardValue(hand.cards[0]) === cardValue(hand.cards[1]) &&
+      p.hands.length < MAX_HANDS && p.chips >= hand.bet;
+  }
+
+  hit(): ActionResult {
+    const hand = this.activeHand();
+    if (!hand) return 'Gerade ist keine Hand dran.';
+    hand.cards.push(this.draw());
+    this.check(hand);
+    this.note(this.currentSeat()!.id, 'hit');
+    this.proceed();
+    return null;
+  }
+
+  stand(): ActionResult {
+    const hand = this.activeHand();
+    if (!hand) return 'Gerade ist keine Hand dran.';
+    hand.status = 'stand';
+    this.note(this.currentSeat()!.id, 'stand');
+    this.proceed();
+    return null;
+  }
+
+  double(): ActionResult {
+    const hand = this.activeHand();
+    if (!hand) return 'Gerade ist keine Hand dran.';
+    const p = this.player(this.currentSeat()!.id);
+    if (hand.cards.length !== 2) return 'Verdoppeln geht nur mit den ersten zwei Karten.';
+    if (!this.canDouble(hand, p)) return 'Dafür reichen deine Chips nicht.';
+    p.chips -= hand.bet;
+    hand.bet *= 2;
+    hand.doubled = true;
+    hand.cards.push(this.draw());
+    hand.status = handValue(hand.cards).total > 21 ? 'bust' : 'stand';
+    this.note(this.currentSeat()!.id, 'double');
+    this.proceed();
+    return null;
+  }
+
+  split(): ActionResult {
+    const hand = this.activeHand();
+    if (!hand) return 'Gerade ist keine Hand dran.';
+    const seatId = this.currentSeat()!.id;
+    const p = this.player(seatId);
+    if (hand.cards.length !== 2 || cardValue(hand.cards[0]) !== cardValue(hand.cards[1])) {
+      return 'Teilen geht nur mit zwei gleichwertigen Karten.';
+    }
+    if (p.hands.length >= MAX_HANDS) return `Höchstens ${MAX_HANDS} Hände.`;
+    if (p.chips < hand.bet) return 'Dafür reichen deine Chips nicht.';
+    p.chips -= hand.bet;
+    const second: Hand = { cards: [hand.cards.pop()!], bet: hand.bet, doubled: false, fromSplit: true, status: 'playing', result: null, payout: 0 };
+    hand.fromSplit = true;
+    p.hands.splice(p.hands.indexOf(hand) + 1, 0, second);
+    hand.cards.push(this.draw());
+    second.cards.push(this.draw());
+    const aces = rankOf(hand.cards[0]) === 'A';
+    for (const h of [hand, second]) {
+      // Geteilte Asse bekommen nur je eine Karte.
+      if (aces) h.status = handValue(h.cards).total > 21 ? 'bust' : 'stand';
+      else this.check(h);
+    }
+    this.note(seatId, 'split');
+    this.proceed();
+    return null;
+  }
+
+  /**
+   * Server-Schritt: Computer-Mitspieler setzen bzw. ziehen; der Geber deckt auf und zieht.
+   * Ein sichtbarer Schritt pro Aufruf, damit alle mitverfolgen können.
+   */
+  botStep(): ActionResult {
+    if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
+    if (this.stage === 'betting') {
+      const bots = this.seats.filter((s) => s.bot && this.needsBet(s.id));
+      if (bots.length === 0) return 'Kein Computer muss setzen.';
+      for (const seat of bots) {
+        const error = this.bet(seat.id, botBet(this.player(seat.id).chips, MIN_BET));
+        if (error) return error;
+        if (this.stage !== 'betting') break;
+      }
+      return null;
+    }
+    if (this.stage === 'dealer') return this.dealerStep();
+    const seat = this.currentSeat();
+    if (!seat?.bot) return 'Gerade ist kein Computer dran.';
+    switch (this.advice(seat.id)) {
+      case 'split': return this.split();
+      case 'double': return this.double();
+      case 'stand': return this.stand();
+      default: return this.hit();
+    }
+  }
+
+  private advice(seatId: string): Decision | null {
+    const hand = this.currentSeat()?.id === seatId ? this.activeHand() : undefined;
+    if (!hand) return null;
+    const p = this.player(seatId);
+    return advise(hand.cards, this.dealer[0], { canDouble: this.canDouble(hand, p), canSplit: this.canSplit(hand, p) });
+  }
+
+  private dealerStep(): ActionResult {
+    if (!this.holeRevealed) {
+      this.holeRevealed = true;
+      this.note(null, 'reveal');
+      return null;
+    }
+    // Ziehen lohnt nur, wenn noch eine Hand im Spiel ist (nicht alle überkauft oder Blackjack).
+    const contest = [...this.players.values()].some((p) => p.hands.some((h) => h.status === 'stand'));
+    if (contest && handValue(this.dealer).total < 17) {
+      this.dealer.push(this.draw());
+      this.note(null, 'draw');
+      return null;
+    }
+    this.settle();
+    return null;
+  }
+
+  private settle(): void {
+    const dealer = handValue(this.dealer).total;
+    const dealerBlackjack = isBlackjack(this.dealer);
+    for (const p of this.players.values()) {
+      if (p.bet === null) {
+        p.lastNet = null;
+        continue;
+      }
+      let staked = 0;
+      let returned = 0;
+      for (const hand of p.hands) {
+        const natural = hand.status === 'blackjack' && !hand.fromSplit;
+        const total = handValue(hand.cards).total;
+        let result: HandResult;
+        if (hand.status === 'bust') result = 'lose';
+        else if (natural) result = dealerBlackjack ? 'push' : 'blackjack';
+        else if (dealerBlackjack) result = 'lose';
+        else if (dealer > 21 || total > dealer) result = 'win';
+        else if (total === dealer) result = 'push';
+        else result = 'lose';
+        hand.result = result;
+        hand.payout = result === 'blackjack' ? hand.bet + (hand.bet * 3) / 2
+          : result === 'win' ? hand.bet * 2
+          : result === 'push' ? hand.bet
+          : 0;
+        if (hand.status === 'playing') hand.status = 'stand';
+        staked += hand.bet;
+        returned += hand.payout;
+      }
+      p.chips += returned;
+      p.lastNet = returned - staked;
+      p.bet = null;
+    }
+    this.note(null, 'settle');
+    const rounds = this.settings.rounds ?? 0;
+    const anyoneCanBet = this.seats.some((s) => this.player(s.id).chips >= MIN_BET);
+    if ((rounds > 0 && this.round >= rounds) || !anyoneCanBet) {
+      this.phase = 'finished';
+      return;
+    }
+    this.round++;
+    this.stage = 'betting';
+  }
+
+  private note(seatId: string | null, type: LastAction['type']): void {
+    this.lastAction = { seq: ++this.actionSeq, seatId, type };
+  }
+
+  // ---- Ansicht -------------------------------------------------------------------------------
+
+  protected gameView(_connected: ReadonlySet<string>): EinundzwanzigView {
+    const playing = this.phase === 'playing';
+    const seat = this.currentSeat();
+    const hand = this.activeHand();
+    const shown = this.holeRevealed ? this.dealer : this.dealer.slice(0, 1);
+    const dealerValue = handValue(shown);
+    let options: EinundzwanzigView['options'] = null;
+    if (seat && hand) {
+      const p = this.player(seat.id);
+      options = { hit: true, stand: true, double: this.canDouble(hand, p), split: this.canSplit(hand, p) };
+    }
+    return {
+      stage: playing ? this.stage : null,
+      round: this.round,
+      rounds: this.settings.rounds ?? 0,
+      minBet: MIN_BET,
+      startChips: START_CHIPS,
+      dealer: {
+        cards: this.dealer.map((c, i) => (i === 1 && !this.holeRevealed ? null : c)),
+        value: this.dealer.length ? dealerValue.total : null,
+        soft: dealerValue.soft,
+        revealed: this.holeRevealed,
+        blackjack: this.holeRevealed && isBlackjack(this.dealer),
+        bust: dealerValue.total > 21,
+      },
+      players: Object.fromEntries(this.seats.map((s) => {
+        const p = this.players.get(s.id) ?? { chips: START_CHIPS, bet: null, hands: [], lastNet: null };
+        return [s.id, {
+          chips: p.chips,
+          bet: p.bet,
+          broke: playing && this.stage === 'betting' && p.bet === null && p.chips < MIN_BET,
+          lastNet: p.lastNet,
+          hands: p.hands.map((h) => {
+            const v = handValue(h.cards);
+            return { cards: h.cards, bet: h.bet, value: v.total, soft: v.soft, status: h.status, doubled: h.doubled, result: h.result, payout: h.payout };
+          }),
+        }];
+      })),
+      active: seat && hand ? { seatId: seat.id, hand: this.player(seat.id).hands.indexOf(hand) } : null,
+      options,
+      hint: seat && !seat.bot ? this.advice(seat.id) : null,
+      waitingFor: playing && this.stage === 'betting' ? this.seats.filter((s) => this.needsBet(s.id)).map((s) => s.id) : [],
+      lastAction: this.lastAction,
+      shoeLeft: this.shoe.length,
+      ranking: this.phase === 'finished'
+        ? this.seats.map((s) => ({ seatId: s.id, total: this.player(s.id).chips })).sort((a, b) => b.total - a.total)
+        : [],
+    };
+  }
+}

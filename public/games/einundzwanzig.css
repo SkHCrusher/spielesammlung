@@ -1,0 +1,244 @@
+/* Einundzwanzig: Farbthema, Kartentisch und Karten. Lobby, Dialoge und Rahmen kommen aus style.css. */
+
+/* Thema – Kiste im Regal, Spielseite und Lobby */
+[data-game="einundzwanzig"] {
+  --theme-1: #8c2238;
+  --theme-2: #4b0c1d;
+  --theme-rim: #2f1c12;
+  --theme-accent: #f2c14e;
+  --ez-gold: #f2c14e;
+}
+
+/* Kartenbild für Regal und Spielseite */
+.mini-card {
+  width: 50px; height: 70px; border-radius: 8px; flex: none; position: relative;
+  display: grid; place-items: center; padding-top: 4px;
+  background: linear-gradient(160deg, #fff, #ece6da);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, .4);
+  color: #1b1f27; font-weight: 800; font-size: 1.35rem; line-height: .9; text-align: center;
+  transform: rotate(-9deg);
+}
+.mini-card i { display: block; font-style: normal; font-size: 1.5rem; }
+.mini-card.red { color: #c8213d; }
+.mini-card.tilt { transform: rotate(10deg) translate(-6px, -6px); margin-left: -12px; }
+
+/* ---- Tisch ------------------------------------------------------------------------------------ */
+.ez-layout { display: grid; gap: 12px; max-width: 760px; margin: 0 auto; }
+.ez-table {
+  position: relative; border-radius: 26px; padding: 16px 12px 14px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .1), transparent 60%),
+    radial-gradient(ellipse at center, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 7px var(--theme-rim), inset 0 0 0 9px rgba(242, 193, 78, .35), inset 0 14px 40px rgba(0, 0, 0, .4),
+    0 18px 40px rgba(0, 0, 0, .35);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
+.ez-dealer { display: grid; justify-items: center; gap: 6px; padding-top: 4px; }
+.ez-dealer-head { display: flex; align-items: center; gap: 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .14em; color: rgba(255, 255, 255, .75); font-weight: 700; }
+.ez-dealer-head .ez-value b { letter-spacing: 0; font-size: .95rem; }
+
+.ez-banner {
+  display: grid; justify-items: center; gap: 2px; margin: 12px auto 12px; padding: 8px 16px;
+  width: fit-content; max-width: 100%; border-radius: 999px; text-align: center;
+  background: rgba(0, 0, 0, .3); border: 1px solid rgba(242, 193, 78, .35);
+}
+.ez-banner-main { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.ez-banner-main .avatar { width: 26px; height: 26px; font-size: .8rem; }
+.ez-banner-sub { font-size: .78rem; color: rgba(255, 255, 255, .7); }
+
+/* Karten */
+.ez-cards { display: flex; justify-content: center; min-height: 74px; padding: 0 6px; }
+.ez-card {
+  --w: 52px;
+  position: relative; flex: none; width: var(--w); height: calc(var(--w) * 1.42); border-radius: 7px;
+  background: linear-gradient(160deg, #fff, #efe9de);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(0, 0, 0, .08);
+  color: #1b1f27; font-weight: 800;
+}
+.ez-card + .ez-card { margin-left: calc(var(--w) * -.38); }
+.ez-card.red { color: #c8213d; }
+.ez-corner { position: absolute; top: 4px; left: 5px; font-size: .8rem; line-height: .95; text-align: center; }
+.ez-corner.br { top: auto; left: auto; bottom: 4px; right: 5px; transform: rotate(180deg); }
+.ez-pip { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.55rem; }
+.ez-card.back {
+  background:
+    repeating-linear-gradient(45deg, rgba(242, 193, 78, .28) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, rgba(242, 193, 78, .28) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, #23345f, #121c38);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .35), inset 0 0 0 3px #f6f1e6, inset 0 0 0 4px rgba(0, 0, 0, .2);
+}
+.ez-card.ghost { background: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .15); }
+.ez-card.deal { animation: ez-deal .42s cubic-bezier(.2, .9, .3, 1.1) var(--d, 0ms) both; }
+.ez-card.flip { animation: ez-flip .5s ease both; }
+@keyframes ez-deal {
+  from { transform: translate(40px, -90px) rotate(-25deg) scale(.7); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ez-flip {
+  0% { transform: rotateY(90deg); }
+  100% { transform: rotateY(0); }
+}
+
+/* Plätze */
+.ez-spots { display: grid; gap: 8px; }
+.ez-spot {
+  border-radius: 18px; padding: 8px 10px 10px;
+  background: rgba(0, 0, 0, .22); border: 1px solid rgba(255, 255, 255, .08);
+  transition: background .2s, box-shadow .2s;
+}
+.ez-spot.active { background: rgba(0, 0, 0, .34); box-shadow: inset 0 0 0 2px var(--c), inset 0 0 18px -6px var(--c); }
+.ez-spot.out { opacity: .55; }
+.ez-spot-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ez-spot-head .avatar { width: 28px; height: 28px; font-size: .85rem; flex: none; }
+.ez-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ez-chips { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ez-gold); flex: none; }
+.ez-coin { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #d9a43a 60%, #a87418); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .15); }
+.ez-tag { font-size: .75rem; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); white-space: nowrap; flex: none; }
+.ez-tag.set { background: rgba(242, 193, 78, .22); color: var(--ez-gold); font-weight: 700; }
+.ez-tag.out { background: rgba(0, 0, 0, .3); }
+
+.ez-hands { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+.ez-hand { display: grid; gap: 6px; justify-items: start; padding: 4px; border-radius: 12px; }
+.ez-hand .ez-cards { justify-content: flex-start; padding: 0; min-height: 0; }
+.ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 42px; }
+.ez-hand.active { background: rgba(255, 255, 255, .08); box-shadow: 0 0 0 2px var(--ez-gold); }
+.ez-hand-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .8rem; }
+.ez-value { font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums; }
+.ez-value.bj, b.bj { color: var(--ez-gold); }
+.ez-value.bust, b.bust { color: #ff9aa9; }
+.ez-stake { color: rgba(255, 255, 255, .7); }
+.ez-stake::before { content: "Einsatz "; }
+.ez-result { font-weight: 800; padding: 2px 8px; border-radius: 999px; animation: ez-pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
+.ez-result.win, .ez-result.blackjack { background: #2f9e62; color: #fff; }
+.ez-result.blackjack { background: linear-gradient(90deg, #f2c14e, #ff9f5a); color: #2a1f04; }
+.ez-result.push { background: rgba(255, 255, 255, .2); }
+.ez-result.lose { background: rgba(0, 0, 0, .4); color: #ff9aa9; }
+.ez-hand.lose .ez-cards { opacity: .65; }
+@keyframes ez-pop { from { transform: scale(.4); opacity: 0; } }
+
+/* ---- Bedienung (unten, bleibt beim Scrollen sichtbar) --------------------------------------------- */
+.ez-controls {
+  position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 5;
+  border-radius: 20px; padding: 10px; min-height: 64px; display: grid; align-content: center;
+  background: rgba(13, 17, 23, .86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--panel-border); box-shadow: 0 12px 30px rgba(0, 0, 0, .4);
+}
+.ez-wait { margin: 0; text-align: center; color: var(--muted); }
+.ez-show-result { justify-self: center; margin-top: 8px; }
+.ez-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ez-action { position: relative; min-height: 52px; padding: 6px 4px; font-size: .92rem; white-space: normal; line-height: 1.15; }
+.ez-action.hit { background: linear-gradient(180deg, #ffe08a, #f2c14e); color: #2a1f04; border-color: transparent; }
+.ez-action.tip { box-shadow: 0 0 0 2px var(--ez-gold), 0 0 16px rgba(242, 193, 78, .45); }
+.ez-action .star { position: absolute; top: -8px; right: -4px; font-size: .9rem; color: var(--ez-gold); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.ez-action.hit .star { color: #fff; }
+
+.ez-betbar { display: grid; gap: 10px; }
+.ez-bet-head { display: flex; align-items: center; gap: 8px; }
+.ez-bet-head .avatar { width: 26px; height: 26px; font-size: .8rem; }
+.ez-bet-amount { margin-left: auto; display: inline-flex; align-items: baseline; gap: 6px; }
+.ez-bet-amount span { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.ez-bet-amount b { font-size: 1.4rem; color: var(--ez-gold); font-variant-numeric: tabular-nums; }
+.ez-chip-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; justify-items: center; }
+.ez-chip {
+  --chip: #3c7be0;
+  width: 54px; height: 54px; border-radius: 50%; cursor: pointer; border: 0;
+  font: inherit; font-weight: 800; font-size: .95rem; color: #fff;
+  background:
+    radial-gradient(circle, var(--chip) 52%, transparent 53%),
+    repeating-conic-gradient(var(--chip) 0 22.5deg, #fff 22.5deg 45deg);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, .4), inset 0 0 0 3px rgba(0, 0, 0, .15);
+  transition: transform .1s;
+}
+.ez-chip.c1 { --chip: #8a8f99; }
+.ez-chip.c2 { --chip: #3c7be0; }
+.ez-chip.c5 { --chip: #c8213d; }
+.ez-chip.c10 { --chip: #2f9e62; }
+.ez-chip.all { --chip: #b8871f; font-size: .75rem; }
+.ez-chip:active:not(:disabled) { transform: scale(.92); }
+.ez-chip:disabled { opacity: .35; cursor: default; }
+.ez-bet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+
+.ez-foot { margin: 0; text-align: center; font-size: .82rem; color: var(--muted); }
+
+/* Sehr schmale Handys */
+@media (max-width: 360px) {
+  .ez-card { --w: 44px; }
+  .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 36px; }
+  .ez-chip { width: 46px; height: 46px; font-size: .85rem; }
+  .ez-action { font-size: .8rem; }
+}
+
+/* Breite Bildschirme: Plätze nebeneinander */
+@media (min-width: 700px) {
+  .ez-spots { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+}
+
+/* Querformat auf dem Handy: links Geber, Ansage und Bedienung, rechts die Plätze –
+   alles auf einer Bildschirmhöhe, nur die Plätze scrollen bei vielen Mitspielern. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  body[data-game="einundzwanzig"][data-view="play"] main { padding-bottom: 8px; }
+  body[data-game="einundzwanzig"][data-view="play"] .status:empty { display: none; }
+  .ez-layout {
+    position: relative; max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "dealer spots" "banner spots" "foot spots" "controls controls";
+    gap: 6px 12px; padding: 10px 12px;
+    /* Höhe: Bildschirm minus Kopfzeile und Abstände */
+    height: calc(100dvh - 64px - env(safe-area-inset-top));
+    min-height: 240px;
+    border-radius: 22px;
+    background:
+      radial-gradient(ellipse at 25% 0%, rgba(255, 255, 255, .1), transparent 55%),
+      radial-gradient(ellipse at 30% 40%, var(--theme-1), var(--theme-2) 95%);
+    box-shadow: inset 0 0 0 6px var(--theme-rim), inset 0 0 0 8px rgba(242, 193, 78, .35), inset 0 12px 30px rgba(0, 0, 0, .4);
+  }
+  /* Der Filz liegt jetzt auf dem ganzen Layout; die Tisch-Hülle gibt ihre Teile ans Raster ab */
+  .ez-table { display: contents; }
+  .ez-dealer { grid-area: dealer; padding-top: 2px; gap: 4px; }
+  .ez-banner { grid-area: banner; margin: 0 auto; padding: 5px 12px; }
+  .ez-banner-sub { font-size: .72rem; }
+  .ez-spots {
+    grid-area: spots; align-content: start; overflow-y: auto; overscroll-behavior: contain;
+    padding: 2px 2px 2px 0; border-radius: 16px; gap: 6px;
+  }
+  .ez-spot { padding: 6px 8px 8px; }
+  .ez-hands { margin-top: 4px; }
+  .ez-card { --w: 40px; }
+  .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 34px; }
+  .ez-cards { min-height: 0; }
+  .ez-dealer .ez-card { --w: 46px; }
+  .ez-controls {
+    grid-area: controls; position: static;
+    padding: 8px; min-height: 0; border-radius: 16px; box-shadow: none;
+    background: rgba(0, 0, 0, .35); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .ez-action { min-height: 44px; }
+  /* Einsatz in einer Zeile: wer setzt + Betrag | Chips | Löschen/Setzen */
+  .ez-betbar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .ez-bet-head { display: grid; grid-template-columns: auto auto; gap: 0 6px; font-size: .85rem; }
+  .ez-bet-head .avatar { grid-row: span 2; }
+  .ez-bet-amount { margin: 0; }
+  .ez-chip { width: 44px; height: 44px; font-size: .8rem; }
+  .ez-chip-row { gap: 4px; }
+  .ez-bet-amount b { font-size: 1.1rem; }
+  .ez-bet-actions { grid-template-columns: auto auto; }
+  .ez-bet-actions .btn { min-height: 44px; padding: 6px 12px; }
+  .ez-foot { grid-area: foot; font-size: .72rem; align-self: end; }
+  .ez-show-result { margin-top: 4px; }
+}
+/* Sehr flach (z. B. iPhone SE quer): linke Spalte enger, damit Geber, Ansage und Fußzeile übereinander passen */
+@media (orientation: landscape) and (max-height: 380px) and (min-width: 560px) {
+  .ez-layout { padding: 8px 10px; gap: 4px 10px; }
+  .ez-dealer { gap: 2px; }
+  .ez-dealer .ez-card { --w: 38px; }
+  .ez-banner { padding: 3px 10px; }
+  .ez-banner-main .avatar { width: 22px; height: 22px; }
+  .ez-foot { font-size: .68rem; line-height: 1.25; }
+  .ez-controls { padding: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ez-card.deal, .ez-card.flip, .ez-result { animation: none; }
+}

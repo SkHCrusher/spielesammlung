@@ -264,6 +264,18 @@ input::placeholder { color: #5f6878; }
 .lobby-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
 .lobby-actions .btn { min-width: 0; padding-inline: 10px; white-space: normal; text-wrap: balance; line-height: 1.25; }
 .lobby-actions svg { width: 20px; height: 20px; }
+/* Einstellungen des Spiels (Spielleitung wählt, alle sehen sie) */
+.lobby-settings { display: grid; gap: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.setting { display: grid; gap: 8px; }
+.setting-label { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0, 0, 0, .28); }
+.segmented button {
+  min-height: 40px; padding: 6px 4px; border-radius: 10px; border: 0; cursor: pointer;
+  background: transparent; color: var(--text); font: inherit; font-size: .9rem; font-weight: 600;
+}
+.segmented button.on { background: var(--theme-accent, var(--accent)); color: #1b1f27; font-weight: 800; }
+.segmented button:disabled { cursor: default; }
+.segmented button:disabled:not(.on) { opacity: .55; }
 .btn.start { width: 100%; }
 @media (max-width: 420px) {
   .invite-box { grid-template-columns: auto minmax(0, 1fr); }

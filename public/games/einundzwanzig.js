@@ -1,0 +1,364 @@
+/* global Sammlung */
+// Spielmodul „Einundzwanzig“: zeichnet den Tisch (Geber, Plätze, Karten) und schickt Züge.
+// Regeln, Mischen und Geber rechnet der Server; Lobby, Räume und Ergebnis kommen aus app.js.
+
+(() => {
+  const RULES = `
+    <ul>
+      <li><b>Ziel:</b> Mit deinen Karten näher an <b>21</b> kommen als der Geber – ohne darüber zu gehen.</li>
+      <li><b>Kartenwerte:</b> 2–10 zählen ihre Zahl, Bube, Dame und König zählen 10, das Ass 1 oder 11 (was besser passt).</li>
+      <li><b>Einsatz:</b> Jede Runde setzen alle gleichzeitig (mindestens 3 €, in ganzen Euro). Alle starten mit 75 €.</li>
+      <li>Du bekommst zwei Karten, der Geber eine offene und eine verdeckte. Dann bist du reihum dran:</li>
+    </ul>
+    <dl class="rules-table">
+      <dt>Karte</dt><dd>Noch eine Karte nehmen. Über 21 hast du verloren („überkauft“).</dd>
+      <dt>Halten</dt><dd>Keine Karte mehr – der Nächste ist dran.</dd>
+      <dt>Verdoppeln</dt><dd>Nur mit den ersten zwei Karten: Einsatz verdoppeln, genau eine Karte bekommen.</dd>
+      <dt>Teilen</dt><dd>Zwei gleichwertige Karten (z. B. 8 und 8) auf zwei Hände aufteilen, mit gleichem Einsatz für die zweite. Bis zu vier Hände. Geteilte Asse bekommen nur je eine Karte.</dd>
+    </dl>
+    <ul>
+      <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
+      <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
+      <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
+      <li><b>Karten:</b> Gespielt wird mit 6 Decks (312 Karten). Gezogene Karten bleiben draußen, bis weniger als 78 übrig sind – erst dann wird neu gemischt.</li>
+      <li><b>★ Tipp:</b> Der Stern zeigt, was die bewährte Grundstrategie in deiner Lage empfiehlt.</li>
+    </ul>`;
+
+  const TEMPLATE = `
+    <div class="ez-layout">
+      <div class="ez-table" id="ez-table">
+        <div class="ez-dealer">
+          <div class="ez-dealer-head"><span class="ez-dealer-name">Geber</span><span class="ez-value" id="ez-dealer-value"></span></div>
+          <div class="ez-cards" id="ez-dealer-cards"></div>
+        </div>
+        <div class="ez-banner" id="ez-banner"></div>
+        <div class="ez-spots" id="ez-spots"></div>
+        <div class="sync-veil" role="status">Verbinde …</div>
+      </div>
+      <div class="ez-controls" id="ez-controls"></div>
+      <p class="ez-foot" id="ez-foot"></p>
+    </div>`;
+
+  const ACTIONS = [
+    { type: 'hit', label: 'Karte' },
+    { type: 'stand', label: 'Halten' },
+    { type: 'double', label: 'Verdoppeln' },
+    { type: 'split', label: 'Teilen' },
+  ];
+  const ACTION_TEXT = { double: 'verdoppelt', split: 'teilt' };
+  const CHIPS = [1, 2, 5, 10];
+
+  const $ = (id) => document.getElementById(id);
+  let app;
+  let room;
+  let game;
+  let seen = new Set(); // bereits gezeigte Karten (für die Austeil-Animation)
+  let lastSeq = null;
+  let lastActive = null;
+  let scrollToSpot = null;
+  const drafts = {}; // Einsatz in Arbeit je Platz
+  const lastBets = {}; // zuletzt gesetzter Einsatz je Platz
+
+  const esc = (s) => app.esc(s);
+  const isRed = (card) => card && (card.endsWith('♥') || card.endsWith('♦'));
+  /** Betrag in Euro: „75 €“, „4,50 €“. */
+  const euro = (n) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} €`;
+  const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '±0 €');
+
+  /** Darf dieses Gerät für den Platz handeln? (eigener Platz oder Besitzer offline – wie der Server) */
+  const mine = (seat) => !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
+
+  /** Eine Karte; neue fliegen herein, eine eben aufgedeckte dreht sich um (flipped). */
+  function cardHtml(card, key, order, flipped) {
+    const fresh = !seen.has(key);
+    const anim = !fresh ? '' : flipped ? ' flip' : ` deal" style="--d:${order.n++ * 110}ms`;
+    if (!card) return `<span class="ez-card back${anim}" aria-label="verdeckte Karte"></span>`;
+    const rank = card.slice(0, -1);
+    const suit = card.slice(-1);
+    return `<span class="ez-card ${isRed(card) ? 'red' : ''}${anim}" aria-label="${rank} ${suit}">
+      <span class="ez-corner">${rank}<br>${suit}</span><span class="ez-pip">${suit}</span><span class="ez-corner br">${rank}<br>${suit}</span></span>`;
+  }
+
+  /** Karten zeichnen und merken, welche neu sind. */
+  function cardsHtml(cards, prefix, order, next) {
+    return cards.map((card, i) => {
+      const key = `${prefix}:${i}:${card ?? 'back'}`;
+      next.add(key);
+      return cardHtml(card, key, order, !!card && seen.has(`${prefix}:${i}:back`));
+    }).join('');
+  }
+
+  function resultBadge(hand) {
+    if (!hand.result) return '';
+    const net = hand.payout - hand.bet;
+    const text = hand.result === 'blackjack' ? `Blackjack ${signed(net)}` : hand.result === 'push' ? 'Unentschieden' : signed(net);
+    return `<span class="ez-result ${hand.result}">${text}</span>`;
+  }
+
+  function valueBadge(hand) {
+    if (hand.status === 'blackjack' && !hand.result) return '<span class="ez-value bj">Blackjack!</span>';
+    if (hand.status === 'bust') return `<span class="ez-value bust">${hand.value} · überkauft</span>`;
+    return `<span class="ez-value">${hand.soft && hand.value < 21 ? `${hand.value - 10}/${hand.value}` : hand.value}</span>`;
+  }
+
+  // ---- Tisch -------------------------------------------------------------------------------------
+
+  function draw() {
+    const next = new Set();
+    const order = { n: 0 };
+
+    // Geber
+    const d = game.dealer;
+    $('ez-dealer-cards').innerHTML = d.cards.length
+      ? cardsHtml(d.cards, 'dealer', order, next)
+      : '<span class="ez-card ghost"></span><span class="ez-card ghost"></span>';
+    $('ez-dealer-value').innerHTML = d.value === null ? ''
+      : d.blackjack ? '<b class="bj">Blackjack</b>'
+      : d.bust ? `<b class="bust">${d.value} · überkauft</b>`
+      : `<b>${d.value}</b>`;
+
+    // Plätze
+    $('ez-spots').innerHTML = game.seats.map((seat) => {
+      const p = game.players[seat.id];
+      const active = game.active?.seatId === seat.id;
+      const waiting = game.waitingFor.includes(seat.id);
+      let status = '';
+      if (game.stage === 'betting') {
+        status = p.broke ? '<span class="ez-tag out">pleite · setzt aus</span>'
+          : waiting ? '<span class="ez-tag">setzt …</span>'
+          : `<span class="ez-tag set">Einsatz ${euro(p.bet)}</span>`;
+      }
+      const hands = p.hands.map((hand, h) => `
+        <div class="ez-hand ${active && game.active.hand === h ? 'active' : ''} ${hand.result ?? ''}">
+          <div class="ez-cards">${cardsHtml(hand.cards, `${seat.id}:${h}`, order, next)}</div>
+          <div class="ez-hand-meta">${valueBadge(hand)}<span class="ez-stake">${euro(hand.bet)}${hand.doubled ? ' (2×)' : ''}</span>${resultBadge(hand)}</div>
+        </div>`).join('');
+      return `<div class="ez-spot ${active ? 'active' : ''} ${p.broke ? 'out' : ''}" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
+        <div class="ez-spot-head">${app.avatar(seat)}<span class="ez-name">${esc(seat.name)}</span>
+          <span class="ez-chips" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i>${euro(p.chips)}</span>${status}</div>
+        ${hands ? `<div class="ez-hands">${hands}</div>` : ''}
+      </div>`;
+    }).join('');
+    seen = next;
+
+    drawBanner();
+    drawControls();
+    drawFoot();
+  }
+
+  function roundText() {
+    return game.rounds ? `Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}` : `Runde ${game.round}`;
+  }
+
+  function drawBanner() {
+    let main = '';
+    let sub = roundText();
+    if (room.game.phase === 'finished') {
+      const best = room.game.ranking[0];
+      main = best ? `🏆 ${esc(app.seatName(best.seatId))} gewinnt mit ${euro(best.total)}` : 'Spiel beendet';
+      sub = '';
+    } else if (game.stage === 'betting') {
+      main = 'Einsätze bitte';
+    } else if (game.stage === 'turns' && game.active) {
+      const seat = app.seat(game.active.seatId);
+      const hands = game.players[seat.id].hands.length;
+      main = `${app.avatar(seat)}<b>${esc(seat.name)}</b> ist dran`;
+      if (hands > 1) sub = `Hand ${game.active.hand + 1} von ${hands}`;
+      if (app.sharedDevice() && mine(seat)) sub = 'Handy weitergeben 📱';
+      if (seat.bot) sub = 'überlegt …';
+    } else if (game.stage === 'dealer') {
+      main = game.dealer.revealed ? 'Geber zieht …' : 'Geber deckt auf …';
+    }
+    $('ez-banner').innerHTML = `<span class="ez-banner-main">${main}</span>${sub ? `<span class="ez-banner-sub">${sub}</span>` : ''}`;
+  }
+
+  /** Erster Platz, für den dieses Gerät gerade setzen kann. */
+  function bettingSeat() {
+    if (game.stage !== 'betting') return null;
+    return game.waitingFor.map((id) => app.seat(id)).find(mine) ?? null;
+  }
+
+  function drawControls() {
+    const el = $('ez-controls');
+    if (room.game.phase === 'finished') {
+      el.innerHTML = app.isHost()
+        ? '<button class="btn primary big" data-again type="button">Nochmal spielen</button>'
+        : `<p class="ez-wait">Warte auf ${esc(app.hostName())} …</p>`;
+      el.insertAdjacentHTML('beforeend', '<button class="link ez-show-result" data-result type="button">Ergebnis anzeigen</button>');
+      return;
+    }
+    if (game.stage === 'betting') {
+      const seat = bettingSeat();
+      if (!seat) {
+        const names = game.waitingFor.map((id) => esc(app.seatName(id)));
+        el.innerHTML = `<p class="ez-wait">${names.length ? `Warte auf ${names.join(', ')} …` : 'Gleich wird ausgeteilt …'}</p>`;
+        return;
+      }
+      const p = game.players[seat.id];
+      const draft = Math.min(drafts[seat.id] ?? lastBets[seat.id] ?? 5, Math.floor(p.chips));
+      drafts[seat.id] = draft;
+      el.innerHTML = `
+        <div class="ez-betbar" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
+          <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> setzt</span>
+            <span class="ez-bet-amount" aria-live="polite"><span>Einsatz</span><b id="ez-draft">${euro(draft)}</b></span></div>
+          <div class="ez-chip-row">
+            ${CHIPS.map((v) => `<button class="ez-chip c${v}" type="button" data-add="${v}" ${draft + v > p.chips ? 'disabled' : ''} aria-label="${v} € dazu">${v}</button>`).join('')}
+            <button class="ez-chip all" type="button" data-all aria-label="Alles setzen">Alles</button>
+          </div>
+          <div class="ez-bet-actions">
+            <button class="btn ghost" type="button" data-clear>Löschen</button>
+            <button class="btn primary" type="button" data-bet ${draft < game.minBet ? 'disabled' : ''}>Setzen</button>
+          </div>
+        </div>`;
+      return;
+    }
+    if (game.stage === 'turns' && game.active && app.canAct()) {
+      el.innerHTML = `<div class="ez-actions">${ACTIONS.map((a) => {
+        const allowed = game.options?.[a.type];
+        const tip = game.hint === a.type;
+        return `<button class="btn ez-action ${a.type} ${tip ? 'tip' : ''}" type="button" data-move="${a.type}" ${allowed ? '' : 'disabled'}>
+          ${tip ? '<span class="star" title="Tipp: Grundstrategie">★</span>' : ''}${a.label}</button>`;
+      }).join('')}</div>`;
+      return;
+    }
+    const who = game.active ? app.seatName(game.active.seatId) : 'Der Geber';
+    el.innerHTML = `<p class="ez-wait">${esc(who)} ist am Zug …</p>`;
+  }
+
+  function drawFoot() {
+    const parts = [];
+    if (room.game.phase === 'playing') {
+      parts.push(game.rounds ? `${roundText()}` : `${roundText()} · Spieldauer offen`);
+      parts.push(`Mindesteinsatz ${euro(game.minBet)}`);
+    }
+    let html = parts.join(' · ');
+    if (room.game.phase === 'playing' && game.stage === 'betting' && app.isHost()) {
+      html += ' · <button class="link" type="button" data-end>Spiel beenden</button>';
+    }
+    $('ez-foot').innerHTML = html;
+  }
+
+  // ---- Ereignisse --------------------------------------------------------------------------------
+
+  function handleEvents() {
+    const a = game.lastAction;
+    if (a && lastSeq !== null && a.seq !== lastSeq) {
+      if (a.type === 'shuffle') app.toast('Neue Karten – der Schlitten wurde gemischt');
+      if (ACTION_TEXT[a.type] && a.seatId && !mine(app.seat(a.seatId))) app.toast(`${app.seatName(a.seatId)} ${ACTION_TEXT[a.type]}`);
+      if (a.type === 'settle') announceResults();
+      if (a.type === 'deal') {
+        // Blackjack direkt beim Austeilen: kleine Feier
+        for (const seat of game.seats) {
+          if (game.players[seat.id].hands[0]?.status === 'blackjack') {
+            setTimeout(() => {
+              const spot = document.querySelector(`.ez-spot[data-seat="${seat.id}"]`);
+              if (spot) app.confetti(spot, { count: 50 });
+            }, 600);
+            app.toast(`🎉 Blackjack für ${app.seatName(seat.id)}!`, 'party', 3000);
+          }
+        }
+      }
+    }
+    lastSeq = a ? a.seq : (lastSeq ?? 0);
+
+    // Dieses Gerät ist neu dran → eigenen Platz in den Blick holen (nach dem Zeichnen)
+    const active = game.active?.seatId ?? null;
+    if (active && active !== lastActive && app.canAct()) {
+      scrollToSpot = active;
+      if (room.mode === 'online' && lastActive !== null) navigator.vibrate?.(60);
+    }
+    lastActive = active;
+  }
+
+  /** Ergebnis der Runde für die eigenen Plätze. */
+  function announceResults() {
+    const own = game.seats.filter((s) => mine(s) && game.players[s.id].lastNet !== null);
+    if (own.length === 0) return;
+    const text = own.map((s) => `${s.name} ${signed(game.players[s.id].lastNet)}`).join(' · ');
+    app.toast(text, own.some((s) => game.players[s.id].lastNet > 0) ? 'party' : 'info', 3200);
+  }
+
+  function bind(root) {
+    root.addEventListener('click', async (e) => {
+      const target = e.target.closest('button');
+      if (!target || target.disabled) return;
+      const bar = target.closest('.ez-betbar');
+      const seatId = bar?.dataset.seat;
+      if (seatId) {
+        const chips = game.players[seatId].chips;
+        if (target.dataset.add) drafts[seatId] = Math.min(Math.floor(chips), (drafts[seatId] ?? 0) + Number(target.dataset.add));
+        if (target.hasAttribute('data-all')) drafts[seatId] = Math.floor(chips);
+        if (target.hasAttribute('data-clear')) drafts[seatId] = 0;
+        if (target.hasAttribute('data-bet')) {
+          const amount = drafts[seatId];
+          lastBets[seatId] = amount;
+          delete drafts[seatId];
+          await app.move('bet', { seatId, amount });
+          return;
+        }
+        return drawControls();
+      }
+      if (target.dataset.move) return app.move(target.dataset.move);
+      if (target.hasAttribute('data-end')) {
+        if (confirm('Spiel jetzt beenden? Wer am meisten Geld hat, gewinnt.')) app.emit('game:end');
+        return;
+      }
+      if (target.hasAttribute('data-again')) return app.restart();
+      if (target.hasAttribute('data-result')) return app.showFinish();
+    });
+  }
+
+  Sammlung.registerGame({
+    id: 'einundzwanzig',
+    title: 'Einundzwanzig',
+    art: '<span class="mini-card">A<i>♠</i></span><span class="mini-card red tilt">K<i>♥</i></span>',
+    rules: RULES,
+    unit: '€',
+    formatTotal: euro,
+    soloHint: 'Du allein gegen den Geber.',
+    modeTexts: {
+      solo: {
+        text: 'Du gegen den Kartengeber – Computer-Mitspieler auf Wunsch.',
+        lobbyLead: 'Du spielst gegen den Geber. Computer-Mitspieler kannst du dazuholen.',
+      },
+      local: {
+        lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen. Computer-Mitspieler gehen auch – gespielt wird gegen den Geber.',
+      },
+      online: {
+        lobbyLead: 'Schick den Link oder den Code an deine Freunde. Ihr spielt alle zusammen gegen den Geber.',
+      },
+    },
+
+    mount(root, appRef) {
+      app = appRef;
+      root.innerHTML = TEMPLATE;
+      bind(root);
+    },
+
+    render(state, appRef) {
+      app = appRef;
+      room = state;
+      game = state.game;
+      handleEvents();
+      draw();
+      if (scrollToSpot) {
+        const spot = document.querySelector(`.ez-spot[data-seat="${scrollToSpot}"]`);
+        scrollToSpot = null;
+        // Platz mittig zwischen Kopfzeile und Bedienleiste
+        spot?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+    },
+
+    rankingDetail(seatId, state) {
+      const total = state.game.ranking.find((r) => r.seatId === seatId)?.total ?? 0;
+      return `${signed(total - state.game.startChips)} seit Start`;
+    },
+
+    reset() {
+      game = null;
+      seen = new Set();
+      lastSeq = null;
+      lastActive = null;
+    },
+  });
+})();
