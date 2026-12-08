@@ -199,6 +199,8 @@ describe('Münzschieber im Browser', () => {
     // unterhalb der Zielhilfe (die sieht nur, wer dran ist)
     const look = (page: Page) => page.evaluate(() => {
       // frisch zeichnen lassen: Seiten im Hintergrund zeichnen sonst seltener neu (Safari)
+      // Serverzeit im selben Augenblick wie das Bild (die Auswertung danach dauert je nach Browser)
+      const time = (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow() ?? 0;
       window.dispatchEvent(new Event('resize'));
       const canvas = document.getElementById('ms-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
@@ -209,8 +211,6 @@ describe('Münzschieber im Browser', () => {
       const field = ctx.getImageData(0, top, canvas.width, canvas.height - top).data;
       let sum = 0;
       for (let i = 0; i < field.length; i += 4) sum = (sum * 31 + field[i] + field[i + 1] * 3 + field[i + 2] * 7) % 2147483647;
-      // Serverzeit im selben Augenblick wie das Bild
-      const time = (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow() ?? 0;
       return { bar: rows / canvas.height, sum, size: canvas.width, time };
     });
     /** Weicht der gezeichnete Schieber von dem ab, was zur Serverzeit gehört? (Anteil der Bildhöhe) */
