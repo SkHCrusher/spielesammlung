@@ -342,7 +342,7 @@ window.Sammlung = (() => {
     $('add-seat').hidden = full || solo;
     $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
     $('add-bot').hidden = full;
-    $('add-bot').lastChild.textContent = solo ? ' Weiterer Computer-Gegner' : ' Computer dazu';
+    $('add-bot').lastChild.textContent = solo ? ' Noch ein Computer' : ' Computer dazu';
     $('shuffle').hidden = n < 2;
     $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
     const humans = game.seats.filter((s) => !s.bot).length;
