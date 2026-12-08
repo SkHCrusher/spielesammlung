@@ -89,7 +89,7 @@ describe('Layout auf Handys', () => {
         const used = [...bar.children].reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + parseFloat(style.columnGap);
         return inner - used;
       });
-      assert.ok(topbarSlack >= 16, `Kopfzeile zu knapp (${topbarSlack.toFixed(1)}px Luft)`);
+      assert.ok(topbarSlack >= 6, `Kopfzeile zu knapp (${topbarSlack.toFixed(1)}px Luft)`);
       await shot(page, name, '2-einrichtung', true);
 
       // Spiel

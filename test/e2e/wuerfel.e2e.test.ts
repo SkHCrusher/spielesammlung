@@ -201,6 +201,7 @@ describe('Würfelglück im Browser', () => {
     await scoreVia(anna, 'fullHouse');
     await ben.locator('#toast', { hasText: 'Anna: 25 bei Full House' }).waitFor();
     // Oma sitzt an Annas Handy → Anna darf weiter, mit Hinweis zum Weitergeben
+    await anna.locator('#turn-banner', { hasText: 'Oma ist dran' }).waitFor();
     assert.match(await anna.textContent('#turn-banner') ?? '', /Oma ist dran.*Handy weitergeben/s);
     assert.equal(await anna.isEnabled('#roll'), true);
     await roll(anna, [1, 1, 1, 1, 2]);
