@@ -136,6 +136,8 @@ export class Lobby {
         const room = this.rooms.get(String(payload.code ?? ''));
         if (!room) return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
         const known = room.players.has(clientId);
+        // Automatischer Wiedereintritt beim Verbinden nur für Geräte, die schon im Raum waren.
+        if (payload.resume && !known) return ack({ ok: false, error: 'Unbekanntes Gerät.' });
         if (room.mode !== 'online' && !known) {
           return ack({ ok: false, error: 'Dieses Spiel läuft nur auf einem Gerät – hier kann niemand beitreten.' });
         }

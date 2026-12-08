@@ -6,6 +6,13 @@
   <meta name="theme-color" content="#0d1117">
   <title>Spielesammlung</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <!-- Vom Home-Bildschirm gestartet: als eigene App ohne Adress- und Tab-Leiste -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Spiele">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/games/wuerfel.css">
 </head>
@@ -133,9 +140,12 @@
     </form>
   </dialog>
 
-  <dialog id="rules-dialog" class="dialog">
+  <dialog id="rules-dialog" class="dialog scrolling">
     <form method="dialog">
-      <h2>So wird gespielt</h2>
+      <div class="dialog-head">
+        <h2>So wird gespielt</h2>
+        <button class="icon-btn" value="close" aria-label="Schließen" title="Schließen">✕</button>
+      </div>
       <div class="rules-body" id="rules-dialog-body"></div>
       <button class="btn primary">Alles klar</button>
     </form>

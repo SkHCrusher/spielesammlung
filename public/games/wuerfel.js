@@ -47,12 +47,17 @@
           </div>
           <p class="table-hint" id="table-hint"></p>
           <div class="option-chips" id="option-chips"></div>
+          <div class="sync-veil" role="status">Verbinde …</div>
         </div>
         <div class="players-strip" id="players-strip"></div>
       </div>
       <div class="sheet-wrap">
         <div class="sheet" id="sheet"></div>
         <p class="sheet-hint">Tippe auf einen Feldnamen für eine Erklärung.</p>
+        <details class="history" id="history">
+          <summary>Würfelverlauf <span class="history-count" id="history-count"></span></summary>
+          <ol class="history-list" id="history-list"></ol>
+        </details>
       </div>
     </div>
     <div class="confirm-bar" id="confirm-bar" hidden>
@@ -247,11 +252,40 @@
     $('confirm-ok').classList.toggle('danger', points === 0);
   }
 
+  // ---- Würfelverlauf (eingeklappt; nur gezeichnet, wenn offen) ----------------------------------
+
+  function miniDie(value, kept) {
+    return `<span class="hist-die ${kept ? 'kept' : ''}" aria-label="${value}${kept ? ' (gehalten)' : ''}">${PIPS[value].map((p) => `<i class="pip p${p}"></i>`).join('')}</span>`;
+  }
+
+  function renderHistory() {
+    const history = game.history ?? [];
+    $('history-count').textContent = history.length ? `(${history.length})` : '';
+    if (!$('history').open) return;
+    if (!history.length) {
+      $('history-list').innerHTML = '<li class="history-empty">Noch keine Würfe.</li>';
+      return;
+    }
+    $('history-list').innerHTML = [...history].reverse().map((turn) => {
+      const seat = app.seat(turn.seatId);
+      const rolls = turn.rolls.map((roll, i) => `
+        <div class="hist-roll"><span class="hist-no">${i + 1}.</span>${roll.dice.map((d, j) => miniDie(d, roll.kept[j])).join('')}</div>`).join('');
+      const r = turn.result;
+      const result = !r ? '<span class="hist-result open">läuft …</span>'
+        : r.points === 0 ? `<span class="hist-result zero">streicht ${LABEL[r.category]}</span>`
+          : `<span class="hist-result">${LABEL[r.category]} <b>${r.points}</b>${r.joker ? ' (Joker)' : ''}</span>`;
+      return `<li class="hist-turn" style="--c:${app.seatColor(turn.seatId)}">
+        <div class="hist-head">${seat ? app.avatar(seat, 'sm') : ''}<b>${esc(seat?.name ?? '?')}</b><span class="hist-round">Runde ${turn.round}</span>${result}</div>
+        ${rolls}</li>`;
+    }).join('');
+  }
+
   function draw() {
     renderTable();
     renderStrip();
     renderSheet();
     renderConfirm();
+    renderHistory();
   }
 
   // ---- Ereignisse aus dem Zustand ----------------------------------------------------------------
@@ -347,6 +381,7 @@
       renderConfirm();
       await app.move('score', { category: cat });
     });
+    $('history').addEventListener('toggle', () => { if (game) renderHistory(); });
     root.addEventListener('click', (e) => {
       if (e.target.closest('#show-result')) app.showFinish();
     });

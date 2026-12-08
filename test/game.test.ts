@@ -257,6 +257,47 @@ describe('Eintragen', () => {
   });
 });
 
+describe('Würfelverlauf', () => {
+  test('merkt sich jeden Wurf mit gehaltenen Würfeln und das Ergebnis', () => {
+    const { game } = startedGame(scriptedDice(6, 6, 1, 2, 3, 6, 4, 5, 1, 2, 3, 4, 5));
+    const [anna, ben] = game.seats;
+    assert.deepEqual(view(game).history, []);
+    game.roll();
+    game.toggleHold(0);
+    game.toggleHold(1);
+    game.roll();
+    let h = view(game).history;
+    assert.equal(h.length, 1);
+    assert.deepEqual(h[0], {
+      seatId: anna.id,
+      round: 1,
+      rolls: [
+        { dice: [6, 6, 1, 2, 3], kept: [false, false, false, false, false] },
+        { dice: [6, 6, 6, 4, 5], kept: [true, true, false, false, false] },
+      ],
+      result: null,
+    });
+    game.score('sechser');
+    game.roll();
+    game.score('grosseStrasse');
+    h = view(game).history;
+    assert.deepEqual(h[0].result, { category: 'sechser', points: 18, joker: false });
+    assert.deepEqual(h[1], { seatId: ben.id, round: 1, rolls: [{ dice: [1, 2, 3, 4, 5], kept: [false, false, false, false, false] }], result: { category: 'grosseStrasse', points: 40, joker: false } });
+  });
+
+  test('neue Runde beginnt mit leerem Verlauf', () => {
+    const { game } = startedGame(scriptedDice(...Array(13 * 5).fill(2)), ['Solo']);
+    while (game.phase === 'playing') {
+      game.roll();
+      game.score(Object.keys(view(game).turn!.options)[0]);
+    }
+    assert.equal(view(game).history.length, 13);
+    assert.ok(view(game).history.every((t, i) => t.round === i + 1 && t.result !== null));
+    game.restart();
+    assert.deepEqual(view(game).history, []);
+  });
+});
+
 describe('Wer darf ziehen?', () => {
   test('nur das Gerät, dem der Platz gehört', () => {
     const { game } = startedGame();

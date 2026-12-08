@@ -133,6 +133,92 @@ describe('Würfelglück im Browser', () => {
     await page.waitForFunction(() => window.scrollY === 0);
   });
 
+  test('Würfelverlauf: eingeklappt, auf Wunsch alle Würfe mit Ergebnis', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await addSeat(page, 'Ben');
+    await startGame(page);
+    assert.equal(await page.isVisible('#history-list'), false, 'standardmäßig eingeklappt');
+    await roll(page, [6, 6, 1, 2, 3]);
+    await page.click('#dice [data-die="0"]');
+    await page.locator('#dice [data-die="0"].held').waitFor();
+    await page.click('#dice [data-die="1"]');
+    await page.locator('#dice [data-die="1"].held').waitFor();
+    await roll(page, [6, 2, 2]);
+    await page.click('#sheet [data-pick="fullHouse"]');
+    await page.click('#confirm-ok');
+    await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
+    await roll(page, [1, 1, 1, 1, 5]);
+
+    await page.click('#history summary');
+    const turns = page.locator('#history-list .hist-turn');
+    await turns.first().waitFor();
+    assert.equal(await turns.count(), 2);
+    // Neuester Zug oben: Ben, läuft noch
+    assert.match(await turns.nth(0).textContent() ?? '', /Ben.*Runde 1.*läuft/s);
+    assert.match(await turns.nth(1).textContent() ?? '', /Anna.*Full House\s*25/s);
+    assert.equal(await turns.nth(1).locator('.hist-roll').count(), 2);
+    assert.equal(await turns.nth(1).locator('.hist-roll').nth(1).locator('.hist-die.kept').count(), 2, 'gehaltene Würfel markiert');
+    assert.match(await page.textContent('#history-count') ?? '', /\(2\)/);
+    // Bleibt offen und aktualisiert sich
+    await page.click('#sheet [data-pick="einser"]');
+    await page.click('#confirm-ok');
+    await page.locator('#history-list .hist-turn', { hasText: /Ben.*Einser\s*4/s }).waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Hilfe öffnet oben und lässt sich jederzeit schließen', async () => {
+    const page = await phone(devices['iPhone SE']);
+    await createRoom(page, 'Anna', 'local');
+    await startGame(page);
+    await page.click('#open-rules');
+    const dialog = page.locator('#rules-dialog');
+    await dialog.waitFor();
+    assert.equal(await dialog.evaluate((el) => el.scrollTop), 0, 'beginnt oben');
+    // Ganz nach unten scrollen – Schließen bleibt sichtbar
+    await dialog.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    assert.ok(await dialog.evaluate((el) => el.scrollTop) > 100, 'Hilfe ist lang genug zum Scrollen');
+    const close = page.locator('#rules-dialog .dialog-head .icon-btn');
+    const box = await close.boundingBox();
+    const dialogBox = await dialog.boundingBox();
+    assert.ok(box && dialogBox && box.y >= dialogBox.y && box.y < dialogBox.y + 80, 'Schließen-Knopf bleibt oben');
+    await close.click();
+    await dialog.waitFor({ state: 'hidden' });
+    // Erneut öffnen → wieder oben
+    await page.click('#open-rules');
+    await dialog.waitFor();
+    assert.equal(await dialog.evaluate((el) => el.scrollTop), 0);
+  });
+
+  test('ohne Verbindung: Tisch zeigt „Verbinde …“, Bogen bleibt sichtbar', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await startGame(page);
+    assert.equal(await page.isVisible('.sync-veil'), false);
+    await page.evaluate(() => document.body.classList.add('syncing'));
+    assert.equal(await page.isVisible('.sync-veil'), true);
+    const covered = await page.evaluate(() => {
+      const r = document.getElementById('roll')!.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.sync-veil') !== null;
+    });
+    assert.ok(covered, 'Würfeln-Knopf ist abgedeckt');
+    assert.equal(await page.isVisible('#sheet'), true);
+  });
+
+  test('Home-Bildschirm: App-Manifest und iOS-Angaben', async () => {
+    const page = await phone();
+    await page.goto(url());
+    const manifestUrl = await page.getAttribute('link[rel="manifest"]', 'href');
+    const res = await page.request.get(url() + manifestUrl);
+    assert.match(res.headers()['content-type'] ?? '', /manifest\+json|json/);
+    const manifest = await res.json();
+    assert.equal(manifest.display, 'standalone');
+    for (const icon of manifest.icons) assert.equal((await page.request.get(url() + icon.src)).status(), 200, icon.src);
+    assert.equal(await page.getAttribute('meta[name="apple-mobile-web-app-capable"]', 'content'), 'yes');
+    const touchIcon = await page.getAttribute('link[rel="apple-touch-icon"]', 'href');
+    assert.equal((await page.request.get(url() + touchIcon)).status(), 200);
+  });
+
   test('Raumcode auf der Startseite eingeben', async () => {
     const host = await phone();
     await createRoom(host, 'Hanna');

@@ -44,8 +44,8 @@ class Device {
 
   hello: { build: string } | null = null;
 
-  constructor(readonly id: string, base = url) {
-    this.socket = connect(base, { auth: { clientId: id }, transports: ['websocket'], forceNew: true, reconnection: false });
+  constructor(readonly id: string, base = url, room?: string) {
+    this.socket = connect(base, { auth: { clientId: id, room }, transports: ['websocket'], forceNew: true, reconnection: false });
     this.socket.on('room:state', (s: RoomState) => this.states.push(s));
     this.socket.on('app:hello', (h: { build: string }) => { this.hello = h; });
     sockets.push(this.socket);
@@ -326,6 +326,27 @@ describe('Spielzüge', () => {
     assert.equal(s.game.turn!.rollsUsed, 1, 'Wurf ist erhalten');
     assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
     assert.deepEqual(await benAgain.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: true });
+  });
+
+  test('Wiederverbinden mit Raumcode: sofort wieder im Raum, Spielzug ohne erneutes Beitreten', async () => {
+    const { host, guests, code } = await roomWith('Anna', 'Ben');
+    await host.emit('game:start');
+    host.close();
+    await guests[0].waitFor((st) => st.players.find((p) => p.id === host.id)?.connected === false, 'Anna offline');
+    // Direkt nach dem Verbinden würfeln – ohne room:join (wie nach einem App-Wechsel)
+    const back = new Device(host.id, url, code);
+    dice.push(4, 4, 4, 4, 4);
+    const rolled = back.emit('game:move', { type: 'roll' });
+    await back.ready();
+    assert.deepEqual(await rolled, { ok: true });
+    const s = await guests[0].waitFor((st) => st.game.turn?.rollsUsed === 1);
+    assert.equal(s.players.find((p) => p.id === host.id)?.connected, true);
+  });
+
+  test('Wiederverbinden mit fremdem Raumcode bringt ein unbekanntes Gerät nicht hinein', async () => {
+    const { code } = await roomWith('Anna');
+    const stranger = await new Device(`fremd-${++counter}-test`, url, code).ready();
+    assert.deepEqual(await stranger.emit('game:start'), { ok: false, error: 'Du bist in keinem Raum.' });
   });
 
   test('zwei Tabs mit gleicher Geräte-ID: ein Tab zu → Gerät bleibt online', async () => {
