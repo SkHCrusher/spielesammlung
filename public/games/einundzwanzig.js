@@ -33,10 +33,11 @@
         </div>
         <div class="ez-banner" id="ez-banner"></div>
         <div class="ez-spots" id="ez-spots"></div>
-        <div class="sync-veil" role="status">Verbinde …</div>
       </div>
       <div class="ez-controls" id="ez-controls"></div>
       <p class="ez-foot" id="ez-foot"></p>
+      <!-- über dem ganzen Spiel, auch über Bedienleiste und Fußzeile -->
+      <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
   const ACTIONS = [
@@ -55,7 +56,9 @@
   let seen = new Set(); // bereits gezeigte Karten (für die Austeil-Animation)
   let lastSeq = null;
   let lastActive = null;
+  let lastBetting = null;
   let scrollToSpot = null;
+  let dropFor = null; // Platz, auf dessen Stapel gerade ein Chip fällt
   const drafts = {}; // Einsatz in Arbeit je Platz
   const lastBets = {}; // zuletzt gesetzter Einsatz je Platz
 
@@ -63,6 +66,26 @@
   const isRed = (card) => card && (card.endsWith('♥') || card.endsWith('♦'));
   /** Betrag in Euro: „75 €“, „4,50 €“. */
   const euro = (n) => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} €`;
+  /** Einsatz als Chipstapel (größter Chip unten), so wie er auf dem Tisch liegt. */
+  const STACK_CHIPS = [10, 5, 2, 1];
+  const MAX_STACK = 8;
+  function chipStack(amount, { drop = null, small = false } = {}) {
+    // Ein Türmchen je Chipwert, nebeneinander – so sieht man, was liegt
+    let rest = Math.floor(amount);
+    const towers = [];
+    for (const v of STACK_CHIPS) {
+      const n = Math.floor(rest / v);
+      rest -= n * v;
+      if (n > 0) towers.push([v, Math.min(n, MAX_STACK)]);
+    }
+    towers.reverse(); // kleinster Wert unten links, größter obenauf (Wert lesbar)
+    return `<span class="ez-stack ${small ? 'small' : ''}" aria-hidden="true">${towers.map(([v, n]) =>
+      `<span class="ez-tower" style="--n:${n}">${Array.from({ length: n }, (_, i) =>
+        `<i class="ez-mini c${v} ${drop === v && i === n - 1 ? 'drop' : ''}" style="--i:${i}">${i === n - 1 ? v : ''}</i>`).join('')}</span>`).join('')}</span>`;
+  }
+
+  /** Guthaben in der Bedienleiste – dort, wo man sein Geld erwartet. */
+  const purse = (chips) => `<span class="ez-purse" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i><b>${euro(chips)}</b></span>`;
   const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '±0 €');
 
   /** Darf dieses Gerät für den Platz handeln? (eigener Platz oder Besitzer offline – wie der Server) */
@@ -123,23 +146,32 @@
       const active = game.active?.seatId === seat.id;
       const waiting = game.waitingFor.includes(seat.id);
       let status = '';
+      // Beim Setzen liegt der Einsatz als Chipstapel im Setzfeld – live, während getippt wird
+      let betspot = '';
+      if (game.stage === 'betting' && !p.broke && room.game.phase === 'playing') {
+        const amount = p.bet ?? (waiting && bettingSeat()?.id === seat.id ? draftFor(seat.id) : 0);
+        betspot = `<div class="ez-betspot ${p.bet !== null ? 'set' : ''}">
+          ${amount > 0 ? chipStack(amount, { drop: dropFor?.seatId === seat.id ? dropFor.value : null }) : '<span class="ez-betspot-empty">Einsatz</span>'}
+          ${amount > 0 ? `<b class="ez-betspot-amount">${euro(amount)}</b>` : ''}</div>`;
+      }
       if (game.stage === 'betting') {
         status = p.broke ? '<span class="ez-tag out">pleite · setzt aus</span>'
           : waiting ? '<span class="ez-tag">setzt …</span>'
-          : `<span class="ez-tag set">Einsatz ${euro(p.bet)}</span>`;
+          : '<span class="ez-tag set">✓ gesetzt</span>';
       }
       const hands = p.hands.map((hand, h) => `
         <div class="ez-hand ${active && game.active.hand === h ? 'active' : ''} ${hand.result ?? ''}">
           <div class="ez-cards">${cardsHtml(hand.cards, `${seat.id}:${h}`, order, next)}</div>
-          <div class="ez-hand-meta">${valueBadge(hand)}<span class="ez-stake">${euro(hand.bet)}${hand.doubled ? ' (2×)' : ''}</span>${resultBadge(hand)}</div>
+          <div class="ez-hand-meta">${valueBadge(hand)}<span class="ez-stake">${chipStack(hand.bet, { small: true })}${euro(hand.bet)}${hand.doubled ? ' (2×)' : ''}</span>${resultBadge(hand)}</div>
         </div>`).join('');
       return `<div class="ez-spot ${active ? 'active' : ''} ${p.broke ? 'out' : ''}" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
         <div class="ez-spot-head">${app.avatar(seat)}<span class="ez-name">${esc(seat.name)}</span>
           <span class="ez-chips" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i>${euro(p.chips)}</span>${status}</div>
-        ${hands ? `<div class="ez-hands">${hands}</div>` : ''}
+        ${betspot || hands ? `<div class="ez-spot-body">${betspot}${hands ? `<div class="ez-hands ${betspot ? 'last' : ''}">${hands}</div>` : ''}</div>` : ''}
       </div>`;
     }).join('');
     seen = next;
+    dropFor = null;
 
     drawBanner();
     drawControls();
@@ -178,6 +210,13 @@
     return game.waitingFor.map((id) => app.seat(id)).find(mine) ?? null;
   }
 
+  /** Einsatz in Arbeit: zuletzt gesetzt oder 5 €, höchstens das Guthaben. */
+  function draftFor(seatId) {
+    const draft = Math.min(drafts[seatId] ?? lastBets[seatId] ?? 5, Math.floor(game.players[seatId].chips));
+    drafts[seatId] = draft;
+    return draft;
+  }
+
   function drawControls() {
     const el = $('ez-controls');
     if (room.game.phase === 'finished') {
@@ -195,11 +234,10 @@
         return;
       }
       const p = game.players[seat.id];
-      const draft = Math.min(drafts[seat.id] ?? lastBets[seat.id] ?? 5, Math.floor(p.chips));
-      drafts[seat.id] = draft;
+      const draft = draftFor(seat.id);
       el.innerHTML = `
         <div class="ez-betbar" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
-          <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> setzt</span>
+          <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span class="ez-bet-who"><span><b>${esc(seat.name)}</b> setzt</span>${purse(p.chips)}</span>
             <span class="ez-bet-amount" aria-live="polite"><span>Einsatz</span><b id="ez-draft">${euro(draft)}</b></span></div>
           <div class="ez-chip-row">
             ${CHIPS.map((v) => `<button class="ez-chip c${v}" type="button" data-add="${v}" ${draft + v > p.chips ? 'disabled' : ''} aria-label="${v} € dazu">${v}</button>`).join('')}
@@ -213,12 +251,16 @@
       return;
     }
     if (game.stage === 'turns' && game.active && app.canAct()) {
-      el.innerHTML = `<div class="ez-actions">${ACTIONS.map((a) => {
+      const seat = app.seat(game.active.seatId);
+      const stake = game.players[seat.id].hands.reduce((sum, h) => sum + h.bet, 0);
+      el.innerHTML = `<div class="ez-turnbar">
+        <div class="ez-turn-head">${app.avatar(seat, 'sm')}<b class="ez-turn-name">${esc(seat.name)}</b>${purse(game.players[seat.id].chips)}<span class="ez-turn-stake">im Spiel ${euro(stake)}</span></div>
+        <div class="ez-actions">${ACTIONS.map((a) => {
         const allowed = game.options?.[a.type];
         const tip = game.hint === a.type;
         return `<button class="btn ez-action ${a.type} ${tip ? 'tip' : ''}" type="button" data-move="${a.type}" ${allowed ? '' : 'disabled'}>
           ${tip ? '<span class="star" title="Tipp: Grundstrategie">★</span>' : ''}${a.label}</button>`;
-      }).join('')}</div>`;
+      }).join('')}</div></div>`;
       return;
     }
     const who = game.active ? app.seatName(game.active.seatId) : 'Der Geber';
@@ -268,6 +310,10 @@
       if (room.mode === 'online' && lastActive !== null) navigator.vibrate?.(60);
     }
     lastActive = active;
+    // Beim Setzen: wer als Nächstes setzt, dessen Setzfeld kommt ins Bild (nicht unter die Bedienleiste)
+    const betting = game.stage === 'betting' && room.game.phase === 'playing' ? bettingSeat()?.id ?? null : null;
+    if (betting && betting !== lastBetting && game.seats.length > 1) scrollToSpot = betting;
+    lastBetting = betting;
   }
 
   /** Ergebnis der Runde für die eigenen Plätze. */
@@ -296,7 +342,8 @@
           await app.move('bet', { seatId, amount });
           return;
         }
-        return drawControls();
+        if (target.dataset.add) dropFor = { seatId, value: Number(target.dataset.add) };
+        return draw();
       }
       if (target.dataset.move) return app.move(target.dataset.move);
       if (target.hasAttribute('data-end')) {
@@ -359,6 +406,7 @@
       seen = new Set();
       lastSeq = null;
       lastActive = null;
+      lastBetting = null;
     },
   });
 })();
