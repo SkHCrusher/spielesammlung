@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
     "test:e2e": "tsx --test test/e2e/*.test.ts",
+    "test:e2e:geaendert": "tsx scripts/e2e-auswahl.ts --geaendert --run",
     "test:all": "npm test && npm run test:e2e"
   },
   "dependencies": {

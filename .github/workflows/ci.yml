@@ -20,11 +20,40 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Welche Browser-Tests sind betroffen? Ändert ein PR nur ein Spiel, laufen nur dessen Tests;
+  # bei gemeinsamen Teilen (Lobby, Rahmen, Server …) und auf main laufen alle (scripts/e2e-auswahl.ts).
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      files: ${{ steps.plan.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD > changed.txt
+          else
+            : > changed.txt
+          fi
+          files=$(npx tsx scripts/e2e-auswahl.ts < changed.txt)
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Browser-Tests: $files" >> "$GITHUB_STEP_SUMMARY"
+
   # Oberfläche in Chromium (Android/Chrome) und WebKit (Safari-Engine wie auf dem iPhone).
-  # Läuft im fertigen Playwright-Abbild (Browser schon installiert) und je Browser auf drei
-  # parallele Teile verteilt. Die Version des Abbilds muss zur Playwright-Version in package.json passen.
+  # Läuft im fertigen Playwright-Abbild (Browser schon installiert), jede Testdatei als eigener
+  # paralleler Lauf. Die Version des Abbilds muss zur Playwright-Version in package.json passen.
   browser:
-    name: browser (${{ matrix.browser }} ${{ matrix.shard }})
+    needs: plan
+    if: needs.plan.outputs.files != '[]'
+    name: browser (${{ matrix.browser }} ${{ matrix.file }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -33,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        shard: [1/3, 2/3, 3/3]
+        file: ${{ fromJSON(needs.plan.outputs.files) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,18 +70,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsx --test --test-shard=${{ matrix.shard }} test/e2e/*.test.ts
+      - run: npx tsx --test ${{ matrix.file }}
         env:
           HOME: /root
           E2E_BROWSER: ${{ matrix.browser }}
           E2E_SCREENSHOTS: screenshots
       - id: name
         if: always()
-        run: echo "shard=$(echo '${{ matrix.shard }}' | tr / -)" >> "$GITHUB_OUTPUT"
+        run: echo "artifact=$(basename '${{ matrix.file }}' .e2e.test.ts)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.browser }}-${{ steps.name.outputs.shard }}
+          name: screenshots-${{ matrix.browser }}-${{ steps.name.outputs.artifact }}
           path: screenshots
           retention-days: 7
           if-no-files-found: ignore
