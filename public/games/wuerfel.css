@@ -184,7 +184,6 @@
 @media (max-width: 420px) {
   .sheet th.corner { width: 108px; }
   .sheet tbody th { font-size: .82rem; padding-left: 9px; }
-  .brand span { display: none; }
 }
 .sheet tbody th {
   text-align: left; font-weight: 600; font-size: .9rem; padding-left: 12px;

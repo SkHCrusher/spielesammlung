@@ -25,6 +25,10 @@ export interface Room {
   /** solo/local: nur dieses Gerät; online: andere können per Link beitreten. */
   mode: Mode;
   game: TableGame;
+  /** Spielleitung: wer den Raum eröffnet hat (startet das Spiel, darf andere entfernen). */
+  hostId: string | null;
+  /** Geräte, die die Spielleitung entfernt hat – sie können nicht wieder beitreten. */
+  banned: Set<string>;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion with 1/0
@@ -57,6 +61,8 @@ export class RoomStore {
       type: def.id,
       mode,
       game: def.create(this.random),
+      hostId: null,
+      banned: new Set(),
     };
     this.rooms.set(code, room);
     return room;
@@ -69,6 +75,22 @@ export class RoomStore {
   join(room: Room, id: string, name: string): void {
     room.players.set(id, { id, name, connected: true });
     room.emptySince = null;
+    if (!room.hostId || !room.players.has(room.hostId)) room.hostId = id;
+  }
+
+  /**
+   * Darf dieses Gerät leiten (starten, auslosen, andere entfernen)? Die Spielleitung – oder alle,
+   * solange sie nicht verbunden ist, damit niemand festsitzt.
+   */
+  canLead(room: Room, id: string): boolean {
+    if (!room.players.has(id)) return false;
+    return room.hostId === id || !room.players.get(room.hostId ?? '')?.connected;
+  }
+
+  /** Spielleitung entfernt ein Gerät aus dem Raum; es kann nicht wieder beitreten. */
+  kick(room: Room, playerId: string): void {
+    room.banned.add(playerId);
+    this.leave(room, playerId);
   }
 
   /** Verbindung weg, Platz bleibt erhalten. */
@@ -82,6 +104,11 @@ export class RoomStore {
   leave(room: Room, playerId: string): void {
     room.players.delete(playerId);
     room.game.removeSeatsOf(playerId);
+    if (room.hostId === playerId) {
+      // Leitung geht an das nächste Gerät, bevorzugt an eines, das gerade verbunden ist.
+      const next = [...room.players.values()].sort((a, b) => Number(b.connected) - Number(a.connected))[0];
+      room.hostId = next?.id ?? null;
+    }
     this.markIfEmpty(room);
   }
 

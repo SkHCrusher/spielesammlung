@@ -106,8 +106,8 @@
       const winners = game.ranking.filter((r) => r.total === best.total).map((r) => app.seatName(r.seatId));
       $('turn-banner').innerHTML = `<span class="banner-main">🏆 ${esc(winners.join(' & '))} ${winners.length > 1 ? 'gewinnen' : 'gewinnt'} mit ${best.total} Punkten</span>`;
       $('dice').innerHTML = [5, 5, 5, 5, 5].map((v, i) => dieHtml(v, { index: i })).join('');
-      $('roll').textContent = 'Nochmal spielen';
-      $('roll').disabled = false;
+      $('roll').textContent = app.isHost() ? 'Nochmal spielen' : `Warte auf ${app.hostName()} …`;
+      $('roll').disabled = !app.isHost();
       $('roll').dataset.mode = 'again';
       $('rolls-left').innerHTML = '';
       $('table-hint').innerHTML = '<button class="link" id="show-result" type="button">Ergebnis anzeigen</button>';

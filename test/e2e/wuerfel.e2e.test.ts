@@ -459,7 +459,10 @@ describe('Würfelglück im Browser', () => {
     assert.match(await anna.textContent('#seat-list') ?? '', /Handy von Ben/);
     assert.equal(await anna.locator('#seat-list .seat').count(), 3);
 
-    await ben.click('#start');
+    // Nur die Spielleitung (Anna) startet
+    assert.equal(await ben.isVisible('#start'), false);
+    assert.match(await ben.textContent('#lobby-hint') ?? '', /Anna leitet das Spiel/);
+    await anna.click('#start');
     await anna.locator('#play:not([hidden]) #felt').waitFor();
     await ben.locator('#play:not([hidden]) #felt').waitFor();
     await ben.locator('#roll[disabled]').waitFor(); // Ben ist nicht dran
@@ -483,6 +486,25 @@ describe('Würfelglück im Browser', () => {
     await ben.waitForFunction(() => !(document.getElementById('roll') as HTMLButtonElement).disabled);
     await anna.locator('#roll[disabled]').waitFor();
     assert.match(await anna.textContent('#players-strip') ?? '', /Anna\s*25.*Oma\s*4.*Ben\s*0/s);
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('Spielleitung entfernt ein Handy aus dem Raum', async () => {
+    const anna = await phone();
+    await createRoom(anna, 'Anna');
+    const ben = await phone(devices['Pixel 7']);
+    await ben.goto(anna.url());
+    await ben.fill('#invite-name', 'Ben');
+    await ben.press('#invite-name', 'Enter');
+    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    assert.match(await anna.textContent('#seat-list') ?? '', /leitet/);
+    // Ben kann Anna weder umbenennen noch entfernen
+    assert.equal(await ben.locator('#seat-list .seat', { hasText: 'Anna' }).locator('button').count(), 0);
+    anna.once('dialog', (d) => d.accept());
+    await anna.click('#seat-list [data-kick]');
+    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor({ state: 'detached' });
+    await ben.locator('.toast', { hasText: 'aus dem Raum entfernt' }).waitFor();
+    await ben.locator('#lobby').waitFor({ state: 'hidden' });
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
