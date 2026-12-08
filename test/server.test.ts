@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createGameServer } from '../src/app.js';
+import { publicId } from '../src/rooms.js';
 import { scriptedDice } from './helpers.js';
 
 type Ack = { ok: true; code?: string; game?: string } | { ok: false; error: string };
@@ -43,12 +44,17 @@ class Device {
   socket: Socket;
   states: RoomState[] = [];
 
-  hello: { build: string } | null = null;
+  hello: { build: string; id: string } | null = null;
+
+  /** Öffentliche Kennung: so heißt das Gerät im Raumzustand – die Geräte-ID selbst bleibt geheim. */
+  get pub(): string {
+    return publicId(this.id);
+  }
 
   constructor(readonly id: string, base = url, room?: string) {
     this.socket = connect(base, { auth: { clientId: id, room }, transports: ['websocket'], forceNew: true, reconnection: false });
     this.socket.on('room:state', (s: RoomState) => this.states.push(s));
-    this.socket.on('app:hello', (h: { build: string }) => { this.hello = h; });
+    this.socket.on('app:hello', (h: { build: string; id: string }) => { this.hello = h; });
     sockets.push(this.socket);
   }
 
@@ -135,9 +141,71 @@ describe('Spieleregal', () => {
     for (const path of ['/wuerfel', '/wuerfel?raum=ABCD']) {
       const res = await fetch(url + path);
       assert.equal(res.status, 200, path);
-      assert.match(await res.text(), /Sammlung\.start/);
+      assert.match(await res.text(), /src="\/start\.js"/);
     }
     assert.equal((await fetch(`${url}/schach`)).status, 404);
+  });
+});
+
+describe('Sicherheit', () => {
+  test('Geräte-IDs verlassen den Server nicht – niemand kann sich als jemand anderes ausgeben', async () => {
+    const { host, guests } = await roomWith('Anna', 'Ben');
+    const [ben] = guests;
+    const s = await ben.waitFor((st) => st.game.seats.length === 2);
+    const sent = JSON.stringify(ben.states);
+    assert.equal(sent.includes(host.id), false, 'Annas Geräte-ID steht nirgends im Raumzustand');
+    assert.equal(sent.includes(ben.id), false, 'auch die eigene nicht');
+    assert.equal(s.hostId, host.pub);
+    assert.notEqual(host.pub, host.id);
+    // Mit der öffentlichen Kennung kommt man nicht als dieses Gerät in den Raum
+    const fake = await device('falsch');
+    const impostor = await new Device(host.pub).ready();
+    assert.deepEqual(await impostor.emit('room:join', { code: s.code, resume: true }), { ok: false, error: 'Unbekanntes Gerät.' });
+    assert.deepEqual(await fake.emit('game:start'), { ok: false, error: 'Du bist in keinem Raum.' });
+  });
+
+  test('Antworten tragen Sicherheits-Header; Inline-Skripte sind nicht erlaubt', async () => {
+    const res = await fetch(`${url}/wuerfel`);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /script-src 'self'(;|$)/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.equal(res.headers.get('x-powered-by'), null);
+    assert.equal(/<script>(?!\s*<)/.test(await res.text()), false, 'kein Inline-Skript in der Seite');
+  });
+
+  test('Raumcodes durchprobieren wird gebremst', async () => {
+    // eigener Server: die Bremse gilt je Adresse und würde sonst die übrigen Tests treffen
+    const own = createGameServer();
+    await new Promise<void>((resolve) => own.httpServer.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(own.httpServer.address() as AddressInfo).port}`;
+    const d = await new Device(`rater-${++counter}-test`, base).ready();
+    let answer;
+    for (let i = 0; i < 25; i++) answer = await d.emit('room:join', { name: 'X', code: `ZZ${String.fromCharCode(65 + (i % 20))}Z` });
+    assert.deepEqual(answer, { ok: false, error: 'Zu viele Versuche – bitte warte einen Moment.' });
+    // auch ein richtiger Code hilft jetzt erst einmal nicht
+    const anna = await new Device(`rater-${++counter}-test`, base).ready();
+    const created = await anna.emit('room:create', { name: 'Anna', game: 'wuerfel' });
+    const code = (created as { code: string }).code;
+    assert.deepEqual(await d.emit('room:join', { name: 'X', code }), { ok: false, error: 'Zu viele Versuche – bitte warte einen Moment.' });
+    d.socket.disconnect();
+    anna.socket.disconnect();
+    own.io.close();
+    await new Promise((resolve) => own.httpServer.close(resolve));
+  });
+
+  test('übergroße Nachrichten und Unsinn werden abgewiesen', async () => {
+    const { host } = await roomWith('Anna');
+    assert.equal((await host.emit('game:addSeat', { name: { toString: 1 } })).ok, false);
+    assert.deepEqual(await host.emit('game:setting', { id: '__proto__', value: 1 }), { ok: false, error: 'Diese Einstellung gibt es nicht.' });
+    assert.deepEqual(await host.emit('game:start'), { ok: true });
+    for (const payload of [null, 7, 'roll', { type: '__proto__' }, { type: 'hold', index: 1e9 }, { type: 'score', category: 'constructor' }]) {
+      assert.equal((await host.emit('game:move', payload)).ok, false, JSON.stringify(payload));
+    }
+    const big = await device('gross');
+    big.socket.emit('room:create', { name: 'x'.repeat(200_000) });
+    await new Promise<void>((resolve) => big.socket.once('disconnect', () => resolve()));
   });
 });
 
@@ -146,7 +214,7 @@ describe('Verbindung', () => {
     const d = await device();
     const deadline = Date.now() + 2000;
     while (!d.hello && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
-    assert.deepEqual(d.hello, { build: 'test-build' });
+    assert.deepEqual(d.hello, { build: 'test-build', id: d.pub });
   });
 
   test('ohne gültige Geräte-ID wird abgelehnt', async () => {
@@ -174,9 +242,9 @@ describe('Räume', () => {
     assert.equal(res.ok, true);
     const state = await d.waitFor((s) => s.game.seats.length === 1);
     assert.equal(state.code, (res as { code: string }).code);
-    assert.deepEqual(state.players, [{ id: d.id, name: 'Anna', connected: true }]);
+    assert.deepEqual(state.players, [{ id: d.pub, name: 'Anna', connected: true }]);
     assert.equal(state.game.seats[0].name, 'Anna');
-    assert.equal(state.game.seats[0].ownerId, d.id);
+    assert.equal(state.game.seats[0].ownerId, d.pub);
   });
 
   test('Fehler beim Erstellen und Beitreten', async () => {
@@ -218,7 +286,7 @@ describe('Räume', () => {
     assert.deepEqual(await host.emit('game:addSeat', { name: 'oma' }), { ok: false, error: '„oma“ spielt schon mit – bitte einen anderen Namen wählen.' });
     assert.deepEqual(await host.emit('game:addSeat', { name: '' }), { ok: false, error: 'Bitte gib einen Namen ein.' });
     const s = await host.waitFor((st) => st.game.seats.length === 2);
-    assert.deepEqual(s.game.seats.map((seat) => [seat.name, seat.ownerId]), [['Anna', host.id], ['Oma', host.id]]);
+    assert.deepEqual(s.game.seats.map((seat) => [seat.name, seat.ownerId]), [['Anna', host.pub], ['Oma', host.pub]]);
   });
 
   test('umbenennen, entfernen, auslosen', async () => {
@@ -252,15 +320,15 @@ describe('Spielleitung', () => {
   test('wer den Raum eröffnet, leitet: nur die Spielleitung startet, lost aus, holt Computer dazu', async () => {
     const { host, guests } = await roomWith('Anna', 'Ben');
     const [ben] = guests;
-    assert.equal((await ben.waitFor((s) => s.game.seats.length === 2)).hostId, host.id);
+    assert.equal((await ben.waitFor((s) => s.game.seats.length === 2)).hostId, host.pub);
     const denied = { ok: false, error: 'Das kann nur die Spielleitung.' };
     assert.deepEqual(await ben.emit('game:start'), denied);
     assert.deepEqual(await ben.emit('game:shuffle'), denied);
     assert.deepEqual(await ben.emit('game:addBot'), denied);
     // Eigene Plätze darf jede/r verwalten, fremde nicht
     const seats = ben.state!.game.seats;
-    const annaSeat = seats.find((x) => x.ownerId === host.id)!;
-    const benSeat = seats.find((x) => x.ownerId === ben.id)!;
+    const annaSeat = seats.find((x) => x.ownerId === host.pub)!;
+    const benSeat = seats.find((x) => x.ownerId === ben.pub)!;
     assert.deepEqual(await ben.emit('game:renameSeat', { seatId: annaSeat.id, name: 'Oma' }), denied);
     assert.deepEqual(await ben.emit('game:removeSeat', { seatId: annaSeat.id }), denied);
     assert.deepEqual(await ben.emit('game:renameSeat', { seatId: benSeat.id, name: 'Benni' }), { ok: true });
@@ -274,11 +342,11 @@ describe('Spielleitung', () => {
     const [ben, carla] = guests;
     await ben.emit('game:addSeat', { name: 'Bens Freund' });
     await host.waitFor((s) => s.game.seats.length === 4);
-    assert.deepEqual(await carla.emit('room:kick', { playerId: ben.id }), { ok: false, error: 'Das kann nur die Spielleitung.' });
-    assert.equal((await host.emit('room:kick', { playerId: host.id })).ok, false, 'nicht sich selbst');
+    assert.deepEqual(await carla.emit('room:kick', { playerId: ben.pub }), { ok: false, error: 'Das kann nur die Spielleitung.' });
+    assert.equal((await host.emit('room:kick', { playerId: host.pub })).ok, false, 'nicht sich selbst');
 
     const kicked = new Promise<{ code: string }>((resolve) => ben.socket.once('room:kicked', resolve));
-    assert.deepEqual(await host.emit('room:kick', { playerId: ben.id }), { ok: true });
+    assert.deepEqual(await host.emit('room:kick', { playerId: ben.pub }), { ok: true });
     assert.deepEqual(await kicked, { code });
     const s = await carla.waitFor((st) => st.game.seats.length === 2, 'Plätze von Ben entfernt');
     assert.deepEqual(s.players.map((p) => p.name), ['Anna', 'Carla']);
@@ -297,18 +365,18 @@ describe('Spielleitung', () => {
     await carla.waitFor((s) => s.players.length === 3);
     // Offline: niemand sitzt fest
     host.close();
-    await ben.waitFor((s) => s.players.some((p) => p.id === host.id && !p.connected), 'Anna offline');
+    await ben.waitFor((s) => s.players.some((p) => p.id === host.pub && !p.connected), 'Anna offline');
     assert.deepEqual(await ben.emit('game:shuffle'), { ok: true });
     // Verlassen: Leitung geht an das nächste Gerät
     ben.socket.emit('room:leave');
     const s = await carla.waitFor((st) => st.players.length === 2, 'Ben weg');
-    assert.equal(s.hostId, host.id, 'Anna bleibt Spielleitung, solange sie nur offline ist');
+    assert.equal(s.hostId, host.pub, 'Anna bleibt Spielleitung, solange sie nur offline ist');
     const anna = await new Device(host.id).ready();
     await anna.emit('room:join', { code: s.code, name: 'Anna' });
     await carla.waitFor((st) => st.players.every((p) => p.connected));
     assert.deepEqual(await carla.emit('game:shuffle'), { ok: false, error: 'Das kann nur die Spielleitung.' });
     anna.socket.emit('room:leave');
-    assert.equal((await carla.waitFor((st) => st.players.length === 1)).hostId, carla.id);
+    assert.equal((await carla.waitFor((st) => st.players.length === 1)).hostId, carla.pub);
     assert.deepEqual(await carla.emit('game:start'), { ok: true });
   });
 });
@@ -328,8 +396,8 @@ describe('Einundzwanzig über den Server', () => {
     await ben.waitFor((s) => (s.game as unknown as { settings: { rounds: number } }).settings.rounds === 0, 'Einstellung');
     assert.deepEqual(await host.emit('game:start'), { ok: true });
     const seats = (await ben.waitFor((s) => s.game.phase === 'playing')).game.seats;
-    const annaSeat = seats.find((x) => x.ownerId === host.id)!.id;
-    const benSeat = seats.find((x) => x.ownerId === ben.id)!.id;
+    const annaSeat = seats.find((x) => x.ownerId === host.pub)!.id;
+    const benSeat = seats.find((x) => x.ownerId === ben.pub)!.id;
     // Ben setzt für sich, nicht für Anna
     assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: annaSeat, amount: 10 }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
     assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: benSeat, amount: 5 }), { ok: true });
@@ -414,7 +482,7 @@ describe('Spielzüge', () => {
 
     // Ben verliert die Verbindung, während er dran ist
     ben.close();
-    let s = await host.waitFor((st) => st.players.find((p) => p.id === ben.id)?.connected === false, 'Ben offline');
+    let s = await host.waitFor((st) => st.players.find((p) => p.id === ben.pub)?.connected === false, 'Ben offline');
     assert.equal(s.game.seats[1].ownerConnected, false);
     dice.push(1, 2, 3, 4, 5);
     assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: true }, 'Anna darf für Ben würfeln');
@@ -433,7 +501,7 @@ describe('Spielzüge', () => {
     const { host, guests, code } = await roomWith('Anna', 'Ben');
     await host.emit('game:start');
     host.close();
-    await guests[0].waitFor((st) => st.players.find((p) => p.id === host.id)?.connected === false, 'Anna offline');
+    await guests[0].waitFor((st) => st.players.find((p) => p.id === host.pub)?.connected === false, 'Anna offline');
     // Direkt nach dem Verbinden würfeln – ohne room:join (wie nach einem App-Wechsel)
     const back = new Device(host.id, url, code);
     dice.push(4, 4, 4, 4, 4);
@@ -441,7 +509,7 @@ describe('Spielzüge', () => {
     await back.ready();
     assert.deepEqual(await rolled, { ok: true });
     const s = await guests[0].waitFor((st) => st.game.turn?.rollsUsed === 1);
-    assert.equal(s.players.find((p) => p.id === host.id)?.connected, true);
+    assert.equal(s.players.find((p) => p.id === host.pub)?.connected, true);
   });
 
   test('Wiederverbinden mit fremdem Raumcode bringt ein unbekanntes Gerät nicht hinein', async () => {
@@ -457,7 +525,7 @@ describe('Spielzüge', () => {
     guests[0].close();
     await new Promise((r) => setTimeout(r, 100));
     const s = await host.waitFor(() => true);
-    assert.equal(s.players.find((p) => p.id === guests[0].id)?.connected, true);
+    assert.equal(s.players.find((p) => p.id === guests[0].pub)?.connected, true);
   });
 
   test('komplettes Spiel bis zur Wertung und neue Runde', async () => {
@@ -583,7 +651,7 @@ describe('Spielarten', () => {
     assert.deepEqual(await d.emit('game:addSeat', { name: 'Anna' }), { ok: true });
     assert.deepEqual(await d.emit('game:addSeat', { name: 'Ben' }), { ok: true });
     s = await d.waitFor((st) => st.game.seats.length === 2);
-    assert.ok(s.game.seats.every((seat) => seat.ownerId === d.id));
+    assert.ok(s.game.seats.every((seat) => seat.ownerId === d.pub));
     assert.deepEqual(await d.emit('game:start'), { ok: true });
 
     // Andere Geräte können nicht beitreten – das gleiche Gerät aber schon (z. B. nach Neuladen)

@@ -59,7 +59,8 @@ window.Sammlung = (() => {
   let toastTimer;
 
   const app = {
-    clientId: getClientId(),
+    /** Öffentliche Kennung dieses Geräts (vom Server) – so heißt es im Raumzustand (hostId, ownerId, players). */
+    clientId: null,
     room: null, // letzter room:state
     roomCode: null,
     esc,
@@ -656,12 +657,16 @@ window.Sammlung = (() => {
 
   function connect() {
     // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
-    socket = io({ auth: (cb) => cb({ clientId: app.clientId, room: resumeCode() }) });
+    // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
+    // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.
+    const secret = getClientId();
+    socket = io({ auth: (cb) => cb({ clientId: secret, room: resumeCode() }) });
 
     socket.on('app:hello', (hello) => {
       // Neue Version auf dem Server → Seite neu laden, damit beides zusammenpasst.
       if (build && hello.build !== build) return location.reload();
       build = hello.build;
+      app.clientId = hello.id;
     });
 
     socket.on('room:state', (state) => {

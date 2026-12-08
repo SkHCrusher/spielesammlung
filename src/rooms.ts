@@ -5,6 +5,7 @@
 // socket id. That way a phone that locks its screen or loses Wi-Fi for a moment simply reconnects
 // and keeps its place in a running game.
 
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { getGame, type GameDefinition, type Mode } from './games/registry.js';
 import type { Random, TableGame } from './games/table.js';
 
@@ -34,6 +35,25 @@ export interface Room {
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion with 1/0
 const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 8;
+/** Obergrenze offener Räume – darüber werden zuerst verlassene Räume geräumt, sonst gibt es keinen neuen. */
+export const MAX_ROOMS = 2000;
+
+/**
+ * Öffentliche Kennung eines Geräts. Die Geräte-ID selbst ist das „Passwort“ eines Geräts (damit
+ * kommt es nach einem Verbindungsabbruch zurück) und verlässt den Server nie – andere im Raum
+ * sehen nur diese abgeleitete Kennung und können sich damit nicht als jemand anderes ausgeben.
+ */
+const ID_SALT = randomBytes(16);
+const publicIds = new Map<string, string>();
+export function publicId(clientId: string): string {
+  let id = publicIds.get(clientId);
+  if (!id) {
+    id = createHash('sha256').update(ID_SALT).update(clientId).digest('base64url').slice(0, 16);
+    if (publicIds.size > 50_000) publicIds.clear();
+    publicIds.set(clientId, id);
+  }
+  return id;
+}
 /** Leere Räume bleiben so lange erhalten, damit man nach einem Verbindungsabbruch zurückkommt. */
 export const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -42,15 +62,25 @@ export class RoomStore {
 
   constructor(private readonly random?: Random) {}
 
+  /** Platz für einen weiteren Raum? Räumt dafür notfalls den am längsten verlassenen Raum. */
+  makeSpace(): boolean {
+    if (this.rooms.size < MAX_ROOMS) return true;
+    let oldest: Room | undefined;
+    for (const room of this.rooms.values()) {
+      if (room.emptySince !== null && (!oldest || room.emptySince < oldest.emptySince!)) oldest = room;
+    }
+    if (!oldest) return false;
+    this.rooms.delete(oldest.code);
+    return true;
+  }
+
   create(definition: GameDefinition | string, mode: Mode = 'online'): Room {
     const def = typeof definition === 'string' ? getGame(definition) : definition;
     if (!def) throw new Error(`Unbekanntes Spiel: ${String(definition)}`);
     let code: string;
     do {
-      code = Array.from(
-        { length: CODE_LENGTH },
-        () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)],
-      ).join('');
+      // Kryptografischer Zufall: Raumcodes lassen sich nicht vorhersagen
+      code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     } while (this.rooms.has(code));
 
     const room: Room = {
@@ -135,16 +165,24 @@ export class RoomStore {
   }
 }
 
-export function normalizeCode(code: string): string {
-  return String(code ?? '').trim().toUpperCase();
+/**
+ * Text aus einer Nachricht vom Client: nur echte Texte (und Zahlen) zählen. Alles andere wird zum
+ * leeren Text – ein untergeschobenes Objekt darf den Server nicht aus dem Tritt bringen.
+ */
+export function text(value: unknown): string {
+  return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
+}
+
+export function normalizeCode(code: unknown): string {
+  return text(code).trim().toUpperCase().slice(0, 16);
 }
 
 export function sanitizeName(name: unknown): string | null {
-  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
+  const clean = text(name).slice(0, 200).replace(/\s+/g, ' ').trim().slice(0, 20);
   return clean.length > 0 ? clean : null;
 }
 
 export function sanitizeClientId(id: unknown): string | null {
-  const clean = String(id ?? '');
+  const clean = text(id);
   return /^[A-Za-z0-9-]{8,64}$/.test(clean) ? clean : null;
 }

@@ -117,3 +117,19 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
    `holdFinish` (Ergebnis zurückhalten, solange eine Animation läuft; danach `app.finishReady()`).
    Im Spielkern optional `botPauseMs()`: zusätzliche Pause vor dem nächsten Computer-Zug (z. B. für Animationen).
 4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.
+
+## Sicherheit und Fairness
+
+- **Server entscheidet alles:** Würfel, Karten und Münzen entstehen auf dem Server (kryptografischer Zufall);
+  Clients schicken nur Züge, die der Server prüft (wer ist dran, gültige Werte). Verdeckte Karten und der
+  Kartenstapel verlassen den Server nicht.
+- **Geräte-ID bleibt geheim:** Sie ist das „Passwort“ eines Geräts (Wiederverbinden). Im Raumzustand steht nur
+  eine abgeleitete öffentliche Kennung (`publicId`) – niemand kann sich als Spielleitung oder Mitspieler ausgeben.
+- **Eingaben:** Texte aus Nachrichten laufen durch `text()`/`sanitizeName()`; Fehler in einer Nachricht werden
+  abgefangen und beenden nie den Server. Pakete über 16 KB werden abgewiesen.
+- **Grenzen:** Nachrichten je Verbindung (Bremse), Fehlversuche beim Beitreten je Adresse (Raumcodes raten),
+  neue Räume je Adresse und insgesamt (`MAX_ROOMS`, verlassene Räume werden zuerst geräumt).
+- **Browser:** Content-Security-Policy (nur eigene Skripte, kein Inline-Skript), nicht einbettbar, `nosniff`;
+  Namen werden im Client immer maskiert ausgegeben.
+- Bewusst einfach gehalten (Plattform für Freunde): kein Login; wer den Raumcode kennt, kann einem Online-Raum
+  beitreten – die Spielleitung kann Geräte entfernen.
