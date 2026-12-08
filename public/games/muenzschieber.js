@@ -6,7 +6,8 @@
     <ul>
       <li><b>Ziel:</b> Am Ende die meisten Münzen haben. Alle starten mit 20 Münzen.</li>
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
-      <li>Hinten fährt der <b>Schieber</b> vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
+      <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
+      <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
       <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
@@ -41,6 +42,9 @@
   let playing = null; // { drop, coins, start, positions, falls, done }
   let lastSeq = null;
   let raf = 0;
+  /** Uhr des Schiebers: performance.now() zum Hubbeginn – der Schieber läuft ununterbrochen. */
+  let clockBase = null;
+  let idleRaf = 0;
   let tipShown = false;
   /** Noch nicht gezeigte Veränderungen je Platz (Gewinne, die erst beim Fallen sichtbar werden). */
   const pending = {};
@@ -89,11 +93,18 @@
     return b.pusherBack + (b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
   }
 
-  function drawCoin(x, y, gold, alpha = 1, scale = 1) {
-    const r = X(game.board.coinR) * scale;
+  /** z = Lage: obere Münzen liegen etwas höher (nach oben versetzt, minimal größer) und werfen einen Schatten. */
+  function drawCoin(x, y, gold, alpha = 1, scale = 1, z = 0) {
+    const r = X(game.board.coinR) * scale * (1 + z * 0.04);
     const cx = X(x);
-    const cy = Y(y);
+    const cy = Y(y) - z * r * 0.22;
     ctx.globalAlpha = alpha;
+    if (z > 0) {
+      ctx.fillStyle = 'rgba(8, 9, 40, .42)';
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.1, cy + r * (0.3 + z * 0.16), r * 1.04, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Kante (etwas dicker nach unten – wirkt wie eine liegende Münze)
     ctx.fillStyle = gold ? '#9a6a12' : '#6d7480';
     ctx.beginPath();
@@ -167,12 +178,15 @@
     ctx.fillRect(0, Y(b.edge - 0.06), X(b.gutter), Y(0.06));
     ctx.fillRect(X(b.width - b.gutter), Y(b.edge - 0.06), X(b.gutter), Y(0.06));
 
-    // Münzen
-    const t = playing ? playing.t : 0;
+    // Münzen (die auf dem Balken kommen erst nach dem Schieber dran)
+    const t = phase();
     const coins = playing ? playing.view : staticCoins();
-    for (const c of coins) {
-      if (c.fallen) continue;
-      drawCoin(c.x, c.y, c.gold);
+    // von unten nach oben; in einer Lage von hinten nach vorne. An der Kante kippeln sie.
+    const order = coins.filter((c) => !c.fallen && !c.onBar).sort((p, q) => (p.z - q.z) || (p.y - q.y));
+    const wobble = reduced() ? 0 : Math.sin(performance.now() / 55);
+    for (const c of order) {
+      const teeter = c.y > b.edge - b.teeter;
+      drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, 1, 1, c.z);
     }
     // Fallende Münzen rutschen in die Schale bzw. Rinne
     if (playing) {
@@ -201,6 +215,14 @@
       ctx.stroke();
     }
 
+    // Abstreifer: hält Münzen fest, wenn der Balken zurückfährt
+    const rail = Y(b.dropY - b.coinR);
+    ctx.fillStyle = 'rgba(20, 12, 2, .55)';
+    ctx.fillRect(0, rail - 5, X(b.width), 5);
+    ctx.fillStyle = 'rgba(255, 236, 170, .55)';
+    ctx.fillRect(0, rail - 5, X(b.width), 1.5);
+    for (const c of coins) if (c.onBar && !c.fallen) drawCoin(c.x, c.y, c.gold);
+
     // Zielhilfe: wo die nächste Münze landet
     const aim = currentAim();
     if (aim !== null && !playing && canDrop()) {
@@ -208,21 +230,49 @@
       ctx.strokeStyle = 'rgba(255, 211, 77, .7)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(X(aim), Y(b.pusherBack) + X(b.coinR));
+      ctx.moveTo(X(aim), Y(b.dropY));
       ctx.lineTo(X(aim), Y(b.pusherBack + b.pusherStroke + 0.3));
       ctx.stroke();
       ctx.setLineDash([]);
-      drawCoin(aim, b.pusherBack + b.coinR, false, 0.85);
+      drawCoin(aim, b.dropY, false, 0.85);
       ctx.strokeStyle = '#ffd34d';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(X(aim), Y(b.pusherBack + b.coinR), X(b.coinR) + 3, 0, Math.PI * 2);
+      ctx.arc(X(aim), Y(b.dropY), X(b.coinR) + 3, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
+  /** Stellung des Schiebers jetzt (Sekunden im Hub). Ohne Bewegung (reduzierte Animation) steht er hinten. */
+  function phase() {
+    if (playing) return playing.drop.recording.start + playing.t;
+    if (clockBase === null || reduced()) return 0;
+    return ((performance.now() - clockBase) / 1000) % game.board.period;
+  }
+
+  /** Uhr nach dem Server stellen – nur bei merklicher Abweichung, damit der Schieber nicht ruckt. */
+  function syncClock(serverPhase) {
+    const period = game.board.period;
+    const base = performance.now() - serverPhase * 1000;
+    if (clockBase !== null) {
+      const off = (((base - clockBase) / 1000) % period + period) % period;
+      if (Math.min(off, period - off) < 0.25) return;
+    }
+    clockBase = base;
+  }
+
+  /** Läuft, solange der Automat zu sehen ist: der Schieber fährt immer vor und zurück. */
+  function idle() {
+    cancelAnimationFrame(idleRaf);
+    idleRaf = requestAnimationFrame(() => {
+      if (!game || room?.game.phase !== 'playing' || reduced()) return;
+      if (!playing && canvas?.isConnected) paint();
+      idle();
+    });
+  }
+
   function staticCoins() {
-    return (game.coins ?? []).map(([id, x, y, gold]) => ({ id, x: x / 1000, y: y / 1000, gold: gold === 1 }));
+    return (game.coins ?? []).map(([id, x, y, gold, z]) => ({ id, x: x / 1000, y: y / 1000, gold: gold === 1, z: z ?? 0 }));
   }
 
   // ---- Wiedergabe ---------------------------------------------------------------------------------
@@ -262,12 +312,17 @@
     const frames = decode(rec);
     const moving = new Set(rec.ids);
     const gold = new Set(rec.gold);
-    const still = coins.filter(([id]) => !moving.has(id)).map(([id, x, y, g]) => ({ id, x: x / 1000, y: y / 1000, gold: g === 1 }));
+    const still = coins.filter(([id]) => !moving.has(id)).map(([id, x, y, g, z]) => ({ id, x: x / 1000, y: y / 1000, gold: g === 1, z: z ?? 0 }));
+    // Lage je Münze im Lauf der Wiedergabe: Start und Wechsel (hochgeschoben / heruntergerutscht)
+    const levels = new Map(rec.ids.map((id, n) => [id, [[0, rec.z[n]]]]));
+    for (const [frame, id, z] of rec.lifts) levels.get(id)?.push([frame, z]);
     const fallAt = new Map(rec.falls.map((f) => [f.id, f]));
     playing = {
-      drop, frames, still, gold, fallAt, ids: rec.ids,
+      drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
       start: performance.now(), t: 0, view: still, fallen: [], counted: new Set(),
     };
+    // Der Schieber läuft ab hier mit der Aufzeichnung – und danach nahtlos weiter
+    clockBase = playing.start - rec.start * 1000;
     if (reduced()) {
       finishPlaying();
       return;
@@ -297,12 +352,14 @@
         p.fallen.push({ x, gold: p.gold.has(id), at: p.t });
         celebrate(fall, x);
       }
-      return { id, x, y, gold: p.gold.has(id), fallen };
+      let z = 0;
+      for (const [frame, level] of p.levels.get(id)) if (pos >= frame) z = level;
+      return { id, x, y, z, gold: p.gold.has(id), fallen, onBar: p.bar.has(id) && pos < p.bar.get(id) };
     });
     p.view = [...p.still, ...moving];
     paint();
     const tail = p.fallen.length ? Math.max(...p.fallen.map((f) => f.at)) + 0.45 : 0;
-    if (p.t >= Math.max(b.period, tail)) return finishPlaying();
+    if (p.t >= Math.max((p.frames.length - 1) / b.fps, tail)) return finishPlaying();
     raf = requestAnimationFrame(tick);
   }
 
@@ -512,7 +569,9 @@
       if (d && lastSeq !== null && d.seq !== lastSeq) enqueue(d, game.coins);
       lastSeq = d ? d.seq : (lastSeq ?? 0);
       if (!size.w) resize();
+      if (!playing && !queue.length && game.clock !== undefined) syncClock(game.clock);
       if (!playing) paint();
+      idle();
       drawPlayers();
       drawControls();
       drawFoot();
@@ -530,6 +589,8 @@
 
     reset() {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(idleRaf);
+      clockBase = null;
       game = null;
       queue = [];
       playing = null;

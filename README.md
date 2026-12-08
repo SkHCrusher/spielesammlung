@@ -42,10 +42,19 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Start mit 20 Münzen (ohne Geldwert), pro Zug drei Einwürfe; Einwurfstelle per Tippen/Wischen oder ◀ ▶.
 - Goldmünzen zählen 5 (4 liegen zu Beginn auf der Fläche, jede eingeworfene Münze ist mit 1 zu 6 golden).
   Seitenrinnen links/rechts gehen an den Automaten.
-- Spieldauer 5/10/15 Runden; wer keine Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen.
-- Physik auf dem Server (`physics.ts`): Münzen als Kreise, Schieber als bewegte Wand, fester Zeitschritt,
-  ohne Zufall – gleiche Lage, gleiches Ergebnis. Ein Einwurf rechnet einen Hub (2,4 s) und schickt die Bilder
-  (15 je Sekunde, als Unterschiede) mit; der Client spielt sie auf einem Canvas ab.
+- Spieldauer 5/10/15 Runden oder „Offen“ (bis die Münzen alle sind bzw. die Spielleitung beendet); wer keine
+  Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen. Solo heißt „Alleine spielen“ (ohne Computer,
+  die lassen sich dazuholen).
+- Der Schieber läuft ununterbrochen (Uhr auf dem Server, der Client läuft synchron mit). Steht er beim
+  Einwurf vorne, landet die Münze auf dem Balken, fährt mit und wird beim Zurückfahren vom Abstreifer
+  heruntergestreift; der nächste Hub schiebt sie an.
+- Physik auf dem Server (`physics.ts`), fester Zeitschritt, ohne Zufall – gleiche Lage, gleiches Ergebnis:
+  - Münzen liegen in bis zu drei Lagen. Müsste eine geschobene Münze zu viel auf einmal bewegen
+    (`PUSH_LIMIT`), schiebt sie sich auf die Münzen vor ihr. Obere Münzen fahren auf den unteren mit und
+    rutschen herunter, sobald unter ihnen nichts mehr liegt.
+  - Knapp vor der Kante (`TEETER`) kippeln Münzen und fallen erst etwas später.
+  - Ein Einwurf wird gerechnet, bis alles ruht (meist 1,5–3,5 s, höchstens etwa zwei Hübe länger); die Bilder
+    (15 je Sekunde, als Unterschiede, samt Lagenwechseln) gehen mit, der Client spielt sie auf einem Canvas ab.
 - Computer-Mitspieler rechnen 9 Einwurfstellen durch und nehmen eine der besten.
 
 ## Entwickeln

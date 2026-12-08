@@ -6,8 +6,8 @@
 import type { ActionResult, Random, SettingSpec } from '../table.js';
 import { TableGame } from '../table.js';
 import {
-  clampDrop, COIN_R, DROP_MAX, DROP_MIN, EDGE, FPS, GUTTER, isFree, PERIOD, PUSHER_BACK, PUSHER_STROKE,
-  simulate, WIDTH, type Coin, type Recording,
+  clampDrop, COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, GUTTER, isFree, landsOnBar, PERIOD, PUSHER_BACK,
+  PUSHER_STROKE, simulate, TEETER, WIDTH, type Coin, type Recording,
 } from './physics.js';
 
 export const START_COINS = 20;
@@ -16,6 +16,8 @@ export const GOLD_VALUE = 5;
 /** Chance (1 zu …), dass die eingeworfene Münze golden ist. */
 export const GOLD_CHANCE = 6;
 const START_GOLD = 4;
+/** Einwürfe, mit denen der Automat vor dem ersten Spiel „eingespielt“ wird. */
+const WARM_DROPS = 60;
 const MAX_SEATS = 6;
 /** Kandidaten-Positionen, die der Computer durchrechnet. */
 const BOT_CANDIDATES = 9;
@@ -23,11 +25,11 @@ const BOT_CANDIDATES = 9;
 const SETTINGS: readonly SettingSpec[] = [
   {
     id: 'rounds',
-    label: 'Spieldauer',
+    label: 'Runden',
     options: [
-      { value: 5, label: '5 Runden' },
-      { value: 10, label: '10 Runden' },
-      { value: 15, label: '15 Runden' },
+      { value: 5, label: '5' },
+      { value: 10, label: '10' },
+      { value: 15, label: '15' },
       // Offen: keine feste Rundenzahl – Schluss, wenn alle Münzen weg sind oder die Spielleitung beendet.
       { value: 0, label: 'Offen' },
     ],
@@ -56,24 +58,26 @@ export interface MuenzschieberView {
   board: {
     width: number; edge: number; coinR: number; gutter: number;
     pusherBack: number; pusherStroke: number; period: number; fps: number;
-    dropMin: number; dropMax: number;
+    dropMin: number; dropMax: number; dropY: number; teeter: number;
   };
+  /** Stellung des Schiebers jetzt (Sekunden im Hub) – er läuft ununterbrochen. */
+  clock: number;
   round: number;
   rounds: number;
   perTurn: number;
   dropsLeft: number;
   goldValue: number;
   startCoins: number;
-  /** Münzen auf der Fläche: [id, x, y, gold] mit x/y in Tausendsteln. */
-  coins: [number, number, number, 0 | 1][];
+  /** Münzen auf der Fläche: [id, x, y, gold, Lage] mit x/y in Tausendsteln; Lage 0 = unten. */
+  coins: [number, number, number, 0 | 1, number][];
   players: Record<string, PlayerState & { out: boolean }>;
   lastDrop: LastDrop | null;
   ranking: { seatId: string; total: number }[];
 }
 
 /** Voller Automat zum Start: einmal vorgerechnet (immer gleich), je Spiel zufällig gespiegelt. */
-let warmLayout: { x: number; y: number }[] | null = null;
-function startLayout(): { x: number; y: number }[] {
+let warmLayout: { x: number; y: number; z: number }[] | null = null;
+function startLayout(): { x: number; y: number; z: number }[] {
   if (warmLayout) return warmLayout;
   let seed = 7;
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -88,12 +92,12 @@ function startLayout(): { x: number; y: number }[] {
       if (isFree(coins, jx, jy)) coins.push({ id: ++id, x: jx, y: jy, vx: 0, vy: 0, gold: false });
     }
   }
-  // Einwerfen, bis der Automat so voll ist wie im Spiel
-  for (let d = 0; d < 45; d++) {
-    coins.push({ id: ++id, x: clampDrop(rnd()), y: PUSHER_BACK + COIN_R, vx: 0, vy: 0, gold: false });
+  // Einwerfen, bis der Automat so voll ist wie im Spiel – samt Münzen, die sich aufeinandergeschoben haben
+  for (let d = 0; d < WARM_DROPS; d++) {
+    coins.push({ id: ++id, x: clampDrop(rnd()), y: DROP_Y, vx: 0, vy: 0, gold: false });
     simulate(coins);
   }
-  warmLayout = coins.map(({ x, y }) => ({ x, y }));
+  warmLayout = coins.map(({ x, y, z }) => ({ x, y, z: z ?? 0 }));
   return warmLayout;
 }
 
@@ -107,14 +111,23 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   private dropSeq = 0;
   /** Für Tests: nächste Einwürfe golden (true) oder nicht (false), statt Zufall. */
   private forcedGold: boolean[] = [];
+  /** Uhr des Schiebers (Millisekunden) – in Tests ersetzbar. */
+  now: () => number = Date.now;
+  /** Bis dahin (Uhrzeit) läuft die Wiedergabe des letzten Einwurfs beim Client. */
+  private busyUntil = 0;
+
+  /** Stellung des Schiebers (Sekunden im Hub). */
+  private clock(): number {
+    return ((this.now() / 1000) % PERIOD + PERIOD) % PERIOD;
+  }
 
   constructor(random?: Random) {
     super({ minSeats: 1, maxSeats: MAX_SEATS }, random, SETTINGS);
   }
 
   /** Für Tests: Lage der Münzen setzen (x/y in Flächeneinheiten). */
-  setCoins(coins: { x: number; y: number; gold?: boolean }[]): void {
-    this.coins = coins.map((c) => ({ id: this.nextId++, x: c.x, y: c.y, vx: 0, vy: 0, gold: c.gold ?? false }));
+  setCoins(coins: { x: number; y: number; gold?: boolean; z?: number }[]): void {
+    this.coins = coins.map((c) => ({ id: this.nextId++, x: c.x, y: c.y, vx: 0, vy: 0, gold: c.gold ?? false, z: c.z ?? 0 }));
   }
 
   /** Für Tests: legt fest, ob die nächsten Einwürfe golden sind. */
@@ -133,8 +146,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.round = 1;
     this.lastDrop = null;
     const mirror = this.random(0, 2) === 1;
-    this.coins = startLayout().map(({ x, y }) => ({
-      id: this.nextId++, x: mirror ? WIDTH - x : x, y, vx: 0, vy: 0, gold: false,
+    this.coins = startLayout().map(({ x, y, z }) => ({
+      id: this.nextId++, x: mirror ? WIDTH - x : x, y, vx: 0, vy: 0, gold: false, z,
     }));
     // Ein paar Goldmünzen liegen schon da – verteilt über die Tiefe
     const byDepth = [...this.coins].sort((a, b) => a.y - b.y);
@@ -148,6 +161,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
 
   protected onRestart(): void {
     this.coins = [];
+    this.busyUntil = 0;
     this.lastDrop = null;
   }
 
@@ -199,8 +213,10 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     const x = clampDrop(rawX);
     const gold = this.forcedGold.length > 0 ? this.forcedGold.shift()! : this.random(0, GOLD_CHANCE) === 0;
     p.coins--;
-    this.coins.push({ id: this.nextId++, x, y: PUSHER_BACK + COIN_R, vx: 0, vy: 0, gold });
-    const { falls, recording } = simulate(this.coins, true);
+    const start = this.clock();
+    this.coins.push({ id: this.nextId++, x, y: DROP_Y, vx: 0, vy: 0, gold, onBar: landsOnBar(start) });
+    const { falls, recording } = simulate(this.coins, true, start);
+    this.busyUntil = this.now() + ((recording!.frames.length - 1) / FPS) * 1000;
     let gain = 0;
     let lost = 0;
     for (const f of falls) {
@@ -221,11 +237,12 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   /** Computer: rechnet einige Einwurfstellen durch und nimmt zufällig eine der besten. */
   botStep(): ActionResult {
     const scores: { x: number; value: number }[] = [];
+    const start = this.clock();
     for (let i = 0; i < BOT_CANDIDATES; i++) {
       const x = DROP_MIN + ((DROP_MAX - DROP_MIN) * i) / (BOT_CANDIDATES - 1);
       const trial = this.coins.map((c) => ({ ...c }));
-      trial.push({ id: -1, x, y: PUSHER_BACK + COIN_R, vx: 0, vy: 0, gold: false });
-      const { falls } = simulate(trial);
+      trial.push({ id: -1, x, y: DROP_Y, vx: 0, vy: 0, gold: false, onBar: landsOnBar(start) });
+      const { falls } = simulate(trial, false, start);
       const value = falls.reduce((sum, f) => sum + (f.side === 'front' ? (f.gold ? GOLD_VALUE : 1) : 0), 0);
       scores.push({ x, value });
     }
@@ -236,7 +253,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
 
   /** Nach einem Einwurf läuft beim Client die Wiedergabe – so lange wartet der Computer zusätzlich. */
   override botPauseMs(): number {
-    return this.lastDrop ? PERIOD * 1000 : 0;
+    return Math.max(0, this.busyUntil - this.now());
   }
 
   protected gameView(): MuenzschieberView {
@@ -248,15 +265,16 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       board: {
         width: WIDTH, edge: EDGE, coinR: COIN_R, gutter: GUTTER,
         pusherBack: PUSHER_BACK, pusherStroke: PUSHER_STROKE, period: PERIOD, fps: FPS,
-        dropMin: DROP_MIN, dropMax: DROP_MAX,
+        dropMin: DROP_MIN, dropMax: DROP_MAX, dropY: DROP_Y, teeter: TEETER,
       },
+      clock: Math.round(this.clock() * 1000) / 1000,
       round: this.round,
       rounds: this.settings.rounds ?? 5,
       perTurn: DROPS_PER_TURN,
       dropsLeft: this.dropsLeft,
       goldValue: GOLD_VALUE,
       startCoins: START_COINS,
-      coins: playing ? this.coins.map((c) => [c.id, Math.round(c.x * 1000), Math.round(c.y * 1000), c.gold ? 1 : 0]) : [],
+      coins: playing ? this.coins.map((c) => [c.id, Math.round(c.x * 1000), Math.round(c.y * 1000), c.gold ? 1 : 0, c.z ?? 0]) : [],
       players: Object.fromEntries(this.seats.map((s) => {
         const p = this.players.get(s.id) ?? { coins: START_COINS, won: 0 };
         return [s.id, { ...p, out: playing && p.coins <= 0 }];

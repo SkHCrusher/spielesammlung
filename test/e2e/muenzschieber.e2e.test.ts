@@ -48,7 +48,8 @@ describe('Münzschieber im Browser', () => {
     assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
     assert.equal(await page.locator('#seat-list .seat').count(), 1, 'allein – ohne Computer');
     assert.match(await page.textContent('#add-bot') ?? '', /Computer dazu/);
-    assert.equal(await page.textContent('#lobby-settings .on'), '5 Runden');
+    assert.match(await page.textContent('#lobby-settings') ?? '', /Runden/);
+    assert.equal(await page.textContent('#lobby-settings .on'), '5');
     await page.click('#lobby-settings [data-value="0"]');
     await page.locator('#lobby-settings .on', { hasText: 'Offen' }).waitFor();
     await startGame(page);
@@ -57,6 +58,33 @@ describe('Münzschieber im Browser', () => {
     assert.equal(await coinsOf(page, 'Anna'), 20);
     assert.equal(await page.locator('.ms-pips i').count(), 3);
     assert.match(await page.textContent('#ms-foot') ?? '', /Runde 1 · Spieldauer offen · Gold zählt 5/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('der Schieber fährt ununterbrochen vor und zurück – auch wenn niemand einwirft', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    // Höhe des Balkens am linken Rand: Zeilen von oben, die messingfarben sind (rot > blau)
+    const barHeight = () => page.evaluate(() => {
+      const canvas = document.getElementById('ms-canvas') as HTMLCanvasElement;
+      const x = Math.round(canvas.width * 0.03);
+      const column = canvas.getContext('2d')!.getImageData(x, 0, 1, canvas.height).data;
+      let rows = 0;
+      while (rows < canvas.height && column[rows * 4] > column[rows * 4 + 2]) rows++;
+      return rows / canvas.height;
+    });
+    const heights: number[] = [];
+    for (let i = 0; i < 16; i++) {
+      heights.push(await barHeight());
+      await page.waitForTimeout(160);
+    }
+    const stroke = PUSHER_STROKE / (EDGE + 0.12);
+    assert.ok(Math.max(...heights) - Math.min(...heights) > stroke * 0.6, `Balken bewegt sich: ${heights.map((h) => h.toFixed(2)).join(' ')}`);
+    // Server und Client laufen synchron: die Ansicht nennt die Stellung des Schiebers
+    const clock = (await machine(page)).view(new Set()).clock;
+    assert.ok(clock >= 0 && clock < 2.4);
     assert.deepEqual(page.errors, []);
   });
 
