@@ -123,6 +123,16 @@ window.Sammlung = (() => {
     sharedDevice() {
       return (app.room?.game.seats.filter((s) => !s.bot && s.ownerId === app.clientId).length ?? 0) > 1;
     },
+    /** Leitet dieses Gerät den Raum? (Gleiche Regel wie auf dem Server: oder die Leitung ist offline.) */
+    isHost() {
+      const room = app.room;
+      if (!room) return false;
+      if (room.hostId === app.clientId) return true;
+      return !room.players.some((p) => p.id === room.hostId && p.connected);
+    },
+    hostName() {
+      return app.playerName(app.room?.hostId);
+    },
     playerName(id) {
       return app.room?.players.find((p) => p.id === id)?.name ?? 'jemand';
     },
@@ -322,6 +332,10 @@ window.Sammlung = (() => {
     }
     showView('play');
     module.render(state, app);
+    // Neue Runde startet nur die Spielleitung
+    $('play-again').hidden = !app.isHost();
+    $('finish-wait').hidden = app.isHost();
+    $('finish-wait').textContent = `${app.hostName()} kann eine neue Runde starten.`;
     if (state.game.phase === 'finished' && !finishDismissed && !$('finish-dialog').open) showFinish();
   }
 
@@ -339,18 +353,25 @@ window.Sammlung = (() => {
     $('invite-link').textContent = app.inviteLink().replace(/^https?:\/\//, '');
 
     const n = game.seats.length;
+    const host = app.isHost();
     $('seat-list').innerHTML = game.seats.map((seat, i) => {
       let device = '';
       if (seat.bot) device = 'Computer';
       else if (online) device = seat.ownerId === app.clientId ? 'an diesem Gerät' : `Handy von ${esc(app.playerName(seat.ownerId))}`;
+      if (online && !seat.bot && seat.ownerId === state.hostId) device += ' · <span class="host-tag">leitet</span>';
       const offline = !seat.bot && online && !seat.ownerConnected;
+      const own = seat.ownerId === app.clientId;
+      // Fremde Handys entfernt die Spielleitung als Ganzes aus dem Raum.
+      const kick = online && host && !own && !seat.bot;
+      const editable = own || host;
       return `<li class="seat" style="--c:${app.seatColor(seat.id)}">
         <span class="seat-no">${i + 1}</span>
         ${app.avatar(seat, 'lg')}
         <div class="seat-text"><strong>${esc(seat.name)}</strong>
           ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' · offline' : ''}</span>` : ''}</div>
-        <button class="icon-btn subtle" data-rename="${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>
-        <button class="icon-btn subtle" data-remove="${seat.id}" title="Entfernen" aria-label="${esc(seat.name)} entfernen">✕</button>
+        ${editable ? `<button class="icon-btn subtle" data-rename="${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
+        ${kick ? `<button class="icon-btn subtle" data-kick="${seat.ownerId}" title="Aus dem Raum entfernen" aria-label="${esc(seat.name)} aus dem Raum entfernen">✕</button>`
+          : editable ? `<button class="icon-btn subtle" data-remove="${seat.id}" title="Entfernen" aria-label="${esc(seat.name)} entfernen">✕</button>` : ''}
       </li>`;
     }).join('') || '<li class="seat empty">Noch niemand dabei – tragt unten eure Namen ein.</li>';
 
@@ -358,15 +379,17 @@ window.Sammlung = (() => {
     const solo = state.mode === 'solo';
     $('add-seat').hidden = full || solo;
     $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
-    $('add-bot').hidden = full;
+    $('add-bot').hidden = full || !host;
     $('add-bot').lastChild.textContent = solo ? ' Noch ein Computer' : ' Computer dazu';
-    $('shuffle').hidden = n < 2;
+    $('shuffle').hidden = n < 2 || !host;
+    $('start').hidden = !host;
     $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
     const humans = game.seats.filter((s) => !s.bot).length;
     const bots = n - humans;
     $('lobby-hint').textContent = n === 0 ? ''
       : n === 1 ? (bots ? 'Ohne Menschen geht es nicht.' : 'Eine Person – du spielst allein auf Rekordjagd.')
       : `${humans} ${humans === 1 ? 'Person' : 'Personen'}${bots ? ` und ${bots} Computer` : ''}`;
+    if (!host) $('lobby-hint').textContent = `${app.hostName()} leitet das Spiel und startet, sobald alle da sind.`;
   }
 
   // ---- Ergebnis --------------------------------------------------------------------------------
@@ -523,6 +546,12 @@ window.Sammlung = (() => {
     $('seat-list').addEventListener('click', (e) => {
       const remove = e.target.closest('[data-remove]');
       if (remove) return app.emit('game:removeSeat', { seatId: remove.dataset.remove });
+      const kick = e.target.closest('[data-kick]');
+      if (kick) {
+        const name = app.playerName(kick.dataset.kick);
+        if (!confirm(`${name} aus dem Raum entfernen? Alle Plätze von diesem Handy fallen weg, und es kann nicht wieder beitreten.`)) return;
+        return app.emit('room:kick', { playerId: kick.dataset.kick }).then((ok) => ok && app.toast(`${name} wurde entfernt`));
+      }
       const rename = e.target.closest('[data-rename]');
       if (rename) {
         $('rename-input').value = app.seatName(rename.dataset.rename);
@@ -598,6 +627,13 @@ window.Sammlung = (() => {
       if (!app.roomCode || state.code !== app.roomCode) return;
       app.room = state;
       renderRoom();
+    });
+
+    socket.on('room:kicked', ({ code }) => {
+      if (code !== app.roomCode) return;
+      leftRoom();
+      render();
+      app.toast('Die Spielleitung hat dich aus dem Raum entfernt.');
     });
 
     socket.on('connect', () => {

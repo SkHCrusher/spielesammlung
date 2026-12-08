@@ -13,6 +13,8 @@ export type Ack = (response: AckResponse) => void;
 export interface ClientLink {
   join(code: string): void;
   leave(code: string): void;
+  /** Die Spielleitung hat dieses Gerät aus dem Raum entfernt. */
+  kicked?(code: string): void;
 }
 
 export interface LobbyOptions {
@@ -25,6 +27,7 @@ export function roomState(room: Room, rooms: RoomStore) {
     code: room.code,
     type: room.type,
     mode: room.mode,
+    hostId: room.hostId,
     players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, connected: p.connected })),
     game: room.game.view(rooms.connectedIds(room)),
   };
@@ -34,6 +37,8 @@ export class Lobby {
   /** Offene Verbindungen pro Raum und Gerät – ein Gerät kann mehrere Tabs offen haben. */
   private connections = new Map<string, number>();
   private botTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Je Raum und Gerät: Funktionen, die die offenen Verbindungen aus dem Raum werfen. */
+  private evictors = new Map<string, Set<() => void>>();
   private readonly botDelayMs: number;
 
   constructor(
@@ -85,12 +90,20 @@ export class Lobby {
       if (!current) return undefined;
       const room = current;
       current = undefined;
+      this.evictors.get(key(room))?.delete(evict);
       link.leave(room.code);
       const left = (this.connections.get(key(room)) ?? 1) - 1;
       if (left > 0) this.connections.set(key(room), left);
       else this.connections.delete(key(room));
       return left > 0 ? undefined : room;
     };
+
+    function evict() {
+      if (!current) return;
+      const code = current.code;
+      detach();
+      link.kicked?.(code);
+    }
 
     const enter = (room: Room, name: string, takeSeat: boolean): void => {
       if (current !== room) {
@@ -100,6 +113,8 @@ export class Lobby {
           this.broadcast(previous);
         }
         this.connections.set(key(room), (this.connections.get(key(room)) ?? 0) + 1);
+        if (!this.evictors.has(key(room))) this.evictors.set(key(room), new Set());
+        this.evictors.get(key(room))!.add(evict);
         link.join(room.code);
         current = room;
       }
@@ -135,6 +150,7 @@ export class Lobby {
         if (!ack) return;
         const room = this.rooms.get(String(payload.code ?? ''));
         if (!room) return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
+        if (room.banned.has(clientId)) return ack({ ok: false, error: 'Die Spielleitung hat dich aus diesem Raum entfernt.' });
         const known = room.players.has(clientId);
         // Automatischer Wiedereintritt beim Verbinden nur für Geräte, die schon im Raum waren.
         if (payload.resume && !known) return ack({ ok: false, error: 'Unbekanntes Gerät.' });
@@ -177,15 +193,39 @@ export class Lobby {
       return clean ? then(clean) : 'Bitte gib einen Namen ein.';
     };
 
+    const NOT_HOST = 'Das kann nur die Spielleitung.';
+    /** Nur für die Spielleitung. */
+    const lead = (handler: (room: Room, payload: Record<string, unknown>) => ActionResult) =>
+      roomAction((room, payload) => (this.rooms.canLead(room, clientId) ? handler(room, payload) : NOT_HOST));
+    /** Eigene Plätze darf jede/r ändern, fremde nur die Spielleitung. */
+    const seatAction = (handler: (room: Room, seatId: string, payload: Record<string, unknown>) => ActionResult) =>
+      roomAction((room, payload) => {
+        const seatId = String(payload.seatId);
+        const seat = room.game.seats.find((s) => s.id === seatId);
+        if (!seat) return 'Diesen Platz gibt es nicht.';
+        if (seat.ownerId !== clientId && !this.rooms.canLead(room, clientId)) return NOT_HOST;
+        return handler(room, seatId, payload);
+      });
+
     Object.assign(handlers, {
       'game:addSeat': roomAction((room, { name }) => withName(name, (n) => room.game.addSeat(clientId, n))),
-      'game:addBot': roomAction((room) => room.game.addBot(clientId)),
-      'game:removeSeat': roomAction((room, { seatId }) => room.game.removeSeat(String(seatId))),
-      'game:renameSeat': roomAction((room, { seatId, name }) =>
-        withName(name, (n) => room.game.renameSeat(String(seatId), n))),
-      'game:shuffle': roomAction((room) => room.game.shuffleSeats()),
-      'game:start': roomAction((room) => room.game.start()),
-      'game:restart': roomAction((room) => room.game.restart()),
+      'game:addBot': lead((room) => room.game.addBot(clientId)),
+      'game:removeSeat': seatAction((room, seatId) => room.game.removeSeat(seatId)),
+      'game:renameSeat': seatAction((room, seatId, { name }) => withName(name, (n) => room.game.renameSeat(seatId, n))),
+      'game:shuffle': lead((room) => room.game.shuffleSeats()),
+      'game:start': lead((room) => room.game.start()),
+      'game:restart': lead((room) => room.game.restart()),
+      // Spielleitung entfernt ein anderes Gerät samt seinen Plätzen aus dem Raum.
+      'room:kick': lead((room, { playerId }) => {
+        const id = String(playerId);
+        if (id === clientId) return 'Du kannst dich nicht selbst entfernen – nutze „Verlassen“.';
+        if (!room.players.has(id)) return 'Dieses Gerät ist nicht (mehr) im Raum.';
+        for (const evictor of [...(this.evictors.get(`${room.code}:${id}`) ?? [])]) evictor();
+        this.evictors.delete(`${room.code}:${id}`);
+        this.connections.delete(`${room.code}:${id}`);
+        this.rooms.kick(room, id);
+        return null;
+      }),
       // Spielzüge: Läuft das Spiel, darf nur das Gerät ziehen, das dran ist.
       'game:move': roomAction((room, payload) => {
         const game = room.game;

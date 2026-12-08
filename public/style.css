@@ -259,6 +259,7 @@ input::placeholder { color: #5f6878; }
 .seat-text strong { font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat-device { color: var(--muted); font-size: .82rem; }
 .seat-device.offline { color: var(--danger); }
+.host-tag { color: var(--accent); font-weight: 700; }
 /* Zusatzknöpfe immer gleich breit nebeneinander; ist nur einer sichtbar, nimmt er die ganze Zeile. */
 .lobby-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
 .lobby-actions .btn { min-width: 0; padding-inline: 10px; white-space: normal; text-wrap: balance; line-height: 1.25; }

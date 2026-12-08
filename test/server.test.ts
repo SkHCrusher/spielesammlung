@@ -9,6 +9,7 @@ type Ack = { ok: true; code?: string; game?: string } | { ok: false; error: stri
 // Ausschnitt des Zustands, den der Server sendet – genug für die Tests.
 interface RoomState {
   code: string;
+  hostId: string | null;
   players: { id: string; name: string; connected: boolean }[];
   game: {
     phase: string;
@@ -243,6 +244,71 @@ describe('Räume', () => {
     assert.deepEqual(await host.emit('room:join', { code, name: 'Anna' }), { ok: true, code, game: 'wuerfel' });
     const s = await host.waitFor((st) => st.players.length === 1);
     assert.equal(s.game.seats.length, 1);
+  });
+});
+
+describe('Spielleitung', () => {
+  test('wer den Raum eröffnet, leitet: nur die Spielleitung startet, lost aus, holt Computer dazu', async () => {
+    const { host, guests } = await roomWith('Anna', 'Ben');
+    const [ben] = guests;
+    assert.equal((await ben.waitFor((s) => s.game.seats.length === 2)).hostId, host.id);
+    const denied = { ok: false, error: 'Das kann nur die Spielleitung.' };
+    assert.deepEqual(await ben.emit('game:start'), denied);
+    assert.deepEqual(await ben.emit('game:shuffle'), denied);
+    assert.deepEqual(await ben.emit('game:addBot'), denied);
+    // Eigene Plätze darf jede/r verwalten, fremde nicht
+    const seats = ben.state!.game.seats;
+    const annaSeat = seats.find((x) => x.ownerId === host.id)!;
+    const benSeat = seats.find((x) => x.ownerId === ben.id)!;
+    assert.deepEqual(await ben.emit('game:renameSeat', { seatId: annaSeat.id, name: 'Oma' }), denied);
+    assert.deepEqual(await ben.emit('game:removeSeat', { seatId: annaSeat.id }), denied);
+    assert.deepEqual(await ben.emit('game:renameSeat', { seatId: benSeat.id, name: 'Benni' }), { ok: true });
+    assert.deepEqual(await host.emit('game:renameSeat', { seatId: benSeat.id, name: 'Benjamin' }), { ok: true });
+    assert.deepEqual(await host.emit('game:start'), { ok: true });
+    await ben.waitFor((s) => s.game.phase === 'playing');
+  });
+
+  test('Spielleitung entfernt ein Gerät: Plätze weg, Gerät bekommt Bescheid und kommt nicht wieder rein', async () => {
+    const { host, guests, code } = await roomWith('Anna', 'Ben', 'Carla');
+    const [ben, carla] = guests;
+    await ben.emit('game:addSeat', { name: 'Bens Freund' });
+    await host.waitFor((s) => s.game.seats.length === 4);
+    assert.deepEqual(await carla.emit('room:kick', { playerId: ben.id }), { ok: false, error: 'Das kann nur die Spielleitung.' });
+    assert.equal((await host.emit('room:kick', { playerId: host.id })).ok, false, 'nicht sich selbst');
+
+    const kicked = new Promise<{ code: string }>((resolve) => ben.socket.once('room:kicked', resolve));
+    assert.deepEqual(await host.emit('room:kick', { playerId: ben.id }), { ok: true });
+    assert.deepEqual(await kicked, { code });
+    const s = await carla.waitFor((st) => st.game.seats.length === 2, 'Plätze von Ben entfernt');
+    assert.deepEqual(s.players.map((p) => p.name), ['Anna', 'Carla']);
+    // Ben bekommt keine Zustände mehr und darf nicht wieder beitreten
+    const seen = ben.states.length;
+    assert.deepEqual(await ben.emit('room:join', { code, name: 'Ben' }), { ok: false, error: 'Die Spielleitung hat dich aus diesem Raum entfernt.' });
+    assert.equal((await ben.emit('game:addSeat', { name: 'X' })).ok, false);
+    await host.emit('game:shuffle');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(ben.states.length, seen);
+  });
+
+  test('Spielleitung geht weiter, wenn sie den Raum verlässt; ist sie offline, dürfen die anderen', async () => {
+    const { host, guests } = await roomWith('Anna', 'Ben', 'Carla');
+    const [ben, carla] = guests;
+    await carla.waitFor((s) => s.players.length === 3);
+    // Offline: niemand sitzt fest
+    host.close();
+    await ben.waitFor((s) => s.players.some((p) => p.id === host.id && !p.connected), 'Anna offline');
+    assert.deepEqual(await ben.emit('game:shuffle'), { ok: true });
+    // Verlassen: Leitung geht an das nächste Gerät
+    ben.socket.emit('room:leave');
+    const s = await carla.waitFor((st) => st.players.length === 2, 'Ben weg');
+    assert.equal(s.hostId, host.id, 'Anna bleibt Spielleitung, solange sie nur offline ist');
+    const anna = await new Device(host.id).ready();
+    await anna.emit('room:join', { code: s.code, name: 'Anna' });
+    await carla.waitFor((st) => st.players.every((p) => p.connected));
+    assert.deepEqual(await carla.emit('game:shuffle'), { ok: false, error: 'Das kann nur die Spielleitung.' });
+    anna.socket.emit('room:leave');
+    assert.equal((await carla.waitFor((st) => st.players.length === 1)).hostId, carla.id);
+    assert.deepEqual(await carla.emit('game:start'), { ok: true });
   });
 });
 

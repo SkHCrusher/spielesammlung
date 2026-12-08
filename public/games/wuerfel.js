@@ -29,6 +29,7 @@
     <ul>
       <li>Wer dran ist, hat bis zu <b>drei Würfe</b>. Nach jedem Wurf kannst du Würfel antippen, um sie zu <b>halten</b>.</li>
       <li>Danach trägst du den Wurf in <b>ein freies Feld</b> deines Bogens ein. Passt nichts, streichst du ein Feld (0 Punkte).</li>
+      <li><b>Schnell eintragen:</b> Ein Feld kurz antippen und dann bestätigen – oder das Feld <b>3 Sekunden gedrückt halten</b>, dann wird es sofort eingetragen.</li>
       <li>Nach 13 Runden ist der Bogen voll. Die meisten Punkte gewinnen.</li>
       <li><b>Bonus:</b> Mit mindestens 63 Punkten oben (Einser bis Sechser) gibt es 35 Punkte extra. Faustregel: in jedem Feld dreimal die Augenzahl – die Plus/Minus-Zahl im Bogen zeigt, wo du stehst.</li>
       <li><b>Joker:</b> Ein weiterer Fünferpasch, obwohl das Feld schon belegt ist, muss ins passende obere Feld. Ist das voll, darfst du ihn unten beliebig nutzen – Full House und Straßen zählen dann voll.</li>
@@ -71,6 +72,9 @@
   let room;
   let game;
   let selected = null;
+  const HOLD_MS = 3000;
+  let hold = null; // { cat, button, timer, x, y } solange ein Feld gedrückt gehalten wird
+  let swallowClick = false;
   let selectionKey = '';
   let lastRollSeq = null;
   let lastActionSeq = null;
@@ -102,8 +106,8 @@
       const winners = game.ranking.filter((r) => r.total === best.total).map((r) => app.seatName(r.seatId));
       $('turn-banner').innerHTML = `<span class="banner-main">🏆 ${esc(winners.join(' & '))} ${winners.length > 1 ? 'gewinnen' : 'gewinnt'} mit ${best.total} Punkten</span>`;
       $('dice').innerHTML = [5, 5, 5, 5, 5].map((v, i) => dieHtml(v, { index: i })).join('');
-      $('roll').textContent = 'Nochmal spielen';
-      $('roll').disabled = false;
+      $('roll').textContent = app.isHost() ? 'Nochmal spielen' : `Warte auf ${app.hostName()} …`;
+      $('roll').disabled = !app.isHost();
       $('roll').dataset.mode = 'again';
       $('rolls-left').innerHTML = '';
       $('table-hint').innerHTML = '<button class="link" id="show-result" type="button">Ergebnis anzeigen</button>';
@@ -148,7 +152,7 @@
       : 'Los geht’s – würfle!';
     else if (rolling) hint = '…';
     else if (t.joker) hint = '<b>Fünferpasch-Joker!</b> Das Feld ist schon belegt – siehe Regeln (?).';
-    else if (t.rollsLeft === 0) hint = 'Wähle ein Feld im Bogen.';
+    else if (t.rollsLeft === 0) hint = 'Wähle ein Feld im Bogen – oder halte es 3 Sekunden gedrückt.';
     else hint = 'Tippe Würfel an, um sie zu halten – oder trag direkt ein.';
     $('table-hint').innerHTML = hint;
 
@@ -367,6 +371,47 @@
     draw();
   }
 
+  // ---- Gedrückt halten: nach 3 Sekunden direkt eintragen, ohne Bestätigen -----------------------
+
+  function cancelHold() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    hold.button.classList.remove('holding');
+    hold = null;
+  }
+
+  function bindHold(container) {
+    container.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const button = e.target.closest('[data-pick]');
+      if (!button || button.disabled) return;
+      const cat = button.dataset.pick;
+      if (!game?.turn || !app.canAct() || game.turn.options[cat] === undefined) return;
+      cancelHold();
+      swallowClick = false;
+      button.classList.add('holding');
+      hold = {
+        cat, button, x: e.clientX, y: e.clientY,
+        timer: setTimeout(() => {
+          cancelHold();
+          if (!game?.turn || !app.canAct() || game.turn.options[cat] === undefined) return;
+          swallowClick = true; // das Loslassen danach soll das Feld nicht noch einmal auswählen
+          setTimeout(() => { swallowClick = false; }, 1500);
+          navigator.vibrate?.(30);
+          selected = null;
+          renderConfirm();
+          app.move('score', { category: cat });
+        }, HOLD_MS),
+      };
+    });
+    container.addEventListener('pointermove', (e) => {
+      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) cancelHold();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) container.addEventListener(type, cancelHold);
+    // Langes Drücken soll kein Kontextmenü und keine Textauswahl öffnen
+    container.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-pick]')) e.preventDefault(); });
+  }
+
   function showHelp(id) {
     if (id === 'bonus') {
       return app.toast('Bonus: Mindestens 63 Punkte im oberen Teil bringen 35 Extrapunkte. Die kleine Zahl an der oberen Summe zeigt, ob du über (+) oder unter (−) dem Soll von dreimal jeder Augenzahl liegst.', 'help', 7000);
@@ -386,6 +431,7 @@
     });
 
     const onPick = (e) => {
+      if (swallowClick) { swallowClick = false; return; }
       const pick = e.target.closest('[data-pick]');
       if (pick && !pick.disabled) return select(pick.dataset.pick);
       const help = e.target.closest('[data-help]');
@@ -393,6 +439,7 @@
     };
     $('sheet').addEventListener('click', onPick);
     $('option-chips').addEventListener('click', onPick);
+    for (const id of ['sheet', 'option-chips']) bindHold($(id));
     $('sheet').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.dataset.help) showHelp(e.target.dataset.help);
     });
@@ -442,6 +489,7 @@
     reset() {
       game = null;
       selected = null;
+      cancelHold();
       lastRollSeq = null;
       lastActionSeq = null;
       lastTurnSeat = null;

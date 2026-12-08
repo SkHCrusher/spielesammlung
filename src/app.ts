@@ -67,6 +67,7 @@ export function createGameServer(options: GameServerOptions = {}) {
     const client = lobby.connect(socket.data.clientId, {
       join: (code) => socket.join(code),
       leave: (code) => socket.leave(code),
+      kicked: (code) => socket.emit('room:kicked', { code }),
     });
     // Wiederverbinden (z. B. nach App-Wechsel): sofort zurück in den Raum, noch bevor weitere
     // Nachrichten verarbeitet werden – sonst landet ein schneller Spielzug „in keinem Raum“.

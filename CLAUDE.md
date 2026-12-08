@@ -7,6 +7,9 @@ Antworten und UI-Texte auf Deutsch.
 - Neue Spiele bauen auf der Raumverwaltung in `src/rooms.ts` auf.
 - Eigene Spielnamen und eigenes Design verwenden: keine geschützten Markennamen oder Originalgestaltung
   bekannter Spiele (z. B. das Würfelspiel als eigenes „Würfelspiel“ mit eigenem Namen, nicht „Kniffel“).
-- Vor dem Commit: `npm run typecheck` und `npm test` (bei UI-Änderungen auch `npm run test:e2e`).
+- Vor dem Commit: `npm run typecheck` und `npm test` (schnell). Browser-Tests nur gezielt für das Geänderte
+  (`npx tsx --test --test-name-pattern="…" test/e2e/…`).
+- Schnell umsetzen: Änderungen auf einem Branch/PR sammeln, nicht auf CI warten und nicht mergen.
+  Erst wenn der Nutzer „deployen“ sagt: komplette `npm run test:e2e`, CI abwarten, dann Squash-Merge.
 - Neue Regeln und Spielfunktionen immer mit Tests absichern (Würfel über `random` steuerbar).
 - Push auf `main` deployt automatisch über Coolify – Änderungen also über Pull Requests einbringen.
