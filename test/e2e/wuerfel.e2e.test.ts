@@ -25,8 +25,9 @@ describe('Würfelglück im Browser', () => {
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.equal(new URL(page.url()).pathname, '/wuerfel');
     assert.equal(await page.textContent('#game-title'), 'Würfelglück');
-    assert.deepEqual(await page.$$eval('#modes .mode', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['solo', 'local', 'online']);
-    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Gegen den Computer/, 'Würfelglück behält seine Texte');
+    assert.deepEqual(await page.$$eval('#modes .mode', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['alone', 'solo', 'local', 'online']);
+    assert.match(await page.textContent('#modes [data-mode="alone"]') ?? '', /Alleine spielen/);
+    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Gegen den Computer/);
     assert.equal(await page.locator('#rules-inline .rules-table dt').count(), 13);
     assert.equal(await page.getAttribute('body', 'data-game'), 'wuerfel', 'Spiel-Design aktiv');
     await page.click('#game-page a[data-link]');

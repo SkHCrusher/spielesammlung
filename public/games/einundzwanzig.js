@@ -364,12 +364,15 @@
     formatTotal: euro,
     soloHint: 'Du allein gegen den Geber.',
     modeTexts: {
+      alone: {
+        text: 'Du allein gegen den Kartengeber.',
+        lobbyLead: 'Du spielst allein gegen den Geber.',
+      },
       solo: {
-        title: 'Alleine spielen',
-        lobbyTitle: 'Alleine spielen',
-        icon: Sammlung.ALONE_ICON,
-        text: 'Du gegen den Kartengeber – Computer-Mitspieler auf Wunsch.',
-        lobbyLead: 'Du spielst gegen den Geber. Computer-Mitspieler kannst du dazuholen.',
+        title: 'Mit Computer-Mitspielern',
+        lobbyTitle: 'Mit Computer-Mitspielern',
+        text: 'Computer sitzen mit am Tisch – alle spielen gegen den Geber.',
+        lobbyLead: 'Wie viele Computer sollen mit am Tisch sitzen? Gespielt wird gegen den Geber.',
       },
       local: {
         lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen. Computer-Mitspieler gehen auch – gespielt wird gegen den Geber.',

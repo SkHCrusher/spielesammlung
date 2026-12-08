@@ -7,9 +7,9 @@ import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
-/** solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
-export type Mode = 'solo' | 'local' | 'online';
-export const MODES: readonly Mode[] = ['solo', 'local', 'online'];
+/** alone = ganz allein, solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
+export type Mode = 'alone' | 'solo' | 'local' | 'online';
+export const MODES: readonly Mode[] = ['alone', 'solo', 'local', 'online'];
 
 export interface GameDefinition {
   id: string;
@@ -40,7 +40,6 @@ export const GAMES: Record<string, GameDefinition> = {
     players: { min: 1, max: 6 },
     duration: '10–30 Min.',
     modes: MODES,
-    soloBots: 0,
     create: (random) => new EinundzwanzigGame(random),
   },
   muenzschieber: {
@@ -50,7 +49,6 @@ export const GAMES: Record<string, GameDefinition> = {
     players: { min: 1, max: 6 },
     duration: '10–20 Min.',
     modes: MODES,
-    soloBots: 0,
     create: (random) => new MuenzschieberGame(random),
   },
 };

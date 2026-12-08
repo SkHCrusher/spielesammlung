@@ -28,8 +28,9 @@ describe('Einundzwanzig im Browser', () => {
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.match(await page.textContent('#game-title') ?? '', /Einundzwanzig/);
     assert.match(await page.textContent('#modes') ?? '', /gegen den Kartengeber/);
-    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Alleine spielen/);
-    await page.click('#modes [data-mode="solo"]');
+    assert.match(await page.textContent('#modes [data-mode="alone"]') ?? '', /Alleine spielen/);
+    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Mit Computer-Mitspielern/);
+    await page.click('#modes [data-mode="alone"]');
     await page.fill('#name-input', 'Anna');
     await page.press('#name-input', 'Enter');
     await page.locator('#lobby:not([hidden])').waitFor();
