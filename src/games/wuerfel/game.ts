@@ -1,7 +1,8 @@
-// Spielablauf von „Würfelglück“. Mehrere Spieler können an einem Gerät sitzen:
-// Jeder Platz (Seat) gehört dem Gerät (clientId), das ihn angelegt hat.
+// Spielablauf von „Würfelglück“: fünf Würfel, drei Würfe, 13 Felder.
+// Plätze, Reihenfolge und Rechte kommen aus dem gemeinsamen Kern (TableGame).
 
-import { randomInt } from 'node:crypto';
+import { TableGame, type ActionResult, type Random } from '../table.js';
+import { decide } from './bot.js';
 import {
   CATEGORIES,
   isCategory,
@@ -16,14 +17,6 @@ export const MAX_SEATS = 6;
 export const ROLLS_PER_TURN = 3;
 const DICE_COUNT = 5;
 
-export interface Seat {
-  id: string;
-  name: string;
-  ownerId: string;
-}
-
-type Phase = 'setup' | 'playing' | 'finished';
-
 export interface LastAction {
   seq: number;
   seatId: string;
@@ -32,16 +25,26 @@ export interface LastAction {
   joker: boolean;
 }
 
-/** Ergebnis einer Aktion: null bei Erfolg, sonst eine Fehlermeldung für den Spieler. */
-export type ActionResult = string | null;
+export interface WuerfelView {
+  sheets: Record<string, { sheet: Sheet; totals: ReturnType<typeof totals> }>;
+  turn: {
+    seatId: string;
+    round: number;
+    dice: number[];
+    held: boolean[];
+    rollsUsed: number;
+    rollsLeft: number;
+    rollSeq: number;
+    options: Partial<Record<Category, number>>;
+    joker: boolean;
+    suggestion: Category | null;
+  } | null;
+  lastAction: LastAction | null;
+  ranking: { seatId: string; total: number }[];
+}
 
-let seatCounter = 0;
-
-export class WuerfelGame {
-  phase: Phase = 'setup';
-  seats: Seat[] = [];
+export class WuerfelGame extends TableGame<WuerfelView> {
   private sheets = new Map<string, Sheet>();
-  private current = 0;
   private dice: number[] = Array(DICE_COUNT).fill(1);
   private held: boolean[] = Array(DICE_COUNT).fill(false);
   private rollsUsed = 0;
@@ -49,84 +52,34 @@ export class WuerfelGame {
   private actionSeq = 0;
   private lastAction: LastAction | null = null;
 
-  /** @param random liefert eine ganze Zahl in [min, max) – austauschbar für Tests. */
-  constructor(private readonly random: (min: number, max: number) => number = randomInt) {}
-
-  // ---- Einrichtung ---------------------------------------------------------------------------
-
-  addSeat(ownerId: string, name: string): ActionResult {
-    if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
-    if (this.seats.length >= MAX_SEATS) return `Es können höchstens ${MAX_SEATS} Personen mitspielen.`;
-    if (this.seats.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
-      return `„${name}“ spielt schon mit – bitte einen anderen Namen wählen.`;
-    }
-    this.seats.push({ id: `s${++seatCounter}`, name, ownerId });
-    return null;
+  constructor(random?: Random) {
+    super({ minSeats: 1, maxSeats: MAX_SEATS }, random);
   }
 
-  removeSeat(seatId: string): ActionResult {
-    if (this.phase !== 'setup') return 'Während des Spiels kann niemand entfernt werden.';
-    this.seats = this.seats.filter((s) => s.id !== seatId);
-    return null;
-  }
-
-  renameSeat(seatId: string, name: string): ActionResult {
-    const seat = this.seats.find((s) => s.id === seatId);
-    if (!seat) return 'Diesen Platz gibt es nicht.';
-    if (this.seats.some((s) => s.id !== seatId && s.name.toLowerCase() === name.toLowerCase())) {
-      return `„${name}“ spielt schon mit.`;
-    }
-    seat.name = name;
-    return null;
-  }
-
-  removeSeatsOf(ownerId: string): void {
-    if (this.phase === 'setup') this.seats = this.seats.filter((s) => s.ownerId !== ownerId);
-  }
-
-  hasSeatOf(ownerId: string): boolean {
-    return this.seats.some((s) => s.ownerId === ownerId);
-  }
-
-  shuffleSeats(): ActionResult {
-    if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
-    for (let i = this.seats.length - 1; i > 0; i--) {
-      const j = this.random(0, i + 1);
-      [this.seats[i], this.seats[j]] = [this.seats[j], this.seats[i]];
-    }
-    return null;
-  }
-
-  start(): ActionResult {
-    if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
-    if (this.seats.length === 0) return 'Füge mindestens eine Person hinzu.';
+  protected onStart(): void {
     this.sheets = new Map(this.seats.map((s) => [s.id, {}]));
-    this.current = 0;
     this.lastAction = null;
-    this.phase = 'playing';
     this.resetTurn();
-    return null;
   }
 
-  /** Zurück zur Einrichtung, gleiche Personen – für eine neue Runde. */
-  restart(): ActionResult {
-    if (this.phase === 'playing') return 'Das Spiel läuft noch.';
-    this.phase = 'setup';
+  protected onRestart(): void {
     this.sheets = new Map();
     this.lastAction = null;
-    return null;
   }
 
-  // ---- Spielzüge -----------------------------------------------------------------------------
+  // ---- Züge ----------------------------------------------------------------------------------
 
-  /**
-   * Darf dieses Gerät gerade würfeln? Der Platz gehört dem Gerät – oder dessen Besitzer ist
-   * nicht mehr verbunden, dann darf jemand anderes für ihn weiterspielen, damit das Spiel nicht hängt.
-   */
-  canControl(clientId: string, connected: ReadonlySet<string>): boolean {
-    const seat = this.currentSeat();
-    if (this.phase !== 'playing' || !seat) return false;
-    return seat.ownerId === clientId || !connected.has(seat.ownerId);
+  move(type: unknown, payload: Record<string, unknown>): ActionResult {
+    switch (type) {
+      case 'roll':
+        return this.roll();
+      case 'hold':
+        return this.toggleHold(payload.index);
+      case 'score':
+        return this.score(payload.category);
+      default:
+        return 'Unbekannter Spielzug.';
+    }
   }
 
   roll(): ActionResult {
@@ -169,13 +122,30 @@ export class WuerfelGame {
     return null;
   }
 
+  /**
+   * Computer-Spieler: ein sichtbarer Schritt pro Aufruf – würfeln, Würfel halten oder eintragen.
+   * So können alle am Tisch mitverfolgen, was der Computer macht.
+   */
+  botStep(): ActionResult {
+    const seat = this.currentSeat();
+    if (!seat?.bot) return 'Gerade ist kein Computer dran.';
+    if (this.rollsUsed === 0) return this.roll();
+    const decision = decide(this.sheets.get(seat.id)!, this.dice, ROLLS_PER_TURN - this.rollsUsed);
+    if ('score' in decision) return this.score(decision.score);
+    if (decision.hold.some((h, i) => h !== this.held[i])) {
+      this.held = [...decision.hold];
+      return null;
+    }
+    return this.roll();
+  }
+
   private advance(): void {
     const allDone = this.seats.every((s) => totals(this.sheets.get(s.id)!).filled === CATEGORIES.length);
     if (allDone) {
       this.phase = 'finished';
       return;
     }
-    this.current = (this.current + 1) % this.seats.length;
+    this.nextTurn();
     this.resetTurn();
   }
 
@@ -184,14 +154,10 @@ export class WuerfelGame {
     this.rollsUsed = 0;
   }
 
-  private currentSeat(): Seat | undefined {
-    return this.seats[this.current];
-  }
+  // ---- Ansicht -------------------------------------------------------------------------------
 
-  // ---- Ansicht für die Clients ---------------------------------------------------------------
-
-  view(connected: ReadonlySet<string>) {
-    const seat = this.phase === 'playing' ? this.currentSeat() : undefined;
+  protected gameView(_connected: ReadonlySet<string>): WuerfelView {
+    const seat = this.currentSeat();
     let options: Partial<Record<Category, number>> = {};
     let joker = false;
     let suggestion: Category | null = null;
@@ -201,6 +167,13 @@ export class WuerfelGame {
       suggestion = suggestCategory(sheet, options);
     }
 
+    const sheets = Object.fromEntries(
+      this.seats.map((s) => {
+        const sheet = this.sheets.get(s.id) ?? {};
+        return [s.id, { sheet, totals: totals(sheet) }];
+      }),
+    );
+
     const ranking =
       this.phase === 'finished'
         ? this.seats
@@ -209,22 +182,10 @@ export class WuerfelGame {
         : [];
 
     return {
-      type: 'wuerfel' as const,
-      phase: this.phase,
-      maxSeats: MAX_SEATS,
-      seats: this.seats.map((s) => ({
-        id: s.id,
-        name: s.name,
-        ownerId: s.ownerId,
-        ownerConnected: connected.has(s.ownerId),
-        sheet: this.sheets.get(s.id) ?? {},
-        totals: totals(this.sheets.get(s.id) ?? {}),
-      })),
+      sheets,
       turn: seat
         ? {
             seatId: seat.id,
-            ownerId: seat.ownerId,
-            ownerConnected: connected.has(seat.ownerId),
             round: totals(this.sheets.get(seat.id)!).filled + 1,
             dice: this.dice,
             held: this.held,

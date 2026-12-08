@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { addSeat, createRoom, env, phone, roll } from './setup.js';
+import { addSeat, createRoom, env, phone, roll, startGame } from './setup.js';
 
 const DEVICES = [
   'iPhone SE',
@@ -52,12 +52,17 @@ describe('Layout auf Handys', () => {
       assert.ok(descriptor, `Gerät ${name} unbekannt`);
       const page = await phone(descriptor);
 
-      // Startseite
+      // Startseite (Spieleregal) und Spielseite
       await page.goto(env.url);
+      await page.locator('#shelf .box').first().waitFor();
       await noHorizontalOverflow(page, 'Startseite');
       await shot(page, name, '1-start');
+      await page.goto(`${env.url}/wuerfel`);
+      await page.locator('#modes .mode').first().waitFor();
+      await noHorizontalOverflow(page, 'Spielseite');
+      await shot(page, name, '1b-spielseite', true);
 
-      // Einrichtung mit vier Personen an einem Gerät
+      // Einrichtung: Online-Raum, vier Personen an diesem Gerät
       await createRoom(page, 'Anna');
       for (const n of ['Ben', 'Charlotte', 'Dieter']) await addSeat(page, n);
       await noHorizontalOverflow(page, 'Einrichtung');
@@ -72,13 +77,14 @@ describe('Layout auf Handys', () => {
         return fits;
       });
       assert.ok(placeholderFits, 'Platzhalter im Namensfeld ist lesbar');
+      const codeLines = await page.$eval('#invite-code-big', (el) => el.getClientRects().length);
+      assert.equal(codeLines, 1, 'Raumcode in einer Zeile');
       const chipHeight = await page.$eval('#room-tools .chip', (el) => el.getBoundingClientRect().height);
       assert.ok(chipHeight < 44, `Raumcode bricht um (${chipHeight}px hoch)`);
-      await shot(page, name, '2-einrichtung');
+      await shot(page, name, '2-einrichtung', true);
 
       // Spiel
-      await page.click('#start');
-      await page.locator('#game:not([hidden])').waitFor();
+      await startGame(page);
       await page.evaluate(() => window.scrollTo(0, 0));
       assert.ok(await fullyVisible(page, '#roll'), 'Würfeln-Knopf ist ohne Scrollen sichtbar');
 
@@ -128,7 +134,7 @@ describe('Layout auf Handys', () => {
       assert.ok(await fullyVisible(page, '#finish-dialog'), 'Ergebnis-Dialog passt auf den Bildschirm');
       const dialogOverflow = await page.$eval('#finish-dialog', (el) => el.scrollWidth - el.clientWidth);
       assert.ok(dialogOverflow <= 0, `Ergebnis-Dialog läuft ${dialogOverflow}px seitlich über`);
-      for (const button of ['#view-sheet', '#play-again']) {
+      for (const button of ['#view-result', '#play-again']) {
         await page.locator(button).scrollIntoViewIfNeeded();
         assert.ok(await fullyVisible(page, button), `${button} vollständig sichtbar`);
       }

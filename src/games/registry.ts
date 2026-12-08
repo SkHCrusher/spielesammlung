@@ -1,0 +1,52 @@
+// Verzeichnis aller Spiele der Sammlung: welche Spielarten jedes Spiel kann und wie es gebaut wird.
+// Ein neues Spiel: TableGame erweitern und hier eintragen – Räume, Plätze, Computer-Gegner,
+// Einladungslinks und Wiederverbinden kommen automatisch aus dem gemeinsamen Kern.
+
+import type { Random, TableGame } from './table.js';
+import { WuerfelGame } from './wuerfel/game.js';
+
+/** solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
+export type Mode = 'solo' | 'local' | 'online';
+export const MODES: readonly Mode[] = ['solo', 'local', 'online'];
+
+export interface GameDefinition {
+  id: string;
+  title: string;
+  tagline: string;
+  players: { min: number; max: number };
+  duration: string;
+  modes: readonly Mode[];
+  create(random?: Random): TableGame;
+}
+
+export const GAMES: Record<string, GameDefinition> = {
+  wuerfel: {
+    id: 'wuerfel',
+    title: 'Würfelglück',
+    tagline: 'Fünf Würfel, drei Würfe, dreizehn Felder. Wer füllt den Block am besten?',
+    players: { min: 1, max: 6 },
+    duration: '20–40 Min.',
+    modes: MODES,
+    create: (random) => new WuerfelGame(random),
+  },
+};
+
+export function getGame(id: unknown): GameDefinition | undefined {
+  return typeof id === 'string' && Object.hasOwn(GAMES, id) ? GAMES[id] : undefined;
+}
+
+export function isMode(value: unknown): value is Mode {
+  return typeof value === 'string' && (MODES as readonly string[]).includes(value);
+}
+
+/** Öffentliche Beschreibung für die Startseite. */
+export function catalog() {
+  return Object.values(GAMES).map(({ id, title, tagline, players, duration, modes }) => ({
+    id,
+    title,
+    tagline,
+    players,
+    duration,
+    modes,
+  }));
+}

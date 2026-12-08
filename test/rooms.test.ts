@@ -3,7 +3,6 @@ import { describe, test } from 'node:test';
 import {
   EMPTY_ROOM_TTL_MS,
   RoomStore,
-  isGameType,
   normalizeCode,
   sanitizeClientId,
   sanitizeName,
@@ -102,8 +101,9 @@ describe('RoomStore', () => {
     const room = store.create('wuerfel');
     room.game.addSeat('dev-a', 'Anna');
     room.game.start();
-    room.game.roll();
-    assert.deepEqual(room.game.view(new Set()).turn!.dice, [6, 6, 6, 6, 6]);
+    assert.equal(room.game.move('roll', {}), null);
+    const view = room.game.view(new Set()) as unknown as { turn: { dice: number[] } };
+    assert.deepEqual(view.turn.dice, [6, 6, 6, 6, 6]);
   });
 });
 
@@ -127,9 +127,14 @@ describe('Eingaben säubern', () => {
     assert.equal(sanitizeClientId(undefined), null);
   });
 
-  test('normalizeCode und isGameType', () => {
+  test('normalizeCode', () => {
     assert.equal(normalizeCode(' abcd '), 'ABCD');
-    assert.equal(isGameType('wuerfel'), true);
-    assert.equal(isGameType('schach'), false);
+  });
+
+  test('Spielart wird beim Raum gespeichert', () => {
+    const store = new RoomStore();
+    assert.equal(store.create('wuerfel').mode, 'online');
+    assert.equal(store.create('wuerfel', 'solo').mode, 'solo');
+    assert.equal(store.create('wuerfel', 'local').type, 'wuerfel');
   });
 });

@@ -23,8 +23,8 @@ describe('Einrichtung', () => {
     assert.equal(game.addSeat('dev-b', 'Carla'), null);
     assert.deepEqual(game.seats.map((s) => [s.name, s.ownerId]), [['Anna', 'dev-a'], ['Ben', 'dev-a'], ['Carla', 'dev-b']]);
     assert.equal(new Set(game.seats.map((s) => s.id)).size, 3, 'eindeutige IDs');
-    assert.equal(game.hasSeatOf('dev-b'), true);
-    assert.equal(game.hasSeatOf('dev-c'), false);
+    assert.equal(game.hasHumanSeatOf('dev-b'), true);
+    assert.equal(game.hasHumanSeatOf('dev-c'), false);
   });
 
   test('doppelte Namen werden abgelehnt (ohne Groß/klein)', () => {
@@ -187,8 +187,8 @@ describe('Eintragen', () => {
     game.toggleHold(0);
     assert.equal(game.score('grosseStrasse'), null);
     const v = view(game);
-    assert.equal(v.seats[0].sheet.grosseStrasse, 40);
-    assert.equal(v.seats[0].totals.total, 40);
+    assert.equal(v.sheets[anna.id].sheet.grosseStrasse, 40);
+    assert.equal(v.sheets[v.seats[0].id].totals.total, 40);
     assert.equal(v.turn!.seatId, ben.id);
     assert.equal(v.turn!.rollsUsed, 0);
     assert.deepEqual(v.turn!.held, [false, false, false, false, false]);
@@ -199,7 +199,7 @@ describe('Eintragen', () => {
     const { game } = startedGame(scriptedDice(1, 2, 3, 4, 6));
     game.roll();
     assert.equal(game.score('fuenferpasch'), null);
-    assert.equal(view(game).seats[0].sheet.fuenferpasch, 0);
+    assert.equal(view(game).sheets[game.seats[0].id].sheet.fuenferpasch, 0);
   });
 
   test('belegtes Feld kann nicht nochmal belegt werden', () => {
@@ -251,7 +251,6 @@ describe('Wer darf ziehen?', () => {
     const { game } = startedGame();
     const v = game.view(new Set(['dev-b']));
     assert.deepEqual(v.seats.map((s) => s.ownerConnected), [false, true]);
-    assert.equal(v.turn!.ownerConnected, false);
   });
 });
 
@@ -279,11 +278,11 @@ describe('Spielende', () => {
     const v = view(game);
     assert.equal(v.phase, 'finished');
     assert.equal(v.turn, null);
-    for (const seat of v.seats) assert.equal(seat.totals.filled, CATEGORIES.length);
+    for (const seat of v.seats) assert.equal(v.sheets[seat.id].totals.filled, CATEGORIES.length);
     // Rangliste absteigend nach Punkten: Anna 170, Ben 62
     assert.deepEqual(v.ranking.map((r) => r.seatId), [game.seats[0].id, game.seats[1].id]);
     assert.deepEqual(v.ranking.map((r) => r.total), [170, 62]);
-    assert.equal(v.ranking[0].total, v.seats[0].totals.total);
+    assert.equal(v.ranking[0].total, v.sheets[v.seats[0].id].totals.total);
     assert.equal(game.roll(), 'Das Spiel läuft nicht.');
   });
 
@@ -295,7 +294,7 @@ describe('Spielende', () => {
     assert.deepEqual(game.seats.map((s) => s.name), ['Solo']);
     assert.equal(view(game).lastAction, null);
     assert.equal(game.start(), null);
-    assert.deepEqual(view(game).seats[0].sheet, {});
+    assert.deepEqual(view(game).sheets[game.seats[0].id].sheet, {});
     assert.equal(view(game).turn!.round, 1);
   });
 

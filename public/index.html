@@ -7,154 +7,136 @@
   <title>Spielesammlung</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/games/wuerfel.css">
 </head>
-<body>
+<body data-view="home">
   <header class="topbar">
-    <a class="brand" href="/" id="brand">
+    <a class="brand" href="/" id="brand" data-link>
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="7" fill="#f6c453"/><circle cx="11" cy="11" r="2.6" fill="#1b1f27"/><circle cx="21" cy="21" r="2.6" fill="#1b1f27"/><circle cx="16" cy="16" r="2.6" fill="#1b1f27"/></svg>
       <span>Spielesammlung</span>
     </a>
     <div class="room-tools" id="room-tools" hidden>
-      <button class="chip" id="share" title="Einladungslink teilen">
+      <button class="chip" id="share" title="Einladungslink teilen" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 8a3 3 0 1 0-2.8-4M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8.6 13.5l6.8 3.4M15.4 7.1 8.6 10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span>Raum <strong id="room-code"></strong></span>
       </button>
-      <button class="icon-btn" id="open-rules" title="Spielregeln">?</button>
-      <button class="icon-btn" id="leave" title="Raum verlassen">
+      <button class="icon-btn" id="open-rules" title="Spielregeln" aria-label="Spielregeln">?</button>
+      <button class="icon-btn" id="leave" title="Spiel verlassen" aria-label="Spiel verlassen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
   </header>
 
   <main>
-    <!-- Startseite -->
+    <!-- Spieleregal -->
     <section id="home" class="view">
       <div class="hero">
         <h1>Spieleabend,<br><span class="accent">wo immer ihr seid.</span></h1>
-        <p class="lead">Allein, zu zweit an einem Handy oder mit Freunden über einen geteilten Link – alle sehen live, was passiert.</p>
+        <p class="lead">Such dir ein Spiel aus – allein gegen den Computer, zusammen an einem Handy oder mit Freunden über einen Link.</p>
       </div>
-
-      <div class="panel name-panel">
-        <label for="name">Wie heißt du?</label>
-        <input id="name" maxlength="20" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="done">
-      </div>
-
-      <div class="invite-panel panel" id="invite-panel" hidden>
-        <p>Du wurdest in Raum <strong id="invite-code"></strong> eingeladen.</p>
-        <button class="btn primary big" id="join-invite">Mitspielen</button>
-      </div>
-
-      <h2 class="section-title">Spiele</h2>
-      <div class="game-grid">
-        <article class="game-card" data-game="wuerfel">
-          <div class="game-art" aria-hidden="true">
-            <span class="mini-die d5"></span><span class="mini-die d3 tilt"></span><span class="mini-die d6"></span>
-          </div>
-          <div class="game-info">
-            <h3>Würfelglück</h3>
-            <p>Fünf Würfel, drei Würfe, dreizehn Felder. Wer füllt den Block am besten?</p>
-            <p class="meta"><span>1–6 Personen</span><span>ca. 20–40 Min.</span></p>
-          </div>
-          <button class="btn primary" data-create="wuerfel">Neues Spiel</button>
-        </article>
-        <article class="game-card soon">
-          <div class="game-art soon-art" aria-hidden="true">+</div>
-          <div class="game-info">
-            <h3>Bald mehr</h3>
-            <p>Weitere Spiele sind in Arbeit.</p>
-          </div>
-        </article>
-      </div>
-
-      <div class="panel join-panel">
-        <label for="code">Raumcode von Freunden?</label>
+      <div class="shelf" id="shelf"></div>
+      <form class="panel code-panel" id="code-form">
+        <label for="code">Einen Code von Freunden bekommen?</label>
         <div class="join-row">
           <input id="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false">
-          <button class="btn" id="join">Beitreten</button>
+          <button class="btn" type="submit">Beitreten</button>
         </div>
-      </div>
-      <p id="error" class="error" hidden></p>
+      </form>
     </section>
 
-    <!-- Einrichtung -->
-    <section id="setup" class="view" hidden>
-      <div class="setup-head">
-        <p class="eyebrow">Würfelglück</p>
-        <h1>Wer spielt mit?</h1>
-        <p class="lead small">Mehrere Personen an diesem Handy? Einfach unten hinzufügen. Wer ein eigenes Handy hat, bekommt den Link.</p>
+    <!-- Spielseite: Spielart wählen -->
+    <section id="game-page" class="view" hidden>
+      <a class="back" href="/" data-link>← Alle Spiele</a>
+      <div class="game-hero">
+        <div class="game-hero-art" id="game-art" aria-hidden="true"></div>
+        <div class="game-hero-text">
+          <h1 id="game-title"></h1>
+          <p class="lead" id="game-tagline"></p>
+          <p class="meta" id="game-meta"></p>
+        </div>
+      </div>
+
+      <form class="panel invite-panel" id="invite-panel" hidden>
+        <p class="invite-title">Du wurdest in Raum <strong id="invite-code"></strong> eingeladen.</p>
+        <label for="invite-name">Wie heißt du?</label>
+        <div class="join-row">
+          <input id="invite-name" maxlength="20" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="go">
+          <button class="btn primary" type="submit">Mitspielen</button>
+        </div>
+      </form>
+
+      <h2 class="section-title" id="modes-title">Wie wollt ihr spielen?</h2>
+      <div class="modes" id="modes"></div>
+      <details class="panel rules-panel">
+        <summary>Spielregeln</summary>
+        <div class="rules-body" id="rules-inline"></div>
+      </details>
+    </section>
+
+    <!-- Lobby: für alle Spiele und Spielarten gleich -->
+    <section id="lobby" class="view" hidden>
+      <div class="lobby-head">
+        <p class="eyebrow" id="lobby-game"></p>
+        <h1 id="lobby-title"></h1>
+        <p class="lead small" id="lobby-lead"></p>
+      </div>
+
+      <div class="panel invite-box" id="invite-box" hidden>
+        <div class="invite-code-big">
+          <span>Code</span>
+          <strong id="invite-code-big"></strong>
+        </div>
+        <div class="invite-text">
+          <p class="invite-title">Freunde einladen</p>
+          <p class="invite-link" id="invite-link"></p>
+        </div>
+        <button class="btn" id="share-lobby" type="button">Link teilen</button>
       </div>
 
       <ol class="seat-list" id="seat-list"></ol>
 
       <form class="panel add-seat" id="add-seat">
-        <label for="seat-name">Person an diesem Gerät hinzufügen</label>
+        <label for="seat-name" id="add-seat-label">Person hinzufügen</label>
         <div class="join-row">
           <input id="seat-name" maxlength="20" placeholder="Name" autocomplete="off" enterkeyhint="done">
           <button class="btn" type="submit">Hinzufügen</button>
         </div>
       </form>
 
-      <div class="panel invite-box">
-        <div>
-          <p class="invite-title">Mit eigenem Handy mitspielen</p>
-          <p class="invite-link" id="invite-link"></p>
-        </div>
-        <button class="btn" id="share-setup">Link teilen</button>
+      <div class="lobby-actions">
+        <button class="btn ghost" id="add-bot" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v4M9 13h.01M15 13h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          Computer dazu
+        </button>
+        <button class="btn ghost" id="shuffle" type="button">Reihenfolge auslosen</button>
       </div>
-
-      <div class="setup-actions">
-        <button class="btn ghost" id="shuffle">Reihenfolge auslosen</button>
-        <button class="btn primary big" id="start">Spiel starten</button>
-      </div>
-      <p class="hint center" id="setup-hint"></p>
+      <button class="btn primary big start" id="start" type="button">Spiel starten</button>
+      <p class="hint center" id="lobby-hint"></p>
     </section>
 
-    <!-- Spiel -->
-    <section id="game" class="view" hidden>
-      <div class="game-layout">
-        <div class="table-wrap">
-          <div class="felt" id="felt">
-            <div class="turn-banner" id="turn-banner"></div>
-            <div class="dice-row" id="dice"></div>
-            <div class="roll-row">
-              <button class="btn roll" id="roll">Würfeln</button>
-              <div class="rolls-left" id="rolls-left" aria-label="Verbleibende Würfe"></div>
-            </div>
-            <p class="table-hint" id="table-hint"></p>
-            <div class="option-chips" id="option-chips"></div>
-          </div>
-          <div class="players-strip" id="players-strip"></div>
-        </div>
-        <div class="sheet-wrap">
-          <div class="sheet" id="sheet"></div>
-          <p class="sheet-hint">Tippe auf einen Feldnamen für eine Erklärung.</p>
-        </div>
-      </div>
-    </section>
+    <!-- Spiel: wird vom jeweiligen Spielmodul gefüllt -->
+    <section id="play" class="view" hidden></section>
 
-    <p id="status" class="status">Verbinde …</p>
+    <p id="status" class="status"></p>
   </main>
 
-  <!-- Eintragen bestätigen -->
-  <div class="confirm-bar" id="confirm-bar" hidden>
-    <div class="confirm-text" id="confirm-text"></div>
-    <button class="btn ghost" id="confirm-cancel">Abbrechen</button>
-    <button class="btn primary" id="confirm-ok">Eintragen</button>
-  </div>
-
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="name-dialog" class="dialog small">
+    <form method="dialog" id="name-form">
+      <h2>Wie heißt du?</h2>
+      <input id="name-input" maxlength="20" autocomplete="nickname" placeholder="Dein Name" enterkeyhint="go">
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close>Abbrechen</button>
+        <button class="btn primary" value="ok">Weiter</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="rules-dialog" class="dialog">
     <form method="dialog">
       <h2>So wird gespielt</h2>
-      <ul class="rules">
-        <li>Wer dran ist, hat bis zu <b>drei Würfe</b>. Nach jedem Wurf kannst du Würfel antippen, um sie zu <b>halten</b>.</li>
-        <li>Danach trägst du den Wurf in <b>ein freies Feld</b> deines Bogens ein. Passt nichts, streichst du ein Feld (0 Punkte).</li>
-        <li>Nach 13 Runden ist der Bogen voll. Die meisten Punkte gewinnen.</li>
-        <li><b>Bonus:</b> Kommst du oben (Einser bis Sechser) auf mindestens 63 Punkte, gibt es 35 Punkte extra. Faustregel: in jedem Feld dreimal die Augenzahl – das zeigt dir die Plus/Minus-Zahl im Bogen.</li>
-        <li><b>Joker:</b> Würfelst du einen weiteren Fünferpasch, obwohl das Feld schon belegt ist, musst du ihn ins passende obere Feld eintragen. Ist das voll, darfst du ihn unten beliebig nutzen – Full House und Straßen zählen dann voll.</li>
-      </ul>
-      <dl class="rules-table" id="rules-table"></dl>
+      <div class="rules-body" id="rules-dialog-body"></div>
       <button class="btn primary">Alles klar</button>
     </form>
   </dialog>
@@ -164,7 +146,7 @@
       <h2>Namen ändern</h2>
       <input id="rename-input" maxlength="20" autocomplete="off">
       <div class="dialog-actions">
-        <button class="btn ghost" value="cancel" formnovalidate>Abbrechen</button>
+        <button class="btn ghost" type="button" data-close>Abbrechen</button>
         <button class="btn primary" value="ok">Speichern</button>
       </div>
     </form>
@@ -176,14 +158,15 @@
       <h2 id="winner-line"></h2>
       <ol class="podium" id="podium"></ol>
       <div class="dialog-actions">
-        <button class="btn ghost" id="view-sheet">Bogen ansehen</button>
-        <button class="btn primary" id="play-again">Nochmal spielen</button>
+        <button class="btn ghost" id="view-result" type="button">Ergebnis ansehen</button>
+        <button class="btn primary" id="play-again" type="button">Nochmal spielen</button>
       </div>
     </div>
   </dialog>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/wuerfel.js"></script>
   <script src="/app.js"></script>
+  <script src="/games/wuerfel.js"></script>
+  <script>Sammlung.start();</script>
 </body>
 </html>

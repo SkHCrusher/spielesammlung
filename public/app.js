@@ -1,196 +1,520 @@
-/* global io, Wuerfel */
-// Gerüst der Spielesammlung: Verbindung, Startseite, Räume. Das Spiel selbst zeichnet wuerfel.js.
+/* global io */
+// Gemeinsamer Rahmen der Spielesammlung: Spieleregal, Spielseite mit Spielarten, Lobby,
+// Räume, Verbindung und Ergebnis. Die einzelnen Spiele melden sich mit Sammlung.registerGame an
+// und zeichnen nur ihren Spieltisch – alles andere kommt von hier.
 
-const $ = (id) => document.getElementById(id);
+window.Sammlung = (() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const COLORS = ['#f6c453', '#5ec8f2', '#f2708a', '#7ee0a1', '#b892ff', '#ff9f5a'];
 
-function getClientId() {
-  let id = localStorage.getItem('geraete-id');
-  if (!id) {
-    id = (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
-    localStorage.setItem('geraete-id', id);
+  const MODES = {
+    solo: {
+      title: 'Gegen den Computer',
+      text: 'Du gegen Computer-Gegner – jederzeit, ohne zu warten.',
+      lobbyTitle: 'Gegen den Computer',
+      lobbyLead: 'Wie viele Computer-Gegner sollen mitspielen?',
+      icon: '<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01" stroke-width="2.6"/>',
+    },
+    local: {
+      title: 'Zusammen an einem Gerät',
+      text: 'Ein Handy, mehrere Personen – reihum weitergeben.',
+      lobbyTitle: 'Wer spielt mit?',
+      lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen. Computer-Gegner gehen auch.',
+      icon: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/><path d="M2.5 15c1-1.6 2.2-2.4 3.5-2.4M21.5 15c-1-1.6-2.2-2.4-3.5-2.4"/>',
+    },
+    online: {
+      title: 'Online mit Freunden',
+      text: 'Jede Person am eigenen Handy – per Link oder Code.',
+      lobbyTitle: 'Warten auf Mitspieler',
+      lobbyLead: 'Schick den Link oder den Code an deine Freunde. Wer beitritt, erscheint hier.',
+      icon: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    },
+  };
+
+  // ---- Speicher (kann im privaten Modus fehlen) --------------------------------------------------
+  const store = {
+    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { localStorage.setItem(key, value); } catch { /* egal */ } },
+    remove(key) { try { localStorage.removeItem(key); } catch { /* egal */ } },
+  };
+
+  function getClientId() {
+    let id = store.get('geraete-id');
+    if (!id) {
+      id = crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      store.set('geraete-id', id);
+    }
+    return id;
   }
-  return id;
-}
 
-const clientId = getClientId();
-const socket = io({ auth: { clientId } });
+  const games = {}; // angemeldete Spielmodule
+  let catalog = []; // Spiele laut Server
+  let socket;
+  let build = null;
+  let finishDismissed = false;
+  let toastTimer;
 
-const app = {
-  clientId,
-  room: null, // letzter room:state
-  roomCode: null, // Raum, in dem wir sind (auch während eines Verbindungsabbruchs)
+  const app = {
+    clientId: getClientId(),
+    room: null, // letzter room:state
+    roomCode: null,
+    esc,
 
-  /** Schickt eine Aktion an den Server; Fehler erscheinen als Hinweis. */
-  emit(event, payload = {}) {
-    return new Promise((resolve) => {
-      socket.timeout(8000).emit(event, payload, (err, response) => {
-        if (err) {
-          app.toast('Keine Antwort vom Server – bitte nochmal versuchen.', 'error');
-          return resolve(false);
-        }
-        if (!response.ok) app.toast(response.error, 'error');
-        resolve(response.ok);
+    registerGame(module) {
+      games[module.id] = module;
+    },
+
+    /** Schickt eine Aktion an den Server; Fehler erscheinen als Hinweis. */
+    emit(event, payload = {}) {
+      return new Promise((resolve) => {
+        socket.timeout(8000).emit(event, payload, (err, response) => {
+          if (err) {
+            app.toast('Keine Antwort vom Server – bitte nochmal versuchen.', 'error');
+            return resolve(false);
+          }
+          if (!response.ok) app.toast(response.error, 'error');
+          resolve(response.ok);
+        });
       });
-    });
-  },
+    },
 
-  toast(message, kind = 'info', duration = 2600) {
-    const el = $('toast');
-    el.textContent = message;
-    el.className = `toast show ${kind}`;
-    clearTimeout(app._toastTimer);
-    app._toastTimer = setTimeout(() => { el.className = 'toast'; }, duration);
-  },
+    move(type, payload = {}) {
+      return app.emit('game:move', { ...payload, type });
+    },
 
-  playerName(id) {
-    return app.room?.players.find((p) => p.id === id)?.name ?? 'jemand';
-  },
+    toast(message, kind = 'info', duration = 2600) {
+      const el = $('toast');
+      el.textContent = message;
+      el.className = `toast show ${kind}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, duration);
+    },
 
-  inviteLink() {
-    return `${location.origin}/?raum=${app.roomCode}`;
-  },
+    // ---- Hilfen für Spielmodule -----------------------------------------------------------------
+    seatColor(seatId) {
+      const index = app.room?.game.seats.findIndex((s) => s.id === seatId) ?? 0;
+      return COLORS[Math.max(0, index) % COLORS.length];
+    },
+    seat(seatId) {
+      return app.room?.game.seats.find((s) => s.id === seatId);
+    },
+    seatName(seatId) {
+      return app.seat(seatId)?.name ?? '';
+    },
+    avatar(seat, size = '') {
+      const inner = seat.bot
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3" fill="currentColor"/><path d="M12 3.5v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="9.5" cy="13.5" r="1.5" fill="var(--c)"/><circle cx="14.5" cy="13.5" r="1.5" fill="var(--c)"/></svg>'
+        : esc(seat.name.slice(0, 1).toUpperCase());
+      return `<span class="avatar ${size} ${seat.bot ? 'bot' : ''}" style="--c:${app.seatColor(seat.id)}">${inner}</span>`;
+    },
+    /** Darf dieses Gerät gerade ziehen? (Gleiche Regel wie auf dem Server.) */
+    canAct() {
+      const seat = app.seat(app.room?.game.currentSeatId);
+      return !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
+    },
+    /** Sitzen mehrere Menschen an diesem Gerät? Dann „Handy weitergeben“ anzeigen. */
+    sharedDevice() {
+      return (app.room?.game.seats.filter((s) => !s.bot && s.ownerId === app.clientId).length ?? 0) > 1;
+    },
+    playerName(id) {
+      return app.room?.players.find((p) => p.id === id)?.name ?? 'jemand';
+    },
+    inviteLink() {
+      return `${location.origin}/${app.room?.type ?? ''}?raum=${app.roomCode}`;
+    },
+    async share() {
+      const url = app.inviteLink();
+      try {
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+          await navigator.share({ title: 'Spiel mit!', text: `Komm in meinen Raum ${app.roomCode}:`, url });
+        } else {
+          await navigator.clipboard.writeText(url);
+          app.toast('Einladungslink kopiert');
+        }
+      } catch { /* abgebrochen */ }
+    },
+    showFinish,
+    restart: () => app.emit('game:restart'),
+    start,
+  };
 
-  async share() {
-    const url = app.inviteLink();
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-        await navigator.share({ title: 'Spiel mit!', text: `Komm in meinen Raum ${app.roomCode}:`, url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        app.toast('Einladungslink kopiert');
-      }
-    } catch {
-      /* abgebrochen */
-    }
-  },
-};
-window.app = app;
+  // ---- Navigation ------------------------------------------------------------------------------
 
-// ---- Ansichten ---------------------------------------------------------------------------------
-
-function showView(id) {
-  for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== id;
-  $('room-tools').hidden = id === 'home';
-  document.body.dataset.view = id;
-}
-
-function showError(message) {
-  $('error').textContent = message;
-  $('error').hidden = !message;
-}
-
-const nameInput = $('name');
-const codeInput = $('code');
-nameInput.value = localStorage.getItem('spieler-name') || '';
-const invitedCode = (new URLSearchParams(location.search).get('raum') || '').toUpperCase();
-
-if (invitedCode) {
-  $('invite-panel').hidden = false;
-  $('invite-code').textContent = invitedCode;
-  codeInput.value = invitedCode;
-}
-
-function requireName() {
-  const name = nameInput.value.trim();
-  if (!name) {
-    showError('Bitte gib zuerst deinen Namen ein.');
-    nameInput.focus();
-    return null;
+  function route() {
+    const path = location.pathname.replace(/^\/+|\/+$/g, '');
+    const gameId = games[path] ? path : null;
+    const invite = (new URLSearchParams(location.search).get('raum') || '').toUpperCase();
+    return { gameId, invite };
   }
-  localStorage.setItem('spieler-name', name);
-  return name;
-}
 
-function enteredRoom(code) {
-  showError('');
-  app.roomCode = code;
-  localStorage.setItem('letzter-raum', code);
-  history.replaceState(null, '', `?raum=${code}`);
-  $('room-code').textContent = code;
-}
+  function navigate(url) {
+    history.pushState(null, '', url);
+    render();
+  }
 
-function backHome() {
-  app.roomCode = null;
-  app.room = null;
-  localStorage.removeItem('letzter-raum');
-  history.replaceState(null, '', '/');
-  $('invite-panel').hidden = true;
-  Wuerfel.reset();
-  showView('home');
-}
+  function setTheme(gameId) {
+    if (gameId) document.body.dataset.game = gameId;
+    else delete document.body.dataset.game;
+  }
 
-function join(code, name) {
-  socket.emit('room:join', { code, name }, (response) => {
-    if (!response.ok) {
-      if (app.roomCode) backHome();
-      return showError(response.error);
+  function showView(id) {
+    for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== id;
+    document.body.dataset.view = id;
+    const inRoom = id === 'lobby' || id === 'play';
+    $('room-tools').hidden = !inRoom;
+    $('share').hidden = !inRoom || app.room?.mode !== 'online';
+  }
+
+  /** Zeigt je nach Zustand die passende Ansicht. */
+  function render() {
+    if (app.roomCode && app.room) return renderRoom();
+    const { gameId, invite } = route();
+    setTheme(gameId);
+    if (gameId) {
+      renderGamePage(gameId, invite);
+      showView('game-page');
+    } else {
+      renderShelf();
+      if (invite) $('code').value = invite;
+      showView('home');
     }
-    enteredRoom(response.code);
-  });
-}
+    window.scrollTo(0, 0);
+  }
 
-for (const button of document.querySelectorAll('[data-create]')) {
-  button.addEventListener('click', () => {
-    const name = requireName();
-    if (!name) return;
-    socket.emit('room:create', { name, game: button.dataset.create }, (response) => {
-      if (!response.ok) return showError(response.error);
-      enteredRoom(response.code);
+  // ---- Spieleregal -----------------------------------------------------------------------------
+
+  function renderShelf() {
+    const known = catalog.filter((g) => games[g.id]);
+    $('shelf').innerHTML = known.map((g) => `
+      <a class="box" href="/${g.id}" data-link data-game="${g.id}">
+        <div class="box-art">${games[g.id].art ?? ''}</div>
+        <div class="box-info">
+          <h3>${esc(g.title)}</h3>
+          <p>${esc(g.tagline)}</p>
+          <p class="meta"><span>${g.players.min}–${g.players.max} Personen</span><span>${esc(g.duration)}</span></p>
+        </div>
+        <span class="box-cta">Spielen <span aria-hidden="true">→</span></span>
+      </a>`).join('') + `
+      <div class="box soon" aria-hidden="true">
+        <div class="box-art soon-art">+</div>
+        <div class="box-info"><h3>Bald mehr</h3><p>Weitere Spiele sind in Arbeit.</p></div>
+      </div>`;
+  }
+
+  // ---- Spielseite ------------------------------------------------------------------------------
+
+  function renderGamePage(gameId, invite) {
+    const info = catalog.find((g) => g.id === gameId);
+    const module = games[gameId];
+    $('game-art').innerHTML = module.art ?? '';
+    $('game-title').textContent = info?.title ?? module.title;
+    $('game-tagline').textContent = info?.tagline ?? '';
+    $('game-meta').innerHTML = info ? `<span>${info.players.min}–${info.players.max} Personen</span><span>${esc(info.duration)}</span>` : '';
+    $('rules-inline').innerHTML = module.rules ?? '';
+
+    $('invite-panel').hidden = !invite;
+    $('invite-code').textContent = invite;
+    $('invite-name').value = store.get('spieler-name') || '';
+    $('modes-title').textContent = invite ? 'Oder lieber selbst etwas starten?' : 'Wie wollt ihr spielen?';
+
+    const modes = info?.modes ?? ['local'];
+    $('modes').innerHTML = modes.map((mode) => `
+      <button class="mode" data-mode="${mode}" type="button">
+        <span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MODES[mode].icon}</svg></span>
+        <span class="mode-text"><strong>${MODES[mode].title}</strong><span>${MODES[mode].text}</span></span>
+        <span class="mode-go" aria-hidden="true">→</span>
+      </button>`).join('');
+  }
+
+  /** Fragt einmal nach dem Namen und merkt ihn sich. */
+  function askName() {
+    return new Promise((resolve) => {
+      const dialog = $('name-dialog');
+      $('name-input').value = store.get('spieler-name') || '';
+      dialog.returnValue = '';
+      dialog.showModal();
+      $('name-input').focus();
+      dialog.addEventListener('close', () => {
+        const name = $('name-input').value.trim();
+        if (dialog.returnValue !== 'ok' || !name) return resolve(null);
+        store.set('spieler-name', name);
+        resolve(name);
+      }, { once: true });
     });
-  });
-}
+  }
 
-$('join').addEventListener('click', () => {
-  const name = requireName();
-  if (name) join(codeInput.value.trim().toUpperCase(), name);
-});
-codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
-$('join-invite').addEventListener('click', () => {
-  const name = requireName();
-  if (name) join(invitedCode, name);
-});
+  async function createRoom(gameId, mode) {
+    let name = null;
+    if (mode !== 'local') {
+      name = await askName();
+      if (!name) return;
+    }
+    socket.emit('room:create', { game: gameId, mode, name }, (response) => {
+      if (!response.ok) return app.toast(response.error, 'error');
+      enteredRoom(response.code, response.game);
+    });
+  }
 
-$('leave').addEventListener('click', () => {
-  const playing = app.room?.game?.phase === 'playing';
-  if (playing && !confirm('Raum verlassen? Deine Plätze bleiben im Spiel und können von anderen weitergespielt werden.')) return;
-  socket.emit('room:leave');
-  backHome();
-});
-$('brand').addEventListener('click', (e) => {
-  if (!app.roomCode) return;
-  e.preventDefault();
-  $('leave').click();
-});
+  function join(code, name, { silent = false } = {}) {
+    socket.emit('room:join', { code, name }, (response) => {
+      if (!response.ok) {
+        if (app.roomCode) leftRoom();
+        if (!silent) app.toast(response.error, 'error', 4000);
+        return render();
+      }
+      enteredRoom(response.code, response.game);
+    });
+  }
 
-$('share').addEventListener('click', () => app.share());
-$('open-rules').addEventListener('click', () => $('rules-dialog').showModal());
+  function enteredRoom(code, gameId) {
+    app.roomCode = code;
+    store.set('letzter-raum', code);
+    history.replaceState(null, '', `/${gameId}?raum=${code}`);
+    $('room-code').textContent = code;
+  }
 
-// ---- Verbindung --------------------------------------------------------------------------------
+  function leftRoom() {
+    const type = app.room?.type;
+    app.roomCode = null;
+    app.room = null;
+    finishDismissed = false;
+    store.remove('letzter-raum');
+    for (const module of Object.values(games)) module.reset?.();
+    history.replaceState(null, '', type ? `/${type}` : '/');
+  }
 
-socket.on('room:state', (state) => {
-  if (!app.roomCode || state.code !== app.roomCode) return;
-  app.room = state;
-  Wuerfel.render(state, app);
-  showView(state.game.phase === 'setup' ? 'setup' : 'game');
-});
+  // ---- Raum: Lobby oder Spiel ------------------------------------------------------------------
 
-socket.on('connect', () => {
-  $('status').textContent = '';
-  const name = localStorage.getItem('spieler-name');
-  // Nach einem Verbindungsabbruch automatisch wieder in den Raum.
-  if (app.roomCode && name) return join(app.roomCode, name);
-  // Seite neu geladen, während man in einem Raum war → direkt zurück.
-  if (invitedCode && name && localStorage.getItem('letzter-raum') === invitedCode) join(invitedCode, name);
-});
-socket.on('disconnect', () => { $('status').textContent = 'Verbindung getrennt – verbinde neu …'; });
-socket.on('connect_error', () => { $('status').textContent = 'Keine Verbindung zum Server …'; });
+  function renderRoom() {
+    const state = app.room;
+    setTheme(state.type);
+    const module = games[state.type];
+    $('rules-dialog-body').innerHTML = module?.rules ?? '';
+    if (state.game.phase === 'setup') {
+      renderLobby(state);
+      if ($('finish-dialog').open) $('finish-dialog').close();
+      finishDismissed = false;
+      module?.reset?.();
+      showView('lobby');
+      return;
+    }
+    if (!$('play').dataset.mounted || $('play').dataset.mounted !== state.type) {
+      module.mount($('play'), app);
+      $('play').dataset.mounted = state.type;
+    }
+    showView('play');
+    module.render(state, app);
+    if (state.game.phase === 'finished' && !finishDismissed && !$('finish-dialog').open) showFinish();
+  }
 
-// iOS friert Tabs im Hintergrund ein bzw. stellt sie aus dem Verlauf-Cache wieder her.
-// Beim Zurückkommen sofort neu verbinden, statt auf den nächsten automatischen Versuch zu warten.
-function reconnectIfNeeded() {
-  if (document.visibilityState === 'visible' && !socket.connected) socket.connect();
-}
-document.addEventListener('visibilitychange', reconnectIfNeeded);
-window.addEventListener('pageshow', (e) => { if (e.persisted) reconnectIfNeeded(); });
+  function renderLobby(state) {
+    const game = state.game;
+    const mode = MODES[state.mode];
+    const info = catalog.find((g) => g.id === state.type);
+    $('lobby-game').textContent = info?.title ?? '';
+    $('lobby-title').textContent = mode.lobbyTitle;
+    $('lobby-lead').textContent = mode.lobbyLead;
 
-showView('home');
+    const online = state.mode === 'online';
+    $('invite-box').hidden = !online;
+    $('invite-code-big').textContent = state.code;
+    $('invite-link').textContent = app.inviteLink().replace(/^https?:\/\//, '');
+
+    const n = game.seats.length;
+    $('seat-list').innerHTML = game.seats.map((seat, i) => {
+      let device = '';
+      if (seat.bot) device = 'Computer';
+      else if (online) device = seat.ownerId === app.clientId ? 'an diesem Gerät' : `Handy von ${esc(app.playerName(seat.ownerId))}`;
+      const offline = !seat.bot && online && !seat.ownerConnected;
+      return `<li class="seat" style="--c:${COLORS[i % COLORS.length]}">
+        <span class="seat-no">${i + 1}</span>
+        ${app.avatar(seat, 'lg')}
+        <div class="seat-text"><strong>${esc(seat.name)}</strong>
+          ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' · offline' : ''}</span>` : ''}</div>
+        <button class="icon-btn subtle" data-rename="${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>
+        <button class="icon-btn subtle" data-remove="${seat.id}" title="Entfernen" aria-label="${esc(seat.name)} entfernen">✕</button>
+      </li>`;
+    }).join('') || '<li class="seat empty">Noch niemand dabei – tragt unten eure Namen ein.</li>';
+
+    const full = n >= game.maxSeats;
+    const solo = state.mode === 'solo';
+    $('add-seat').hidden = full || solo;
+    $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
+    $('add-bot').hidden = full;
+    $('add-bot').lastChild.textContent = solo ? ' Weiterer Computer-Gegner' : ' Computer dazu';
+    $('shuffle').hidden = n < 2;
+    $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
+    const humans = game.seats.filter((s) => !s.bot).length;
+    const bots = n - humans;
+    $('lobby-hint').textContent = n === 0 ? ''
+      : n === 1 ? (bots ? 'Ohne Menschen geht es nicht.' : 'Eine Person – du spielst allein auf Rekordjagd.')
+      : `${humans} ${humans === 1 ? 'Person' : 'Personen'}${bots ? ` und ${bots} Computer` : ''}`;
+  }
+
+  // ---- Ergebnis --------------------------------------------------------------------------------
+
+  function showFinish() {
+    const game = app.room.game;
+    const ranking = game.ranking ?? [];
+    if (!ranking.length) return;
+    const best = ranking[0].total;
+    const winners = ranking.filter((r) => r.total === best).map((r) => app.seatName(r.seatId));
+    const humans = game.seats.filter((s) => !s.bot);
+    $('winner-line').textContent = game.seats.length === 1
+      ? `${best} Punkte!`
+      : winners.length > 1 ? `${winners.join(' & ')} gewinnen!`
+      : humans.length === 1 && winners[0] === humans[0].name ? 'Du hast gewonnen!'
+      : `${winners[0]} gewinnt!`;
+    const medals = ['🥇', '🥈', '🥉'];
+    let place = 0;
+    const detail = games[app.room.type]?.rankingDetail;
+    $('podium').innerHTML = ranking.map((r, i) => {
+      if (i === 0 || r.total !== ranking[i - 1].total) place = i;
+      const seat = app.seat(r.seatId);
+      return `<li><span class="place">${medals[place] ?? `${place + 1}.`}</span>${app.avatar(seat)}<span class="pname">${esc(seat.name)}</span>
+        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b>${r.total}</b></li>`;
+    }).join('');
+    $('finish-dialog').showModal();
+  }
+
+  // ---- Eingaben --------------------------------------------------------------------------------
+
+  function bind() {
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[data-link]');
+      if (!link || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      if (app.roomCode) return $('leave').click();
+      navigate(link.getAttribute('href'));
+    });
+    window.addEventListener('popstate', () => { if (!app.roomCode) render(); });
+
+    $('code-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = $('code').value.trim().toUpperCase();
+      if (code.length !== 4) return app.toast('Der Code hat vier Buchstaben.', 'error');
+      const name = await askName();
+      if (name) join(code, name);
+    });
+
+    $('invite-panel').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('invite-name').value.trim();
+      if (!name) return $('invite-name').focus();
+      store.set('spieler-name', name);
+      join($('invite-code').textContent, name);
+    });
+
+    $('modes').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-mode]');
+      if (button) createRoom(route().gameId, button.dataset.mode);
+    });
+
+    $('add-seat').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('seat-name');
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      // Nur leeren, wenn inzwischen nichts Neues getippt wurde
+      if (await app.emit('game:addSeat', { name }) && input.value.trim() === name) input.value = '';
+      input.focus();
+    });
+    $('add-bot').addEventListener('click', () => app.emit('game:addBot'));
+    $('shuffle').addEventListener('click', async () => {
+      if (await app.emit('game:shuffle')) app.toast('Reihenfolge ausgelost');
+    });
+    $('start').addEventListener('click', () => app.emit('game:start'));
+    $('share-lobby').addEventListener('click', () => app.share());
+    $('share').addEventListener('click', () => app.share());
+    $('open-rules').addEventListener('click', () => $('rules-dialog').showModal());
+    // „Abbrechen“ ist kein Absende-Button, sonst würde Enter/„Los“ auf der Tastatur abbrechen.
+    document.addEventListener('click', (e) => {
+      const close = e.target.closest('[data-close]');
+      if (close) close.closest('dialog')?.close('cancel');
+    });
+
+    $('seat-list').addEventListener('click', (e) => {
+      const remove = e.target.closest('[data-remove]');
+      if (remove) return app.emit('game:removeSeat', { seatId: remove.dataset.remove });
+      const rename = e.target.closest('[data-rename]');
+      if (rename) {
+        $('rename-input').value = app.seatName(rename.dataset.rename);
+        $('rename-dialog').dataset.seat = rename.dataset.rename;
+        $('rename-dialog').showModal();
+        $('rename-input').select();
+      }
+    });
+    $('rename-dialog').addEventListener('close', () => {
+      const dialog = $('rename-dialog');
+      const name = $('rename-input').value.trim();
+      if (dialog.returnValue === 'ok' && name) app.emit('game:renameSeat', { seatId: dialog.dataset.seat, name });
+    });
+
+    $('leave').addEventListener('click', () => {
+      if (!app.roomCode) return;
+      const playing = app.room?.game.phase === 'playing';
+      if (playing && !confirm('Spiel verlassen?')) return;
+      socket.emit('room:leave');
+      leftRoom();
+      render();
+    });
+
+    $('view-result').addEventListener('click', () => { finishDismissed = true; $('finish-dialog').close(); });
+    $('finish-dialog').addEventListener('cancel', () => { finishDismissed = true; });
+    $('play-again').addEventListener('click', () => {
+      finishDismissed = true;
+      $('finish-dialog').close();
+      app.restart();
+    });
+  }
+
+  // ---- Verbindung ------------------------------------------------------------------------------
+
+  function connect() {
+    socket = io({ auth: { clientId: app.clientId } });
+
+    socket.on('app:hello', (hello) => {
+      // Neue Version auf dem Server → Seite neu laden, damit beides zusammenpasst.
+      if (build && hello.build !== build) return location.reload();
+      build = hello.build;
+    });
+
+    socket.on('room:state', (state) => {
+      if (!app.roomCode || state.code !== app.roomCode) return;
+      app.room = state;
+      renderRoom();
+    });
+
+    socket.on('connect', () => {
+      $('status').textContent = '';
+      // Nach einem Verbindungsabbruch automatisch zurück in den Raum.
+      if (app.roomCode) return join(app.roomCode, store.get('spieler-name'), { silent: true });
+      // Seite neu geladen, während man in einem Raum war → direkt zurück.
+      const { invite } = route();
+      if (invite && store.get('letzter-raum') === invite) join(invite, store.get('spieler-name'), { silent: true });
+    });
+    socket.on('disconnect', () => { $('status').textContent = 'Verbindung getrennt – verbinde neu …'; });
+    socket.on('connect_error', () => { $('status').textContent = 'Keine Verbindung zum Server …'; });
+
+    // iOS friert Tabs im Hintergrund ein. Beim Zurückkommen sofort neu verbinden.
+    const reconnectIfNeeded = () => {
+      if (document.visibilityState === 'visible' && !socket.connected) socket.connect();
+    };
+    document.addEventListener('visibilitychange', reconnectIfNeeded);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) reconnectIfNeeded(); });
+  }
+
+  async function start() {
+    bind();
+    try {
+      catalog = await (await fetch('/api/games')).json();
+    } catch {
+      catalog = Object.values(games).map((g) => ({ id: g.id, title: g.title, tagline: '', players: { min: 1, max: 6 }, duration: '', modes: ['local'] }));
+    }
+    connect();
+    render();
+  }
+
+  return app;
+})();

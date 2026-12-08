@@ -5,21 +5,24 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { createGameServer } from '../src/app.js';
 import { scriptedDice } from './helpers.js';
 
-type Ack = { ok: true; code?: string } | { ok: false; error: string };
+type Ack = { ok: true; code?: string; game?: string } | { ok: false; error: string };
 // Ausschnitt des Zustands, den der Server sendet – genug für die Tests.
 interface RoomState {
   code: string;
   players: { id: string; name: string; connected: boolean }[];
   game: {
     phase: string;
-    seats: { id: string; name: string; ownerId: string; ownerConnected: boolean; sheet: Record<string, number> }[];
+    currentSeatId: string | null;
+    seats: { id: string; name: string; ownerId: string; bot: boolean; ownerConnected: boolean }[];
+    sheets: Record<string, { sheet: Record<string, number>; totals: { total: number } }>;
     turn: { seatId: string; dice: number[]; held: boolean[]; rollsUsed: number; options: Record<string, number> } | null;
     lastAction: { seatId: string; category: string; points: number } | null;
+    ranking: { seatId: string; total: number }[];
   };
 }
 
 const dice = scriptedDice();
-const server = createGameServer({ random: dice });
+const server = createGameServer({ random: dice, build: 'test-build' });
 let url = '';
 const sockets: Socket[] = [];
 
@@ -39,9 +42,12 @@ class Device {
   socket: Socket;
   states: RoomState[] = [];
 
-  constructor(readonly id: string) {
-    this.socket = connect(url, { auth: { clientId: id }, transports: ['websocket'], forceNew: true, reconnection: false });
+  hello: { build: string } | null = null;
+
+  constructor(readonly id: string, base = url) {
+    this.socket = connect(base, { auth: { clientId: id }, transports: ['websocket'], forceNew: true, reconnection: false });
     this.socket.on('room:state', (s: RoomState) => this.states.push(s));
+    this.socket.on('app:hello', (h: { build: string }) => { this.hello = h; });
     sockets.push(this.socket);
   }
 
@@ -59,8 +65,8 @@ class Device {
   }
 
   /** Wartet, bis der zuletzt empfangene Zustand die Bedingung erfüllt. */
-  async waitFor(check: (s: RoomState) => boolean, label = 'Zustand'): Promise<RoomState> {
-    const deadline = Date.now() + 2000;
+  async waitFor(check: (s: RoomState) => boolean, label = 'Zustand', timeout = 2000): Promise<RoomState> {
+    const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
       const latest = this.state;
       if (latest && check(latest)) return latest;
@@ -85,7 +91,7 @@ async function roomWith(...names: string[]) {
   const guests: Device[] = [];
   for (const name of names.slice(1)) {
     const guest = await device('gast');
-    assert.deepEqual(await guest.emit('room:join', { code, name }), { ok: true, code });
+    assert.deepEqual(await guest.emit('room:join', { code, name }), { ok: true, code, game: 'wuerfel' });
     guests.push(guest);
   }
   await host.waitFor((s) => s.game.seats.length === Math.max(1, names.length), 'alle Plätze');
@@ -104,15 +110,43 @@ describe('HTTP', () => {
   });
 
   test('liefert die Startseite und die Skripte aus', async () => {
-    const html = await (await fetch(url)).text();
+    const res = await fetch(url);
+    const html = await res.text();
     assert.match(html, /<title>Spielesammlung<\/title>/);
-    for (const file of ['/app.js', '/wuerfel.js', '/style.css', '/socket.io/socket.io.js']) {
+    assert.match(res.headers.get('cache-control') ?? '', /no-cache/, 'immer neueste Version laden');
+    for (const file of ['/app.js', '/games/wuerfel.js', '/games/wuerfel.css', '/style.css', '/socket.io/socket.io.js']) {
       assert.equal((await fetch(url + file)).status, 200, file);
     }
   });
 });
 
+describe('Spieleregal', () => {
+  test('/api/games listet die Spiele mit Spielarten', async () => {
+    const games = await (await fetch(`${url}/api/games`)).json();
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel']);
+    assert.equal(games[0].title, 'Würfelglück');
+    assert.deepEqual(games[0].modes, ['solo', 'local', 'online']);
+    assert.deepEqual(games[0].players, { min: 1, max: 6 });
+  });
+
+  test('Spielseiten und Einladungslinks liefern die App, Unbekanntes nicht', async () => {
+    for (const path of ['/wuerfel', '/wuerfel?raum=ABCD']) {
+      const res = await fetch(url + path);
+      assert.equal(res.status, 200, path);
+      assert.match(await res.text(), /Sammlung\.start/);
+    }
+    assert.equal((await fetch(`${url}/schach`)).status, 404);
+  });
+});
+
 describe('Verbindung', () => {
+  test('Server nennt seine Version (für automatisches Neuladen nach Updates)', async () => {
+    const d = await device();
+    const deadline = Date.now() + 2000;
+    while (!d.hello && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(d.hello, { build: 'test-build' });
+  });
+
   test('ohne gültige Geräte-ID wird abgelehnt', async () => {
     const socket = connect(url, { auth: { clientId: 'x' }, transports: ['websocket'], forceNew: true, reconnection: false });
     sockets.push(socket);
@@ -122,11 +156,11 @@ describe('Verbindung', () => {
 
   test('Aktionen ohne Raum oder ohne Callback bringen den Server nicht durcheinander', async () => {
     const d = await device();
-    assert.deepEqual(await d.emit('game:roll'), { ok: false, error: 'Du bist in keinem Raum.' });
+    assert.deepEqual(await d.emit('game:move', { type: 'roll' }), { ok: false, error: 'Du bist in keinem Raum.' });
     d.socket.emit('room:create', { name: 'Ohne Ack' }); // kein Callback → wird ignoriert
-    d.socket.emit('game:roll', null);
+    d.socket.emit('game:move', null);
     d.socket.emit('room:leave');
-    assert.deepEqual(await d.emit('game:hold', 'kein Objekt'), { ok: false, error: 'Du bist in keinem Raum.' });
+    assert.deepEqual(await d.emit('game:move', 'kein Objekt'), { ok: false, error: 'Du bist in keinem Raum.' });
     assert.equal(d.socket.connected, true);
   });
 });
@@ -148,7 +182,9 @@ describe('Räume', () => {
     assert.deepEqual(await d.emit('room:create', { name: '' }), { ok: false, error: 'Bitte gib deinen Namen ein.' });
     assert.deepEqual(await d.emit('room:create', { name: 'A', game: 'schach' }), { ok: false, error: 'Dieses Spiel gibt es nicht.' });
     assert.deepEqual(await d.emit('room:join', { name: 'A', code: 'QQQQ' }), { ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
-    assert.deepEqual(await d.emit('room:join', { name: ' ', code: 'QQQQ' }), { ok: false, error: 'Bitte gib deinen Namen ein.' });
+    const { code } = await roomWith('Anna');
+    assert.deepEqual(await d.emit('room:join', { name: ' ', code }), { ok: false, error: 'Bitte gib deinen Namen ein.' });
+    assert.deepEqual(await d.emit('room:create', { name: 'A', game: 'wuerfel', mode: 'turnier' }), { ok: false, error: 'Diese Spielart gibt es für dieses Spiel nicht.' });
   });
 
   test('zweites Gerät tritt bei – beide sehen beide Plätze', async () => {
@@ -164,7 +200,7 @@ describe('Räume', () => {
   test('Raumcode klein geschrieben funktioniert', async () => {
     const { code } = await roomWith('Anna');
     const d = await device();
-    assert.deepEqual(await d.emit('room:join', { code: code.toLowerCase(), name: 'Ben' }), { ok: true, code });
+    assert.deepEqual(await d.emit('room:join', { code: code.toLowerCase(), name: 'Ben' }), { ok: true, code, game: 'wuerfel' });
   });
 
   test('höchstens 8 Geräte pro Raum', async () => {
@@ -204,7 +240,7 @@ describe('Räume', () => {
 
   test('Wiederbeitritt mit gleicher Geräte-ID legt keinen zweiten Platz an', async () => {
     const { host, code } = await roomWith('Anna');
-    assert.deepEqual(await host.emit('room:join', { code, name: 'Anna' }), { ok: true, code });
+    assert.deepEqual(await host.emit('room:join', { code, name: 'Anna' }), { ok: true, code, game: 'wuerfel' });
     const s = await host.waitFor((st) => st.players.length === 1);
     assert.equal(s.game.seats.length, 1);
   });
@@ -218,22 +254,22 @@ describe('Spielzüge', () => {
     await ben.waitFor((s) => s.game.phase === 'playing');
 
     dice.push(6, 6, 1, 2, 3);
-    assert.deepEqual(await host.emit('game:roll'), { ok: true });
+    assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: true });
     let s = await ben.waitFor((st) => st.game.turn?.rollsUsed === 1, 'Ben sieht den Wurf');
     assert.deepEqual(s.game.turn!.dice, [6, 6, 1, 2, 3]);
 
-    await host.emit('game:hold', { index: 0 });
-    await host.emit('game:hold', { index: 1 });
+    await host.emit('game:move', { type: 'hold', index: 0 });
+    await host.emit('game:move', { type: 'hold', index: 1 });
     dice.push(6, 4, 5);
-    await host.emit('game:roll');
+    await host.emit('game:move', { type: 'roll' });
     s = await ben.waitFor((st) => st.game.turn?.rollsUsed === 2);
     assert.deepEqual(s.game.turn!.dice, [6, 6, 6, 4, 5]);
     assert.deepEqual(s.game.turn!.held, [true, true, false, false, false]);
     assert.equal(s.game.turn!.options.dreierpasch, 27);
 
-    assert.deepEqual(await host.emit('game:score', { category: 'dreierpasch' }), { ok: true });
+    assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'dreierpasch' }), { ok: true });
     s = await ben.waitFor((st) => st.game.lastAction !== null);
-    assert.equal(s.game.seats[0].sheet.dreierpasch, 27);
+    assert.equal(s.game.sheets[s.game.seats[0].id].sheet.dreierpasch, 27);
     assert.equal(s.game.turn!.seatId, s.game.seats[1].id, 'jetzt ist Ben dran');
     assert.deepEqual(s.game.lastAction, { seq: 1, seatId: s.game.seats[0].id, category: 'dreierpasch', points: 27, joker: false });
   });
@@ -243,27 +279,27 @@ describe('Spielzüge', () => {
     const [ben] = guests;
     await host.emit('game:start');
     const notYourTurn = { ok: false, error: 'Gerade ist jemand anderes dran.' };
-    assert.deepEqual(await ben.emit('game:roll'), notYourTurn);
+    assert.deepEqual(await ben.emit('game:move', { type: 'roll' }), notYourTurn);
     dice.push(1, 1, 1, 1, 2);
-    await host.emit('game:roll');
-    assert.deepEqual(await ben.emit('game:hold', { index: 0 }), notYourTurn);
-    assert.deepEqual(await ben.emit('game:score', { category: 'einser' }), notYourTurn);
+    await host.emit('game:move', { type: 'roll' });
+    assert.deepEqual(await ben.emit('game:move', { type: 'hold', index: 0 }), notYourTurn);
+    assert.deepEqual(await ben.emit('game:move', { type: 'score', category: 'einser' }), notYourTurn);
     // Fremde Geräte ohne Platz dürfen auch nicht
     const stranger = await device();
     await stranger.emit('room:join', { code: (await host.waitFor(() => true)).code, name: 'Zuschauer' });
-    assert.deepEqual(await stranger.emit('game:score', { category: 'einser' }), notYourTurn);
+    assert.deepEqual(await stranger.emit('game:move', { type: 'score', category: 'einser' }), notYourTurn);
   });
 
   test('Regelverstöße kommen als Fehlermeldung zurück', async () => {
     const { host } = await roomWith('Anna');
-    assert.deepEqual(await host.emit('game:roll'), { ok: false, error: 'Das Spiel läuft nicht.' });
+    assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: false, error: 'Das Spiel läuft nicht.' });
     await host.emit('game:start');
-    assert.deepEqual(await host.emit('game:score', { category: 'chance' }), { ok: false, error: 'Erst würfeln, dann eintragen.' });
-    assert.deepEqual(await host.emit('game:hold', { index: 0 }), { ok: false, error: 'Erst würfeln, dann halten.' });
+    assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'chance' }), { ok: false, error: 'Erst würfeln, dann eintragen.' });
+    assert.deepEqual(await host.emit('game:move', { type: 'hold', index: 0 }), { ok: false, error: 'Erst würfeln, dann halten.' });
     dice.push(2, 2, 2, 2, 2);
-    await host.emit('game:roll');
-    assert.deepEqual(await host.emit('game:score', { category: 'quatsch' }), { ok: false, error: 'Unbekanntes Feld.' });
-    assert.deepEqual(await host.emit('game:hold', { index: 9 }), { ok: false, error: 'Ungültiger Würfel.' });
+    await host.emit('game:move', { type: 'roll' });
+    assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'quatsch' }), { ok: false, error: 'Unbekanntes Feld.' });
+    assert.deepEqual(await host.emit('game:move', { type: 'hold', index: 9 }), { ok: false, error: 'Ungültiger Würfel.' });
     assert.deepEqual(await host.emit('game:addSeat', { name: 'Spät' }), { ok: false, error: 'Das Spiel läuft bereits.' });
   });
 
@@ -272,24 +308,24 @@ describe('Spielzüge', () => {
     const [ben] = guests;
     await host.emit('game:start');
     dice.push(3, 3, 3, 3, 3);
-    await host.emit('game:roll');
-    await host.emit('game:score', { category: 'fuenferpasch' });
+    await host.emit('game:move', { type: 'roll' });
+    await host.emit('game:move', { type: 'score', category: 'fuenferpasch' });
 
     // Ben verliert die Verbindung, während er dran ist
     ben.close();
     let s = await host.waitFor((st) => st.players.find((p) => p.id === ben.id)?.connected === false, 'Ben offline');
     assert.equal(s.game.seats[1].ownerConnected, false);
     dice.push(1, 2, 3, 4, 5);
-    assert.deepEqual(await host.emit('game:roll'), { ok: true }, 'Anna darf für Ben würfeln');
+    assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: true }, 'Anna darf für Ben würfeln');
 
     // Ben kommt mit gleicher Geräte-ID zurück
     const benAgain = await new Device(ben.id).ready();
-    assert.deepEqual(await benAgain.emit('room:join', { code, name: 'Ben' }), { ok: true, code });
+    assert.deepEqual(await benAgain.emit('room:join', { code, name: 'Ben' }), { ok: true, code, game: 'wuerfel' });
     s = await benAgain.waitFor((st) => st.game.seats[1].ownerConnected);
     assert.equal(s.game.seats.length, 2, 'kein zusätzlicher Platz');
     assert.equal(s.game.turn!.rollsUsed, 1, 'Wurf ist erhalten');
-    assert.deepEqual(await host.emit('game:score', { category: 'grosseStrasse' }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
-    assert.deepEqual(await benAgain.emit('game:score', { category: 'grosseStrasse' }), { ok: true });
+    assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
+    assert.deepEqual(await benAgain.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: true });
   });
 
   test('zwei Tabs mit gleicher Geräte-ID: ein Tab zu → Gerät bleibt online', async () => {
@@ -307,15 +343,124 @@ describe('Spielzüge', () => {
     await host.emit('game:start');
     for (let round = 0; round < 13; round++) {
       dice.push(6, 6, 6, 6, 6);
-      assert.deepEqual(await host.emit('game:roll'), { ok: true });
+      assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: true });
       const s = await host.waitFor((st) => st.game.turn?.rollsUsed === 1);
       const [first] = Object.keys(s.game.turn!.options);
-      assert.deepEqual(await host.emit('game:score', { category: first }), { ok: true });
+      assert.deepEqual(await host.emit('game:move', { type: 'score', category: first }), { ok: true });
     }
     const end = await host.waitFor((st) => st.game.phase === 'finished');
     assert.equal(end.game.turn, null);
     assert.deepEqual(await host.emit('game:restart'), { ok: true });
     const again = await host.waitFor((st) => st.game.phase === 'setup');
     assert.deepEqual(again.game.seats.map((seat) => seat.name), ['Solo']);
+  });
+});
+
+describe('Spielarten', () => {
+  // Eigener Server mit echtem Zufall und schnellem Computer – der Computer würfelt selbst.
+  const fast = createGameServer({ botDelayMs: 5 });
+  let fastUrl = '';
+  before(async () => {
+    await new Promise<void>((resolve) => fast.httpServer.listen(0, '127.0.0.1', resolve));
+    fastUrl = `http://127.0.0.1:${(fast.httpServer.address() as AddressInfo).port}`;
+  });
+  after(async () => {
+    fast.lobby.stop();
+    fast.io.close();
+    await new Promise((resolve) => fast.httpServer.close(resolve));
+  });
+  const fastDevice = () => new Device(`schnell-${++counter}-test`, fastUrl).ready();
+
+  test('gegen den Computer: ein Computer-Gegner sitzt schon am Tisch und spielt selbst', async () => {
+    const d = await fastDevice();
+    const res = await d.emit('room:create', { game: 'wuerfel', mode: 'solo', name: 'Tobi' });
+    assert.equal(res.ok, true);
+    let s = await d.waitFor((st) => st.game.seats.length === 2);
+    assert.deepEqual(s.game.seats.map((seat) => [seat.name, seat.bot]), [['Tobi', false], ['Robbi', true]]);
+    assert.deepEqual(await d.emit('game:addBot'), { ok: true });
+    await d.waitFor((st) => st.game.seats.length === 3);
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+
+    await d.emit('game:move', { type: 'roll' });
+    s = await d.waitFor((st) => !!st.game.turn && st.game.turn.rollsUsed === 1);
+    await d.emit('game:move', { type: 'score', category: Object.keys(s.game.turn!.options)[0] });
+
+    // Beide Computer spielen ihren Zug, dann ist Tobi wieder dran
+    s = await d.waitFor((st) => st.game.lastAction?.seatId === st.game.seats[2].id, 'Computer haben gezogen', 5000);
+    assert.equal(s.game.currentSeatId, s.game.seats[0].id);
+    for (const seat of s.game.seats) assert.equal(Object.keys(s.game.sheets[seat.id].sheet).length, 1, seat.name);
+  });
+
+  test('während der Computer dran ist, darf niemand ziehen', async () => {
+    const slow = createGameServer({ botDelayMs: 60_000 });
+    await new Promise<void>((resolve) => slow.httpServer.listen(0, '127.0.0.1', resolve));
+    const d = await new Device(`langsam-${++counter}-test`, `http://127.0.0.1:${(slow.httpServer.address() as AddressInfo).port}`).ready();
+    await d.emit('room:create', { game: 'wuerfel', mode: 'solo', name: 'Tobi' });
+    const s = await d.waitFor((st) => st.game.seats.length === 2);
+    await d.emit('game:shuffle'); // Würfelquelle liefert hier echten Zufall – Reihenfolge erzwingen:
+    await d.emit('game:removeSeat', { seatId: s.game.seats[0].id });
+    await d.emit('game:addSeat', { name: 'Tobi' });
+    await d.waitFor((st) => st.game.seats[0]?.bot === true && st.game.seats.length === 2);
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+    assert.deepEqual(await d.emit('game:move', { type: 'roll' }), { ok: false, error: 'Der Computer ist gerade dran.' });
+    d.close();
+    slow.lobby.stop();
+    slow.io.close();
+    await new Promise((resolve) => slow.httpServer.close(resolve));
+  });
+
+  test('zusammen an einem Gerät: kein Name nötig, Personen werden am Gerät eingetragen', async () => {
+    const d = await fastDevice();
+    const res = await d.emit('room:create', { game: 'wuerfel', mode: 'local' });
+    assert.equal(res.ok, true);
+    let s = await d.waitFor((st) => st.players.length === 1);
+    assert.equal(s.game.seats.length, 0, 'noch niemand eingetragen');
+    assert.deepEqual(await d.emit('game:addSeat', { name: 'Anna' }), { ok: true });
+    assert.deepEqual(await d.emit('game:addSeat', { name: 'Ben' }), { ok: true });
+    s = await d.waitFor((st) => st.game.seats.length === 2);
+    assert.ok(s.game.seats.every((seat) => seat.ownerId === d.id));
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+
+    // Andere Geräte können nicht beitreten – das gleiche Gerät aber schon (z. B. nach Neuladen)
+    const other = await fastDevice();
+    const code = (res as { code: string }).code;
+    assert.deepEqual(await other.emit('room:join', { code, name: 'Eve' }), { ok: false, error: 'Dieses Spiel läuft nur auf einem Gerät – hier kann niemand beitreten.' });
+    const reload = await new Device(d.id, fastUrl).ready();
+    assert.deepEqual(await reload.emit('room:join', { code }), { ok: true, code, game: 'wuerfel' });
+  });
+
+  test('gegen den Computer: niemand kann beitreten', async () => {
+    const d = await fastDevice();
+    const res = await d.emit('room:create', { game: 'wuerfel', mode: 'solo', name: 'Tobi' });
+    const other = await fastDevice();
+    const join = await other.emit('room:join', { code: (res as { code: string }).code, name: 'Eve' });
+    assert.equal(join.ok, false);
+  });
+
+  test('Computer pausiert, solange niemand verbunden ist, und macht danach weiter', async () => {
+    const paced = createGameServer({ botDelayMs: 150 });
+    await new Promise<void>((resolve) => paced.httpServer.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(paced.httpServer.address() as AddressInfo).port}`;
+    const d = await new Device(`pause-${++counter}-test`, base).ready();
+    const res = await d.emit('room:create', { game: 'wuerfel', mode: 'solo', name: 'Tobi' });
+    const code = (res as { code: string }).code;
+    await d.emit('game:start');
+    await d.emit('game:move', { type: 'roll' });
+    const s = await d.waitFor((st) => st.game.turn?.rollsUsed === 1);
+    await d.emit('game:move', { type: 'score', category: Object.keys(s.game.turn!.options)[0] });
+    d.close(); // Computer wäre jetzt dran – aber niemand schaut zu
+
+    await new Promise((r) => setTimeout(r, 400));
+    const view = () => paced.rooms.get(code)!.game.view(new Set()) as unknown as { turn: { rollsUsed: number; seatId: string } };
+    assert.equal(view().turn.rollsUsed, 0, 'Computer hat ohne Zuschauer nicht gewürfelt');
+
+    const back = await new Device(d.id, base).ready();
+    assert.equal((await back.emit('room:join', { code })).ok, true);
+    const after = await back.waitFor((st) => st.game.currentSeatId === st.game.seats[0].id && st.game.lastAction?.seatId === st.game.seats[1].id, 'Computer zieht wieder', 5000);
+    assert.equal(Object.keys(after.game.sheets[after.game.seats[1].id].sheet).length, 1);
+    back.close();
+    paced.lobby.stop();
+    paced.io.close();
+    await new Promise((resolve) => paced.httpServer.close(resolve));
   });
 });
