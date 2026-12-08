@@ -148,7 +148,11 @@
   background: var(--panel); border: 1px solid var(--panel-border);
   transition: border-color .2s, background .2s;
 }
-.strip-item.current { border-color: var(--c); background: rgba(255, 255, 255, .09); box-shadow: 0 0 18px -6px var(--c); }
+/* Schein nach innen: die wischbare Leiste (overflow) würde einen äußeren Schein eckig abschneiden */
+.strip-item.current {
+  border-color: var(--c); background: rgba(255, 255, 255, .09);
+  box-shadow: inset 0 0 14px -4px var(--c), 0 0 0 1px var(--c);
+}
 .strip-name { font-size: .9rem; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip-name em { color: var(--danger); font-style: normal; font-size: .75rem; }
 .strip-total { font-weight: 800; font-variant-numeric: tabular-nums; }

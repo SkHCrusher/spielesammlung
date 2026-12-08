@@ -107,6 +107,11 @@ describe('Layout auf Handys', () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       assert.ok(await fullyVisible(page, '#roll'), 'Würfeln-Knopf ist ohne Scrollen sichtbar');
 
+      // Hervorhebung in der wischbaren Spielerleiste: kein äußerer Schein, der eckig abgeschnitten würde
+      const outerGlow = await page.$eval('#players-strip .strip-item.current', (el) =>
+        getComputedStyle(el).boxShadow.split(/,(?![^(]*\))/).filter((sh) => !sh.includes('inset') && !/ 0px 0px 0px /.test(` ${sh.replace(/rgba?\([^)]*\)/, '').trim()} `)));
+      assert.deepEqual(outerGlow, [], 'äußerer Schein in der Spielerleiste wird abgeschnitten');
+
       await roll(page, [6, 6, 6, 2, 3]);
       await noHorizontalOverflow(page, 'Spiel');
       const dieSize = await page.$eval('#dice .die', (el) => el.getBoundingClientRect().width);
