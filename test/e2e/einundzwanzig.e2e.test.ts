@@ -54,12 +54,23 @@ describe('Einundzwanzig im Browser', () => {
     assert.equal(await page.locator('[data-bet]').isDisabled(), true, 'unter dem Mindesteinsatz');
     for (const chip of ['2', '2', '1']) await page.click(`[data-add="${chip}"]`);
     assert.equal(await page.textContent('#ez-draft'), '5 €');
+    // Der Einsatz liegt als Chipstapel im Setzfeld am Platz (5 € = ein Fünfer), das Guthaben steht in der Leiste
+    const betspot = spot(page, 'Anna').locator('.ez-betspot');
+    assert.equal(await betspot.locator('.ez-betspot-amount').textContent(), '5 €');
+    assert.deepEqual(await betspot.locator('.ez-mini').evaluateAll((els) => els.map((el) => el.className.split(' ')[1])), ['c5']);
+    await page.click('[data-add="10"]');
+    assert.deepEqual(await betspot.locator('.ez-mini').evaluateAll((els) => els.map((el) => el.className.split(' ')[1])), ['c5', 'c10'], 'größter Chip obenauf');
+    await page.click('[data-clear]');
+    for (const chip of ['2', '2', '1']) await page.click(`[data-add="${chip}"]`);
+    assert.match(await page.textContent('.ez-betbar .ez-purse') ?? '', /75 €/);
     await stack(page, ['10♠', '7♥', '6♦', 'K♣', '9♠']); // Anna 16, Geber 7 + verdeckt
     await page.click('[data-bet]');
     await page.locator('.ez-actions').waitFor();
     assert.equal(await page.locator('#ez-dealer-cards .ez-card.back').count(), 1, 'Geberkarte verdeckt');
     assert.match(await spot(page, 'Anna').textContent() ?? '', /16/);
     assert.match(await page.textContent('.ez-action.tip') ?? '', /Karte/, '★ Tipp: Karte nehmen');
+    assert.match(await page.textContent('.ez-turn-head') ?? '', /Anna\s*70 €\s*im Spiel 5 €/);
+    assert.equal(await spot(page, 'Anna').locator('.ez-hand-meta .ez-mini').count(), 1, 'Einsatz-Chip neben den Karten');
     assert.equal(await page.isDisabled('[data-move="split"]'), true);
     await page.click('[data-move="hit"]');
     await spot(page, 'Anna').locator('.ez-value.bust').waitFor();
@@ -69,6 +80,13 @@ describe('Einundzwanzig im Browser', () => {
     assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /70 €/);
     await page.locator('.ez-banner', { hasText: 'Runde 2' }).waitFor();
     assert.equal(await page.textContent('#ez-draft'), '5 €', 'Einsatz wie zuletzt vorgeschlagen');
+    // „Verbinde …“ liegt über allem – auch über der Bedienleiste
+    await page.evaluate(() => document.body.classList.add('syncing'));
+    const hit = await page.evaluate(() => {
+      const box = document.querySelector('#ez-controls')!.getBoundingClientRect();
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.className;
+    });
+    assert.equal(hit, 'sync-veil');
     assert.deepEqual(page.errors, []);
   });
 
@@ -161,10 +179,11 @@ describe('Einundzwanzig im Browser', () => {
       await startGame(page);
       await page.locator('.ez-betbar').waitFor();
       await noHorizontalOverflow(page);
-      // In einem Schritt messen – ein Computer-Einsatz zeichnet die Leiste zwischendurch neu
-      const chips = await page.$$eval('.ez-chip', (els) => els.map((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]));
+      // In einem einzigen Schritt im Browser messen – $$eval sucht und misst getrennt, und ein
+      // Computer-Einsatz kann die Leiste genau dazwischen neu zeichnen
+      const chips = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.ez-chip')].map((el) => [el.offsetWidth, el.offsetHeight]));
       assert.equal(chips.length, 5);
-      for (const [w, h] of chips) assert.ok(w >= 44 && h >= 44, `Chip ${Math.round(w)}px`);
+      for (const [w, h] of chips) assert.ok(w >= 44 && h >= 44, `Chip ${w}px`);
       await stack(page, ['8♠', '8♥', '8♦', '9♣', '6♠', '6♥', '6♦', '10♣', '10♠']);
       for (let i = 0; i < 3; i++) {
         await page.locator('.ez-betbar').waitFor();

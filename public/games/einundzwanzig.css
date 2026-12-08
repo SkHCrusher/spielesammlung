@@ -23,7 +23,9 @@
 .mini-card.tilt { transform: rotate(10deg) translate(-6px, -6px); margin-left: -12px; }
 
 /* ---- Tisch ------------------------------------------------------------------------------------ */
-.ez-layout { display: grid; gap: 12px; max-width: 760px; margin: 0 auto; }
+.ez-layout { position: relative; display: grid; gap: 12px; max-width: 760px; margin: 0 auto; }
+/* „Verbinde …“ deckt das ganze Spiel ab (über der klebenden Bedienleiste); Hinweis oben im Bild */
+.ez-layout > .sync-veil { z-index: 7; align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 26px; }
 .ez-table {
   position: relative; border-radius: 26px; padding: 16px 12px 14px;
   background:
@@ -92,7 +94,10 @@
 .ez-spot-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ez-spot-head .avatar { width: 28px; height: 28px; font-size: .85rem; flex: none; }
 .ez-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ez-chips { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ez-gold); flex: none; }
+/* Guthaben am Platz nur dezent neben dem Namen – groß steht es in der Bedienleiste */
+.ez-chips { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: rgba(242, 193, 78, .8); flex: none; }
+.ez-chips .ez-coin { width: 10px; height: 10px; }
+.ez-spot-head .ez-tag { margin-left: auto; }
 .ez-coin { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #d9a43a 60%, #a87418); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .15); }
 .ez-tag { font-size: .75rem; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); white-space: nowrap; flex: none; }
 .ez-tag.set { background: rgba(242, 193, 78, .22); color: var(--ez-gold); font-weight: 700; }
@@ -107,8 +112,42 @@
 .ez-value { font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums; }
 .ez-value.bj, b.bj { color: var(--ez-gold); }
 .ez-value.bust, b.bust { color: #ff9aa9; }
-.ez-stake { color: rgba(255, 255, 255, .7); }
-.ez-stake::before { content: "Einsatz "; }
+.ez-stake { display: inline-flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .75); font-weight: 700; }
+
+/* Chipstapel: je Chipwert ein Türmchen, oben der Wert */
+.ez-stack { --d: 28px; --step: 4px; display: inline-flex; align-items: flex-end; flex: none; }
+/* Türmchen liegen zu 75 % übereinander – wie zusammengeschobene Chips auf dem Filz */
+.ez-tower + .ez-tower { margin-left: calc(var(--d) * -.75); }
+.ez-stack.small { --d: 18px; --step: 3px; font-size: .5rem; }
+.ez-tower { position: relative; width: var(--d); height: calc(var(--d) + (var(--n) - 1) * var(--step)); }
+.ez-mini {
+  --chip: #8a8f99;
+  position: absolute; left: 0; bottom: calc(var(--i) * var(--step)); width: var(--d); height: var(--d); border-radius: 50%;
+  display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: calc(var(--d) * .38); color: #fff;
+  background:
+    radial-gradient(circle, var(--chip) 52%, transparent 53%),
+    repeating-conic-gradient(var(--chip) 0 30deg, #fff 30deg 60deg);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .45), 0 3px 6px rgba(0, 0, 0, .35);
+}
+.ez-mini.c1 { --chip: #8a8f99; }
+.ez-mini.c2 { --chip: #3c7be0; }
+.ez-mini.c5 { --chip: #c8213d; }
+.ez-mini.c10 { --chip: #2f9e62; }
+.ez-mini.drop { animation: ez-drop .3s cubic-bezier(.3, 1.4, .6, 1); }
+@keyframes ez-drop { from { transform: translateY(-30px) scale(1.2); opacity: 0; } }
+
+/* Setzfeld am Platz */
+.ez-spot-body { display: flex; align-items: flex-end; gap: 12px; margin-top: 8px; min-width: 0; }
+.ez-spot-body .ez-hands { margin-top: 0; min-width: 0; }
+.ez-hands.last { opacity: .45; }
+.ez-betspot {
+  display: grid; justify-items: center; align-content: end; gap: 4px; flex: none;
+  min-width: 92px; min-height: 76px; padding: 8px 12px; border-radius: 40px;
+  border: 2px dashed rgba(242, 193, 78, .45); background: rgba(0, 0, 0, .18);
+}
+.ez-betspot.set { border-style: solid; border-color: rgba(242, 193, 78, .8); }
+.ez-betspot-empty { align-self: center; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: rgba(242, 193, 78, .6); }
+.ez-betspot-amount { font-size: .8rem; color: var(--ez-gold); font-variant-numeric: tabular-nums; }
 .ez-result { font-weight: 800; padding: 2px 8px; border-radius: 999px; animation: ez-pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
 .ez-result.win, .ez-result.blackjack { background: #2f9e62; color: #fff; }
 .ez-result.blackjack { background: linear-gradient(90deg, #f2c14e, #ff9f5a); color: #2a1f04; }
@@ -126,8 +165,23 @@
 }
 .ez-wait { margin: 0; text-align: center; color: var(--muted); }
 .ez-show-result { justify-self: center; margin-top: 8px; }
-.ez-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.ez-action { position: relative; min-height: 52px; padding: 6px 4px; font-size: .92rem; white-space: normal; line-height: 1.15; }
+/* Guthaben der Person, die gerade setzt oder dran ist */
+.ez-purse { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ez-purse b { color: var(--ez-gold); font-weight: 800; }
+.ez-turnbar { display: grid; gap: 8px; }
+.ez-turn-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .9rem; }
+.ez-turn-head .avatar { width: 26px; height: 26px; font-size: .8rem; flex: none; }
+.ez-turn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ez-turn-head .ez-purse { margin-left: auto; font-size: 1.05rem; }
+.ez-turn-stake { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.ez-bet-who { display: grid; gap: 1px; min-width: 0; }
+.ez-bet-who .ez-purse { font-size: .8rem; color: var(--muted); }
+/* Knopfbeschriftung passt sich der Leistenbreite an, damit „Verdoppeln“ nie herausragt */
+.ez-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; container-type: inline-size; }
+.ez-action {
+  position: relative; min-width: 0; min-height: 52px; padding: 6px 2px;
+  font-size: clamp(.68rem, 4cqi, .95rem); white-space: nowrap; line-height: 1.15; overflow: visible;
+}
 .ez-action.hit { background: linear-gradient(180deg, #ffe08a, #f2c14e); color: #2a1f04; border-color: transparent; }
 .ez-action.tip { box-shadow: 0 0 0 2px var(--ez-gold), 0 0 16px rgba(242, 193, 78, .45); }
 .ez-action .star { position: absolute; top: -8px; right: -4px; font-size: .9rem; color: var(--ez-gold); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
@@ -166,7 +220,6 @@
   .ez-card { --w: 44px; }
   .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 36px; }
   .ez-chip { width: 46px; height: 46px; font-size: .85rem; }
-  .ez-action { font-size: .8rem; }
 }
 
 /* Breite Bildschirme: Plätze nebeneinander */
@@ -215,6 +268,11 @@
     background: rgba(0, 0, 0, .35); backdrop-filter: none; -webkit-backdrop-filter: none;
   }
   .ez-action { min-height: 44px; }
+  .ez-turnbar { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .ez-turn-head { display: grid; grid-template-columns: auto auto; gap: 0 6px; font-size: .85rem; }
+  .ez-turn-head .avatar { grid-row: span 3; }
+  .ez-turn-head .ez-purse { margin: 0; font-size: .95rem; }
+  .ez-turn-name { max-width: 9em; }
   /* Einsatz in einer Zeile: wer setzt + Betrag | Chips | Löschen/Setzen */
   .ez-betbar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
   .ez-bet-head { display: grid; grid-template-columns: auto auto; gap: 0 6px; font-size: .85rem; }
@@ -240,5 +298,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ez-card.deal, .ez-card.flip, .ez-result { animation: none; }
+  .ez-card.deal, .ez-card.flip, .ez-result, .ez-mini.drop { animation: none; }
 }
