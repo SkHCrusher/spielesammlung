@@ -1,6 +1,7 @@
 // Gemeinsamer Aufbau der Browser-Tests: echter Server mit vorgegebenen Würfeln + Playwright-Browser.
 // Browser wählen: E2E_BROWSER=chromium (Standard) oder webkit (Safari-Engine wie auf dem iPhone).
 
+import { randomInt } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before } from 'node:test';
 import { chromium, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
@@ -9,7 +10,10 @@ import { scriptedDice } from '../helpers.js';
 
 export const browserName = process.env.E2E_BROWSER === 'webkit' ? 'webkit' : 'chromium';
 export const dice = scriptedDice();
-const server = createGameServer({ random: dice });
+// Würfe der Tests sind vorgegeben; der Computer-Gegner würfelt echt, sobald keine Vorgabe mehr da ist.
+const random = (min: number, max: number) =>
+  min === 1 && max === 7 && dice.remaining() === 0 ? randomInt(min, max) : dice(min, max);
+const server = createGameServer({ random, botDelayMs: 120 });
 export const env = { url: '', browser: undefined as unknown as Browser };
 
 before(async () => {
@@ -39,17 +43,31 @@ export async function phone(options: BrowserContextOptions): Promise<TestPage> {
   return page;
 }
 
-export async function createRoom(page: Page, name: string) {
-  await page.goto(env.url);
-  await page.fill('#name', name);
-  await page.click('[data-create="wuerfel"]');
-  await page.locator('#setup .seat', { hasText: name }).waitFor();
+export type Mode = 'solo' | 'local' | 'online';
+
+/** Regal → Würfelglück → Spielart wählen → Einrichtung. Bei „local“ wird `name` als erste Person eingetragen. */
+export async function createRoom(page: Page, name: string, mode: Mode = 'online') {
+  await page.goto(`${env.url}/wuerfel`);
+  await page.click(`#modes [data-mode="${mode}"]`);
+  if (mode === 'local') {
+    await page.locator('#lobby:not([hidden])').waitFor();
+    await addSeat(page, name);
+    return;
+  }
+  await page.fill('#name-input', name);
+  await page.press('#name-input', 'Enter');
+  await page.locator('#seat-list .seat', { hasText: name }).waitFor();
 }
 
 export async function addSeat(page: Page, name: string) {
   await page.fill('#seat-name', name);
-  await page.click('#add-seat button');
-  await page.locator('#setup .seat', { hasText: name }).waitFor();
+  await page.press('#seat-name', 'Enter');
+  await page.locator('#seat-list .seat', { hasText: name }).waitFor();
+}
+
+export async function startGame(page: Page) {
+  await page.click('#start');
+  await page.locator('#play:not([hidden]) #felt').waitFor();
 }
 
 /** Würfelt mit vorgegebenen Augen und wartet, bis die Animation vorbei ist. */

@@ -5,7 +5,8 @@
 // socket id. That way a phone that locks its screen or loses Wi-Fi for a moment simply reconnects
 // and keeps its place in a running game.
 
-import { WuerfelGame } from './games/wuerfel/game.js';
+import { getGame, type GameDefinition, type Mode } from './games/registry.js';
+import type { Random, TableGame } from './games/table.js';
 
 export interface Player {
   id: string; // client id
@@ -13,16 +14,17 @@ export interface Player {
   connected: boolean;
 }
 
-export type GameType = 'wuerfel';
-export type Game = WuerfelGame;
-
 export interface Room {
   code: string;
   players: Map<string, Player>;
   createdAt: number;
   /** Zeitpunkt, seit dem niemand mehr verbunden ist (für das Aufräumen). */
   emptySince: number | null;
-  game: Game;
+  /** Welches Spiel (Eintrag aus dem Spieleverzeichnis). */
+  type: string;
+  /** solo/local: nur dieses Gerät; online: andere können per Link beitreten. */
+  mode: Mode;
+  game: TableGame;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion with 1/0
@@ -31,22 +33,14 @@ export const MAX_PLAYERS = 8;
 /** Leere Räume bleiben so lange erhalten, damit man nach einem Verbindungsabbruch zurückkommt. */
 export const EMPTY_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
-export function isGameType(value: unknown): value is GameType {
-  return value === 'wuerfel';
-}
-
-export type Random = (min: number, max: number) => number;
-
-function createGame(_type: GameType, random?: Random): Game {
-  return new WuerfelGame(random);
-}
-
 export class RoomStore {
   private rooms = new Map<string, Room>();
 
   constructor(private readonly random?: Random) {}
 
-  create(type: GameType): Room {
+  create(definition: GameDefinition | string, mode: Mode = 'online'): Room {
+    const def = typeof definition === 'string' ? getGame(definition) : definition;
+    if (!def) throw new Error(`Unbekanntes Spiel: ${String(definition)}`);
     let code: string;
     do {
       code = Array.from(
@@ -60,7 +54,9 @@ export class RoomStore {
       players: new Map(),
       createdAt: Date.now(),
       emptySince: null,
-      game: createGame(type, this.random),
+      type: def.id,
+      mode,
+      game: def.create(this.random),
     };
     this.rooms.set(code, room);
     return room;

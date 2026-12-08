@@ -6,7 +6,13 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 - Node.js 22 + TypeScript, Express für die Seiten, Socket.IO für Echtzeit.
 - Der Server ist die einzige Quelle der Wahrheit: Räume, Spieler und Spielzustand leben serverseitig,
   Clients schicken nur Aktionen (so kann niemand schummeln).
-- Räume: 4-stelliger Code, Einladung per Link `/?raum=CODE`, max. 8 Geräte.
+- Ablauf: Spieleregal → Spielseite → Spielart wählen (gegen den Computer, zusammen an einem Gerät,
+  online mit Freunden) → gemeinsame Einrichtung → Spieltisch.
+- Räume: 4-stelliger Code, Einladung per Link `/<spiel>?raum=CODE`, max. 8 Geräte. Räume „gegen den
+  Computer“ und „an einem Gerät“ nehmen keine fremden Geräte auf.
+- Computer-Gegner zieht der Server Schritt für Schritt (sichtbar für alle); er pausiert, solange niemand verbunden ist.
+- Nach einem Update lädt der Client automatisch neu (Server meldet seine Version mit `app:hello`,
+  statische Dateien werden mit `Cache-Control: no-cache` ausgeliefert).
 - Geräte werden über eine feste ID (localStorage) erkannt: Wer kurz die Verbindung verliert oder neu lädt,
   kommt automatisch an seinen Platz zurück. Leere Räume werden nach 2 Stunden aufgeräumt.
 
@@ -14,7 +20,7 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 ### Würfelglück
 Fünf Würfel, drei Würfe, 13 Felder (Einser–Sechser, Dreier-/Viererpasch, Full House, kleine/große Straße,
 Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fünferpasche.
-- 1–6 Personen, beliebig verteilt auf Geräte (mehrere Personen an einem Handy möglich).
+- 1–6 Plätze, Menschen beliebig verteilt auf Geräte (mehrere Personen an einem Handy möglich) und Computer-Gegner.
 - Hilfen: mögliche Punkte direkt im Bogen, „Passt“-Schnellwahl mit Tipp (★), Bonus-Fortschritt
   mit Plus/Minus zum Soll, Erklärung per Tipp auf den Feldnamen.
 - Ist ein Gerät offline, dürfen die anderen dessen Züge übernehmen, damit das Spiel nicht hängt.
@@ -29,9 +35,12 @@ Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fü
 ## Tests
 - `test/scoring.test.ts` – Wertung aller Felder, Bonus, Joker-Regel, Tipp
 - `test/game.test.ts` – Spielablauf mit vorgegebenen Würfeln (Halten, drei Würfe, Eintragen, Spielende)
+- `test/bot.test.ts` – Computer-Gegner: Entscheidungen, nur erlaubte Züge, ganze Partien, Spielstärke
 - `test/rooms.test.ts` – Raumverwaltung, Wiederverbinden, Aufräumen, Eingaben säubern
-- `test/server.test.ts` – echter Server mit Socket.IO-Clients: Räume, Rechte („wer ist dran“), Offline/Rückkehr
-- `test/e2e/wuerfel.e2e.test.ts` – Oberfläche: zwei Geräte, komplette Partie, Neuladen
+- `test/server.test.ts` – echter Server mit Socket.IO-Clients: Spieleregal, Räume, Spielarten, Computer-Züge,
+  Rechte („wer ist dran“), Offline/Rückkehr
+- `test/e2e/wuerfel.e2e.test.ts` – Oberfläche: Regal und Spielseite, alle drei Spielarten, zwei Geräte,
+  Einladungslink und Code, komplette Partie, Neuladen
 - `test/e2e/geraete.e2e.test.ts` – Layout auf 15 Geräten (iPhone SE bis Pro Max, Querformat, Galaxy Z Fold/Flip):
   kein seitlicher Überlauf, Würfeln-Knopf ohne Scrollen sichtbar, Antippen, Bestätigungsleiste, Ergebnis-Dialog
 - Browser wählen mit `E2E_BROWSER=webkit` (Safari-Engine), Bildschirmfotos mit `E2E_SCREENSHOTS=ordner`
@@ -46,8 +55,22 @@ Domain und HTTPS verwaltet Coolify. Öffentlich ist nur der Webhook-Pfad, die Co
 ist nur über Tailscale erreichbar.
 
 ## Aufbau
-- `src/app.ts` – HTTP-Server, Socket.IO-Events (`createGameServer`, ohne zu lauschen)
+Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Gegner, Spieltisch und Farben.
+
+- `src/app.ts` – HTTP-Server und Socket.IO (`createGameServer`, ohne zu lauschen)
 - `src/server.ts` – Startpunkt: lauscht auf `PORT`
-- `src/rooms.ts` – Raumverwaltung, gemeinsam für alle Spiele
-- `src/games/wuerfel/` – Würfelglück: `scoring.ts` (Wertung, reine Funktionen), `game.ts` (Spielablauf)
-- `public/` – Client (HTML/CSS/JS ohne Build-Schritt): `app.js` (Räume), `wuerfel.js` (Spiel)
+- `src/lobby.ts` – gemeinsame Lobby: Räume erstellen/beitreten, Plätze, Start, Spielzüge mit Rechteprüfung,
+  Computer-Züge (unabhängig von Socket.IO, dadurch gut testbar)
+- `src/rooms.ts` – Raumverwaltung (Codes, Geräte, Aufräumen)
+- `src/games/table.ts` – gemeinsamer Spielkern `TableGame`: Plätze (Mensch/Computer), Reihenfolge, wer dran ist, wer ziehen darf
+- `src/games/registry.ts` – Spieleregal: Name, Beschreibung, Personenzahl, erlaubte Spielarten
+- `src/games/wuerfel/` – Würfelglück: `scoring.ts` (Wertung), `game.ts` (Spielablauf), `bot.ts` (Computer-Gegner)
+- `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
+- `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
+
+### Neues Spiel hinzufügen
+1. `src/games/<spiel>/game.ts`: von `TableGame` erben (`move`, `botStep`, `gameView`, `onStart`, `onRestart`).
+2. In `src/games/registry.ts` eintragen (Titel, Personenzahl, Spielarten).
+3. `public/games/<spiel>.js` mit `Sammlung.registerGame({ id, title, art, rules, mount, render })` und
+   `public/games/<spiel>.css` mit den Farben unter `[data-game="<spiel>"]`; beides in `index.html` einbinden.
+4. Tests für Regeln und Computer-Gegner schreiben.
