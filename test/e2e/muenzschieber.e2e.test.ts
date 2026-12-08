@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
-import { COIN_R, EDGE, PUSHER_BACK, PUSHER_STROKE } from '../../src/games/muenzschieber/physics.js';
+import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt } from '../../src/games/muenzschieber/physics.js';
 import { createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
@@ -209,8 +209,12 @@ describe('Münzschieber im Browser', () => {
       const field = ctx.getImageData(0, top, canvas.width, canvas.height - top).data;
       let sum = 0;
       for (let i = 0; i < field.length; i += 4) sum = (sum * 31 + field[i] + field[i + 1] * 3 + field[i + 2] * 7) % 2147483647;
-      return { bar: rows / canvas.height, sum, size: canvas.width };
+      // Serverzeit im selben Augenblick wie das Bild
+      const time = (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow() ?? 0;
+      return { bar: rows / canvas.height, sum, size: canvas.width, time };
     });
+    /** Weicht der gezeichnete Schieber von dem ab, was zur Serverzeit gehört? (Anteil der Bildhöhe) */
+    const off = (shot: { bar: number; time: number }) => Math.abs(shot.bar - pusherAt((shot.time / 1000) % PERIOD) / (EDGE + 0.12));
     const both = () => Promise.all([look(anna), look(ben)]);
     // Beide Geräte kennen die Serverzeit auf wenige Millisekunden genau – daran hängen Schieber und Wiedergabe
     const drift = (page: Page) => page.evaluate(() => (window as unknown as { Sammlung: { serverNow(): number | null } }).Sammlung.serverNow()! - Date.now());
@@ -223,7 +227,8 @@ describe('Münzschieber im Browser', () => {
     for (let i = 0; i < 6; i++) {
       const [a, b] = await both();
       assert.equal(a.size, b.size);
-      assert.ok(Math.abs(a.bar - b.bar) < 0.05, `Schieber bei Anna ${a.bar.toFixed(3)}, bei Ben ${b.bar.toFixed(3)}`);
+      // jedes Gerät zeichnet den Schieber genau dort, wo er zur Serverzeit steht – also alle gleich
+      assert.ok(off(a) < 0.02 && off(b) < 0.02, `Schieber weicht ab: Anna ${off(a).toFixed(3)}, Ben ${off(b).toFixed(3)}`);
       await anna.waitForTimeout(230);
     }
     const [a0, b0] = await both();
@@ -237,7 +242,7 @@ describe('Münzschieber im Browser', () => {
       // mitten in der Wiedergabe: der Schieber steht bei beiden an derselben Stelle
       await anna.waitForTimeout(700);
       const [a, b] = await both();
-      assert.ok(Math.abs(a.bar - b.bar) < 0.05, `Wiedergabe: Anna ${a.bar.toFixed(3)}, Ben ${b.bar.toFixed(3)}`);
+      assert.ok(off(a) < 0.02 && off(b) < 0.02, `Wiedergabe: Anna ${off(a).toFixed(3)}, Ben ${off(b).toFixed(3)}`);
       await settled(anna);
       await ben.waitForFunction((n) => document.querySelectorAll('.ms-pips i.used').length === n, at === 0.35 ? 1 : 2);
       await anna.waitForTimeout(600); // letzte Fall-Animation
