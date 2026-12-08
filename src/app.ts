@@ -68,6 +68,10 @@ export function createGameServer(options: GameServerOptions = {}) {
       join: (code) => socket.join(code),
       leave: (code) => socket.leave(code),
     });
+    // Wiederverbinden (z. B. nach App-Wechsel): sofort zurück in den Raum, noch bevor weitere
+    // Nachrichten verarbeitet werden – sonst landet ein schneller Spielzug „in keinem Raum“.
+    const resume = socket.handshake.auth?.room;
+    if (typeof resume === 'string' && resume) client.handle('room:join', { code: resume, resume: true }, () => {});
     socket.onAny((event: string, ...args: unknown[]) => {
       const ack = typeof args.at(-1) === 'function' ? args.pop() : undefined;
       client.handle(event, args[0], ack);

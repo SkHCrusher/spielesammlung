@@ -66,7 +66,12 @@ window.Sammlung = (() => {
     },
 
     /** Schickt eine Aktion an den Server; Fehler erscheinen als Hinweis. */
-    emit(event, payload = {}) {
+    async emit(event, payload = {}) {
+      // Nach einem App-Wechsel kurz warten, bis die Verbindung wieder steht, statt einen Fehler zu zeigen.
+      if (!(await whenSynced())) {
+        app.toast('Keine Verbindung zum Server – bitte gleich nochmal versuchen.', 'error');
+        return false;
+      }
       return new Promise((resolve) => {
         socket.timeout(8000).emit(event, payload, (err, response) => {
           if (err) {
@@ -266,8 +271,9 @@ window.Sammlung = (() => {
     });
   }
 
-  function join(code, name, { silent = false } = {}) {
+  function join(code, name, { silent = false, done } = {}) {
     socket.emit('room:join', { code, name }, (response) => {
+      done?.();
       if (!response.ok) {
         if (app.roomCode) leftRoom();
         if (!silent) app.toast(response.error, 'error', 4000);
@@ -437,7 +443,13 @@ window.Sammlung = (() => {
     $('start').addEventListener('click', () => app.emit('game:start'));
     $('share-lobby').addEventListener('click', () => app.share());
     $('share').addEventListener('click', () => app.share());
-    $('open-rules').addEventListener('click', () => $('rules-dialog').showModal());
+    $('open-rules').addEventListener('click', () => {
+      const dialog = $('rules-dialog');
+      dialog.showModal();
+      // Immer am Anfang der Hilfe beginnen, nicht dort, wo man zuletzt war.
+      dialog.scrollTop = 0;
+      dialog.querySelector('.icon-btn').blur();
+    });
     // „Abbrechen“ ist kein Absende-Button, sonst würde Enter/„Los“ auf der Tastatur abbrechen.
     document.addEventListener('click', (e) => {
       const close = e.target.closest('[data-close]');
@@ -481,8 +493,36 @@ window.Sammlung = (() => {
 
   // ---- Verbindung ------------------------------------------------------------------------------
 
+  /** Verbunden und (falls im Raum) wieder im Raum angekommen? */
+  let synced = false;
+  let syncWaiters = [];
+  function setSynced(value) {
+    synced = value;
+    document.body.classList.toggle('syncing', !value);
+    if (value) {
+      for (const resolve of syncWaiters) resolve(true);
+      syncWaiters = [];
+    }
+  }
+  function whenSynced(timeout = 8000) {
+    if (synced) return Promise.resolve(true);
+    if (!socket.connected) socket.connect();
+    return new Promise((resolve) => {
+      syncWaiters.push(resolve);
+      setTimeout(() => resolve(synced), timeout);
+    });
+  }
+
+  /** Raum, in den das Gerät beim (Wieder-)Verbinden direkt zurück soll. */
+  function resumeCode() {
+    if (app.roomCode) return app.roomCode;
+    const { invite } = route();
+    return invite && store.get('letzter-raum') === invite ? invite : null;
+  }
+
   function connect() {
-    socket = io({ auth: { clientId: app.clientId } });
+    // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
+    socket = io({ auth: (cb) => cb({ clientId: app.clientId, room: resumeCode() }) });
 
     socket.on('app:hello', (hello) => {
       // Neue Version auf dem Server → Seite neu laden, damit beides zusammenpasst.
@@ -498,13 +538,15 @@ window.Sammlung = (() => {
 
     socket.on('connect', () => {
       $('status').textContent = '';
-      // Nach einem Verbindungsabbruch automatisch zurück in den Raum.
-      if (app.roomCode) return join(app.roomCode, store.get('spieler-name'), { silent: true });
-      // Seite neu geladen, während man in einem Raum war → direkt zurück.
-      const { invite } = route();
-      if (invite && store.get('letzter-raum') === invite) join(invite, store.get('spieler-name'), { silent: true });
+      // Der Server hat uns schon wieder in den Raum gesetzt (auth.room); join holt Zustand und Bestätigung.
+      const code = resumeCode();
+      if (!code) return setSynced(true);
+      join(code, store.get('spieler-name'), { silent: true, done: () => setSynced(true) });
     });
-    socket.on('disconnect', () => { $('status').textContent = 'Verbindung getrennt – verbinde neu …'; });
+    socket.on('disconnect', () => {
+      setSynced(false);
+      $('status').textContent = 'Verbindung getrennt – verbinde neu …';
+    });
     socket.on('connect_error', () => { $('status').textContent = 'Keine Verbindung zum Server …'; });
 
     // iOS friert Tabs im Hintergrund ein. Beim Zurückkommen sofort neu verbinden.

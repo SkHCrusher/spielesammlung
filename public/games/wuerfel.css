@@ -265,3 +265,26 @@
 @media (hover: hover) {
 
 }
+
+/* ---- Würfelverlauf ---------------------------------------------------------------------- */
+.history { margin-top: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); }
+.history summary { padding: 12px 16px; cursor: pointer; font-weight: 700; color: var(--muted); list-style-position: inside; }
+.history[open] summary { color: var(--text); }
+.history-count { font-weight: 500; color: var(--muted); }
+.history-list { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.history-empty { color: var(--muted); padding: 4px; }
+.hist-turn { padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .22); border-left: 3px solid var(--c); }
+.hist-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.hist-round { color: var(--muted); font-size: .82rem; }
+.hist-result { margin-left: auto; font-size: .9rem; }
+.hist-result b { color: var(--theme-accent); }
+.hist-result.zero, .hist-result.open { color: var(--muted); }
+.hist-roll { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
+.hist-no { width: 1.4em; color: var(--muted); font-size: .8rem; }
+.hist-die {
+  width: 24px; height: 24px; padding: 3px; border-radius: 6px; background: #f7f3ea;
+  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+}
+.hist-die .pip { width: 80%; }
+/* Gehaltene Würfel: gedämpft mit Rahmen – neu gewürfelte stechen hervor */
+.hist-die.kept { opacity: .55; outline: 2px solid var(--theme-accent); outline-offset: -2px; }

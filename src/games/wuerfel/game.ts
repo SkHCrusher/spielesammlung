@@ -25,6 +25,14 @@ export interface LastAction {
   joker: boolean;
 }
 
+/** Ein Zug im Würfelverlauf: alle Würfe (welche Würfel dabei gehalten waren) und das Ergebnis. */
+export interface HistoryTurn {
+  seatId: string;
+  round: number;
+  rolls: { dice: number[]; kept: boolean[] }[];
+  result: { category: Category; points: number; joker: boolean } | null;
+}
+
 export interface WuerfelView {
   sheets: Record<string, { sheet: Sheet; totals: ReturnType<typeof totals> }>;
   turn: {
@@ -41,6 +49,8 @@ export interface WuerfelView {
   } | null;
   lastAction: LastAction | null;
   ranking: { seatId: string; total: number }[];
+  /** Würfelverlauf, ältester Zug zuerst. */
+  history: HistoryTurn[];
 }
 
 export class WuerfelGame extends TableGame<WuerfelView> {
@@ -51,6 +61,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
   private rollSeq = 0;
   private actionSeq = 0;
   private lastAction: LastAction | null = null;
+  private history: HistoryTurn[] = [];
 
   constructor(random?: Random) {
     super({ minSeats: 1, maxSeats: MAX_SEATS }, random);
@@ -59,12 +70,14 @@ export class WuerfelGame extends TableGame<WuerfelView> {
   protected onStart(): void {
     this.sheets = new Map(this.seats.map((s) => [s.id, {}]));
     this.lastAction = null;
+    this.history = [];
     this.resetTurn();
   }
 
   protected onRestart(): void {
     this.sheets = new Map();
     this.lastAction = null;
+    this.history = [];
   }
 
   // ---- Züge ----------------------------------------------------------------------------------
@@ -86,7 +99,13 @@ export class WuerfelGame extends TableGame<WuerfelView> {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (this.rollsUsed >= ROLLS_PER_TURN) return 'Keine Würfe mehr – trage jetzt ein Ergebnis ein.';
     if (this.rollsUsed > 0 && this.held.every(Boolean)) return 'Alle Würfel sind gehalten.';
-    this.dice = this.dice.map((value, i) => (this.held[i] ? value : this.random(1, 7)));
+    const kept = this.rollsUsed > 0 ? [...this.held] : Array(DICE_COUNT).fill(false);
+    this.dice = this.dice.map((value, i) => (kept[i] ? value : this.random(1, 7)));
+    if (this.rollsUsed === 0) {
+      const seat = this.currentSeat()!;
+      this.history.push({ seatId: seat.id, round: totals(this.sheets.get(seat.id)!).filled + 1, rolls: [], result: null });
+    }
+    this.history.at(-1)!.rolls.push({ dice: [...this.dice], kept });
     this.rollsUsed++;
     this.rollSeq++;
     return null;
@@ -117,6 +136,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
         : 'Bei einem weiteren Fünferpasch musst du zuerst das passende obere Feld nehmen.';
     }
     sheet[category] = points;
+    this.history.at(-1)!.result = { category, points, joker };
     this.lastAction = { seq: ++this.actionSeq, seatId: seat.id, category, points, joker };
     this.advance();
     return null;
@@ -199,6 +219,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
         : null,
       lastAction: this.lastAction,
       ranking,
+      history: this.history,
     };
   }
 }
