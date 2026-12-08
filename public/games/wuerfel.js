@@ -72,6 +72,7 @@
   let lastTurnSeat = null;
   let rollingUntil = 0;
   let rollTimer = null;
+  let scrollUp = false;
 
   const esc = (s) => app.esc(s);
   const isRolling = () => Date.now() < rollingUntil;
@@ -294,7 +295,7 @@
     if (t && t.seatId !== lastTurnSeat) {
       const seat = app.seat(t.seatId);
       if (lastTurnSeat !== null && seat && app.canAct()) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollUp = true;
         if (room.mode === 'online') navigator.vibrate?.(60);
       }
       lastTurnSeat = t.seatId;
@@ -369,6 +370,11 @@
       game = state.game;
       handleEvents();
       draw();
+      // Erst nach dem Zeichnen scrollen – sonst bricht Safari das Scrollen beim Umbau ab.
+      if (scrollUp) {
+        scrollUp = false;
+        app.scrollToTop();
+      }
     },
 
     rankingDetail(seatId, state) {
