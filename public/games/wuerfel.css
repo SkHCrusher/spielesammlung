@@ -373,3 +373,15 @@
   .sheet th.corner { width: 88px; }
   .sheet tbody th { font-size: .76rem; padding-left: 8px; }
 }
+
+/* Gedrückt halten → nach 3 Sekunden eintragen: Fortschritt füllt das Feld von links */
+[data-pick] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.opt, .opt-cell button { position: relative; overflow: hidden; isolation: isolate; }
+.opt-cell.tip button { overflow: visible; }
+[data-pick]::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--accent); opacity: .85; transform: scaleX(0); transform-origin: left;
+}
+.opt-cell [data-pick]::before { background: #e0a92e; opacity: .5; }
+[data-pick].holding::before { transform: scaleX(1); transition: transform 3s linear; }
+[data-pick].holding { transform: scale(1.06); }

@@ -136,6 +136,50 @@ describe('Würfelglück im Browser', () => {
     await page.waitForFunction(() => window.scrollY === 0);
   });
 
+  test('3 Sekunden gedrückt halten trägt ohne Bestätigen ein, kurzes Tippen fragt nach', async () => {
+    type W = { Sammlung: { room: { game: { seats: { id: string }[]; sheets: Record<string, { sheet: Record<string, number> }> } } } };
+    const scoreOf = (page: Awaited<ReturnType<typeof phone>>, seat: number, cat: string) => page.evaluate(([i, c]) => {
+      const g = (window as unknown as W).Sammlung.room.game;
+      return g.sheets[g.seats[i as number].id].sheet[c as string] ?? null;
+    }, [seat, cat] as const);
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await addSeat(page, 'Ben');
+    await startGame(page);
+
+    // Anna hält „Chance“ gedrückt: Fortschritt läuft, kein Bestätigen nötig
+    await roll(page, [1, 2, 3, 4, 6]);
+    const cell = page.locator('#sheet [data-pick="chance"]');
+    await cell.scrollIntoViewIfNeeded();
+    const box = (await cell.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1500);
+    assert.equal(await cell.evaluate((el) => el.classList.contains('holding')), true, 'Fortschritt wird angezeigt');
+    assert.equal(await scoreOf(page, 0, 'chance'), null, 'nach 1,5 s noch nicht eingetragen');
+    await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor({ timeout: 5000 });
+    await page.mouse.up();
+    assert.equal(await scoreOf(page, 0, 'chance'), 16);
+    assert.equal(await page.isVisible('#confirm-bar'), false, 'keine Bestätigung nötig');
+
+    // Ben tippt nur kurz: Feld ist ausgewählt und wartet auf Bestätigung
+    await roll(page, [1, 2, 3, 4, 6]);
+    await page.click('#sheet [data-pick="chance"]', { delay: 300 });
+    await page.locator('#confirm-bar').waitFor();
+    assert.equal(await scoreOf(page, 1, 'chance'), null);
+
+    // Loslassen vor Ablauf bricht ab
+    await page.click('#confirm-cancel');
+    const box2 = (await cell.boundingBox())!;
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1000);
+    await page.mouse.up();
+    await page.waitForTimeout(2500);
+    assert.equal(await scoreOf(page, 1, 'chance'), null, 'abgebrochen');
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Würfelverlauf: eingeklappt, auf Wunsch alle Würfe mit Ergebnis', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local');
