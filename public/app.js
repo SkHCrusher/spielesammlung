@@ -185,4 +185,12 @@ socket.on('connect', () => {
 socket.on('disconnect', () => { $('status').textContent = 'Verbindung getrennt – verbinde neu …'; });
 socket.on('connect_error', () => { $('status').textContent = 'Keine Verbindung zum Server …'; });
 
+// iOS friert Tabs im Hintergrund ein bzw. stellt sie aus dem Verlauf-Cache wieder her.
+// Beim Zurückkommen sofort neu verbinden, statt auf den nächsten automatischen Versuch zu warten.
+function reconnectIfNeeded() {
+  if (document.visibilityState === 'visible' && !socket.connected) socket.connect();
+}
+document.addEventListener('visibilitychange', reconnectIfNeeded);
+window.addEventListener('pageshow', (e) => { if (e.persisted) reconnectIfNeeded(); });
+
 showView('home');

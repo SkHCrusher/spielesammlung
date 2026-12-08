@@ -88,7 +88,7 @@ window.Wuerfel = (() => {
     const n = game.seats.length;
     $('start').disabled = n === 0;
     $('shuffle').hidden = n < 2;
-    $('seat-name').placeholder = mine === 0 ? (localStorage.getItem('spieler-name') || 'Name') : `Name von Person ${n + 1}`;
+    $('seat-name').placeholder = mine === 0 ? (localStorage.getItem('spieler-name') || 'Name') : 'Name';
     $('add-seat').hidden = n >= game.maxSeats;
     $('invite-link').textContent = app.inviteLink().replace(/^https?:\/\//, '');
     $('setup-hint').textContent = n === 0 ? ''
@@ -226,11 +226,11 @@ window.Wuerfel = (() => {
     const row = (cat) => `<tr><th class="cat" data-help="${cat.id}" tabindex="0"><span>${cat.label}</span></th>${seats.map((seat) => cell(seat, cat.id).replace('<td', `<td data-col="${colClass(seat)}"`)).join('')}</tr>`;
     const sumRow = (label, fn, cls = '') => `<tr class="sum ${cls}"><th>${label}</th>${seats.map((seat) => `<td data-col="${colClass(seat)}">${fn(seat)}</td>`).join('')}</tr>`;
 
-    $('sheet').innerHTML = `<table class="${seats.length > 3 ? 'compact' : ''}">${head}<tbody>
+    $('sheet').innerHTML = `<table class="${seats.length > 4 ? 'compact' : ''}">${head}<tbody>
       <tr class="section"><th colspan="${seats.length + 1}">Oberer Teil</th></tr>
       ${UPPER.map(row).join('')}
       ${sumRow('Summe', (s) => `${s.totals.upper}${paceTag(s)}`)}
-      <tr class="sum bonus-row"><th data-help="bonus" tabindex="0"><span>Bonus <small>ab 63</small></span></th>${seats.map((seat) => bonusCell(seat).replace('<td', `<td data-col="${colClass(seat)}"`)).join('')}</tr>
+      <tr class="sum bonus-row"><th data-help="bonus" tabindex="0"><span>Bonus <small>${seats.length > 4 ? 'fehlt' : 'ab 63'}</small></span></th>${seats.map((seat) => bonusCell(seat).replace('<td', `<td data-col="${colClass(seat)}"`)).join('')}</tr>
       <tr class="section"><th colspan="${seats.length + 1}">Unterer Teil</th></tr>
       ${LOWER.map(row).join('')}
       ${sumRow('Summe', (s) => s.totals.lower)}

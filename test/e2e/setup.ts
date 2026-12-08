@@ -1,0 +1,64 @@
+// Gemeinsamer Aufbau der Browser-Tests: echter Server mit vorgegebenen Würfeln + Playwright-Browser.
+// Browser wählen: E2E_BROWSER=chromium (Standard) oder webkit (Safari-Engine wie auf dem iPhone).
+
+import type { AddressInfo } from 'node:net';
+import { after, before } from 'node:test';
+import { chromium, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { createGameServer } from '../../src/app.js';
+import { scriptedDice } from '../helpers.js';
+
+export const browserName = process.env.E2E_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+export const dice = scriptedDice();
+const server = createGameServer({ random: dice });
+export const env = { url: '', browser: undefined as unknown as Browser };
+
+before(async () => {
+  await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+  env.url = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
+  env.browser = await (browserName === 'webkit' ? webkit : chromium).launch();
+});
+
+after(async () => {
+  await env.browser?.close();
+  server.io.close();
+  await new Promise((resolve) => server.httpServer.close(resolve));
+});
+
+export type TestPage = Page & { errors: string[] };
+
+/** Neues Gerät mit eigener Geräte-ID; JS-Fehler werden in page.errors gesammelt. */
+export async function phone(options: BrowserContextOptions): Promise<TestPage> {
+  const { defaultBrowserType: _ignored, ...contextOptions } = options as BrowserContextOptions & { defaultBrowserType?: string };
+  // Firefox/WebKit kennen isMobile nicht in jeder Kombination – nur Chromium bekommt es durchgereicht.
+  if (browserName !== 'chromium') delete contextOptions.isMobile;
+  const context = await env.browser.newContext(contextOptions);
+  const page = (await context.newPage()) as TestPage;
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && page.errors.push(m.text()));
+  return page;
+}
+
+export async function createRoom(page: Page, name: string) {
+  await page.goto(env.url);
+  await page.fill('#name', name);
+  await page.click('[data-create="wuerfel"]');
+  await page.locator('#setup .seat', { hasText: name }).waitFor();
+}
+
+export async function addSeat(page: Page, name: string) {
+  await page.fill('#seat-name', name);
+  await page.click('#add-seat button');
+  await page.locator('#setup .seat', { hasText: name }).waitFor();
+}
+
+/** Würfelt mit vorgegebenen Augen und wartet, bis die Animation vorbei ist. */
+export async function roll(page: Page, values: number[]) {
+  dice.push(...values);
+  await page.click('#roll');
+  await page.locator('#dice .die.rolling').first().waitFor({ state: 'attached' });
+  await page.waitForFunction(() => !document.querySelector('#dice .die.rolling'));
+}
+
+export const pipCounts = (page: Page) =>
+  page.$$eval('#dice .die', (els) => els.map((el) => el.querySelectorAll('.pip').length));

@@ -27,15 +27,21 @@ body {
   min-height: 100dvh;
   font: 16px/1.5 var(--font);
   color: var(--text);
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(246, 196, 83, .12), transparent 60%),
-    radial-gradient(900px 500px at 110% 10%, rgba(94, 200, 242, .10), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   -webkit-tap-highlight-color: transparent;
 }
+/* Farbverlauf als feste Ebene – background-attachment: fixed funktioniert auf iOS nicht. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(246, 196, 83, .12), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(94, 200, 242, .10), transparent 60%);
+}
 body.has-confirm main { padding-bottom: 120px; }
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
+/* Kein Doppeltipp-Zoom und keine Textauswahl beim schnellen Antippen am Handy */
+.die, .dice-row, .opt, .opt-cell, .sheet, .turn-banner, .players-strip, .rolls-left { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.felt, .sheet { touch-action: manipulation; }
 [hidden] { display: none !important; }
 
 /* ---- Kopfzeile ---------------------------------------------------------------------------- */
@@ -67,9 +73,11 @@ button { font: inherit; color: inherit; }
 }
 .icon-btn svg { width: 18px; height: 18px; }
 .icon-btn.subtle { border-color: transparent; background: transparent; color: var(--muted); }
-.icon-btn.subtle:hover { background: var(--panel); color: var(--text); }
 
-main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+main {
+  max-width: 1180px; margin: 0 auto;
+  padding: 24px max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
 @media (max-width: 400px) { main { padding: 16px 10px 40px; } .felt { padding: 16px 10px 14px; } .btn.roll { min-width: 150px; padding: 13px 20px; } }
 .view { animation: fade-in .25s ease; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
@@ -107,7 +115,6 @@ input::placeholder { color: #5f6878; }
   transition: transform .1s, background .15s, opacity .15s;
   white-space: nowrap;
 }
-.btn:hover { background: rgba(255, 255, 255, .13); }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .4; cursor: default; transform: none; }
 .btn.primary {
@@ -115,7 +122,6 @@ input::placeholder { color: #5f6878; }
   color: var(--accent-ink); border-color: transparent;
   box-shadow: 0 6px 20px -6px rgba(246, 196, 83, .55), inset 0 1px 0 rgba(255, 255, 255, .5);
 }
-.btn.primary:hover { filter: brightness(1.05); }
 .btn.danger { background: linear-gradient(180deg, #ff8a8a, var(--danger)); color: #2b0606; }
 .btn.ghost { background: transparent; }
 .btn.big { padding: 14px 24px; font-size: 1.05rem; }
@@ -147,7 +153,6 @@ input::placeholder { color: #5f6878; }
   border: 1px solid var(--panel-border);
   transition: transform .2s, border-color .2s;
 }
-.game-card:not(.soon):hover { transform: translateY(-3px); border-color: rgba(246, 196, 83, .45); }
 .game-card h3 { margin: 0 0 4px; font-size: 1.3rem; letter-spacing: -.01em; }
 .game-card p { margin: 0; color: var(--muted); font-size: .95rem; }
 .game-card .meta { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
@@ -231,6 +236,7 @@ input::placeholder { color: #5f6878; }
     inset 0 18px 40px rgba(0, 0, 0, .35),
     0 30px 60px -30px rgba(0, 0, 0, .8);
   display: grid; gap: 14px; justify-items: center;
+  container-type: inline-size; /* Würfelgröße richtet sich nach der Tischbreite */
 }
 @media (min-width: 600px) { .felt { padding: 26px 24px 22px; } }
 
@@ -245,9 +251,9 @@ input::placeholder { color: #5f6878; }
 .banner-sub { font-size: .8rem; color: rgba(255, 255, 255, .7); padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .2); }
 .felt.finished .turn-banner { padding: 8px 16px; }
 
-.dice-row { display: flex; gap: clamp(8px, 2.5vw, 16px); padding: 18px 0 8px; }
+.dice-row { display: flex; gap: clamp(6px, 2.5vw, 16px); gap: clamp(6px, 2.5cqi, 16px); padding: 18px 0 8px; }
 .die {
-  --size: clamp(52px, 15vw, 72px);
+  --size: clamp(46px, 15vw, 72px);
   position: relative; width: var(--size); height: var(--size); padding: 0;
   border: 0; border-radius: 22%; cursor: pointer;
   background: linear-gradient(145deg, #ffffff 0%, #f1ece2 60%, #dcd5c7 100%);
@@ -256,7 +262,7 @@ input::placeholder { color: #5f6878; }
   transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), box-shadow .2s;
 }
 .die:disabled { cursor: default; }
-.die:not(:disabled):hover { transform: rotate(var(--r)) translateY(-3px); }
+@supports (width: 1cqi) { .die { --size: clamp(46px, 15cqi, 72px); } }
 .die .face {
   position: absolute; inset: 14%;
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
@@ -270,7 +276,6 @@ input::placeholder { color: #5f6878; }
   transform: translateY(-12px) rotate(0deg);
   box-shadow: 0 0 0 3px var(--accent), 0 0 24px rgba(246, 196, 83, .6), 0 16px 18px -6px rgba(0, 0, 0, .5);
 }
-.die.held:not(:disabled):hover { transform: translateY(-14px); }
 .held-tag {
   position: absolute; left: 50%; bottom: -24px; transform: translateX(-50%);
   font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
@@ -309,7 +314,6 @@ input::placeholder { color: #5f6878; }
   transition: background .15s, transform .1s;
 }
 .opt b { color: var(--accent); }
-.opt:hover:not(:disabled) { background: rgba(0, 0, 0, .4); }
 .opt:active:not(:disabled) { transform: scale(.96); }
 .opt:disabled { cursor: default; }
 .opt.tip { border-color: rgba(246, 196, 83, .7); background: rgba(246, 196, 83, .15); }
@@ -386,7 +390,6 @@ input::placeholder { color: #5f6878; }
   color: #9a7a2a; font-weight: 700; font-variant-numeric: tabular-nums;
   transition: background .15s, transform .1s;
 }
-.opt-cell button:hover:not(:disabled) { background: #fff3cf; }
 .opt-cell button:disabled { cursor: default; }
 .opt-cell.zero button { border-color: #d5ccbb; color: #b3a995; }
 .opt-cell.tip button { border-style: solid; border-color: #e0a92e; background: #fff1c2; color: #7a5600; position: relative; }
@@ -486,4 +489,36 @@ input::placeholder { color: #5f6878; }
   .rolls-left span { display: none; }
   .turn-banner { font-size: .92rem; }
   .banner-sub { border-left: 0; padding-left: 0; }
+}
+
+/* Hover nur mit Maus – auf Touch-Geräten bliebe der Effekt nach dem Antippen stehen. */
+@media (hover: hover) {
+  .icon-btn.subtle:hover { background: var(--panel); color: var(--text); }
+  .btn:hover { background: rgba(255, 255, 255, .13); }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .game-card:not(.soon):hover { transform: translateY(-3px); border-color: rgba(246, 196, 83, .45); }
+  .die:not(:disabled):hover { transform: rotate(var(--r)) translateY(-3px); }
+  .die.held:not(:disabled):hover { transform: translateY(-14px); }
+  .opt:hover:not(:disabled) { background: rgba(0, 0, 0, .4); }
+  .opt-cell button:hover:not(:disabled) { background: #fff3cf; }
+}
+
+/* ---- Schmale Handys (iPhone SE, Klapp-Handys außen) -------------------------------------- */
+@media (max-width: 480px) {
+  .confirm-bar { flex-wrap: wrap; padding: 12px; gap: 10px; }
+  .confirm-text { flex-basis: 100%; padding: 0 4px; }
+  .confirm-bar .btn { flex: 1; }
+  .dialog { padding: 20px 16px; }
+}
+@media (max-width: 360px) {
+  .seat-no { display: none; }
+  .seat { gap: 10px; padding-left: 10px; }
+  .add-seat .join-row, .invite-box { grid-template-columns: 1fr; flex-direction: column; align-items: stretch; }
+}
+.dialog-actions { flex-wrap: wrap; }
+.dialog-actions .btn { flex: 1 1 auto; }
+@media (max-height: 700px) {
+  .finish h2 { font-size: 1.5rem; margin-bottom: 10px; }
+  .podium { gap: 6px; }
+  .podium li { padding: 7px 12px; }
 }

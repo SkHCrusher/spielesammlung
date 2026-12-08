@@ -1,60 +1,13 @@
-// Browser-Tests der Oberfläche: echter Server (mit vorgegebenen Würfeln) + Chromium über Playwright.
-// Start: npm run test:e2e   (braucht einen installierten Chromium: npx playwright install chromium)
+// Browser-Tests der Oberfläche: Spielabläufe auf dem Handy.
+// Start: npm run test:e2e   (braucht einen installierten Browser: npx playwright install chromium)
 
 import assert from 'node:assert/strict';
-import type { AddressInfo } from 'node:net';
-import { after, before, describe, test } from 'node:test';
-import { chromium, devices, type Browser, type BrowserContext, type Page } from 'playwright';
-import { createGameServer } from '../../src/app.js';
-import { scriptedDice } from '../helpers.js';
+import { describe, test } from 'node:test';
+import { devices, type Page } from 'playwright';
+import { createRoom, env, phone as newPhone, pipCounts, roll } from './setup.js';
 
-const dice = scriptedDice();
-const server = createGameServer({ random: dice });
-let url = '';
-let browser: Browser;
-const contexts: BrowserContext[] = [];
-
-before(async () => {
-  await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
-  url = `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}`;
-  browser = await chromium.launch();
-});
-
-after(async () => {
-  await browser?.close();
-  server.io.close();
-  await new Promise((resolve) => server.httpServer.close(resolve));
-});
-
-/** Neues „Handy“ mit eigener Geräte-ID; JS-Fehler lassen den Test scheitern. */
-async function phone(options: Parameters<Browser['newContext']>[0] = devices['iPhone 13']) {
-  const context = await browser.newContext(options);
-  contexts.push(context);
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  (page as Page & { errors: string[] }).errors = errors;
-  return page as Page & { errors: string[] };
-}
-
-async function createRoom(page: Page, name: string) {
-  await page.goto(url);
-  await page.fill('#name', name);
-  await page.click('[data-create="wuerfel"]');
-  await page.locator('#setup .seat', { hasText: name }).waitFor();
-}
-
-async function roll(page: Page, values: number[]) {
-  dice.push(...values);
-  await page.click('#roll');
-  // Erst muss die Würfelanimation beginnen (= neuer Wurf ist da), dann abwarten, bis sie endet.
-  await page.locator('#dice .die.rolling').first().waitFor({ state: 'attached' });
-  await page.waitForFunction(() => !document.querySelector('#dice .die.rolling'));
-}
-
-const pipCounts = (page: Page) =>
-  page.$$eval('#dice .die', (els) => els.map((el) => el.querySelectorAll('.pip').length));
+const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
+const url = () => env.url;
 
 async function scoreVia(page: Page, category: string) {
   await page.click(`#sheet [data-pick="${category}"]`);
@@ -65,7 +18,7 @@ async function scoreVia(page: Page, category: string) {
 describe('Würfelglück im Browser', () => {
   test('Startseite: Name ist Pflicht', async () => {
     const page = await phone();
-    await page.goto(url);
+    await page.goto(url());
     await page.fill('#name', '');
     await page.click('[data-create="wuerfel"]');
     await assert.doesNotReject(page.locator('#error', { hasText: 'Namen' }).waitFor());

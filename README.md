@@ -31,8 +31,12 @@ Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fü
 - `test/game.test.ts` – Spielablauf mit vorgegebenen Würfeln (Halten, drei Würfe, Eintragen, Spielende)
 - `test/rooms.test.ts` – Raumverwaltung, Wiederverbinden, Aufräumen, Eingaben säubern
 - `test/server.test.ts` – echter Server mit Socket.IO-Clients: Räume, Rechte („wer ist dran“), Offline/Rückkehr
-- `test/e2e/` – Oberfläche im Chromium: Handy-Layout, zwei Geräte, komplette Partie, Neuladen
-- GitHub Actions (`.github/workflows/ci.yml`) führt alles bei jedem Pull Request aus.
+- `test/e2e/wuerfel.e2e.test.ts` – Oberfläche: zwei Geräte, komplette Partie, Neuladen
+- `test/e2e/geraete.e2e.test.ts` – Layout auf 15 Geräten (iPhone SE bis Pro Max, Querformat, Galaxy Z Fold/Flip):
+  kein seitlicher Überlauf, Würfeln-Knopf ohne Scrollen sichtbar, Antippen, Bestätigungsleiste, Ergebnis-Dialog
+- Browser wählen mit `E2E_BROWSER=webkit` (Safari-Engine), Bildschirmfotos mit `E2E_SCREENSHOTS=ordner`
+- GitHub Actions (`.github/workflows/ci.yml`) führt alles bei jedem Pull Request aus – Browser-Tests in
+  Chromium und WebKit, die Bildschirmfotos liegen danach als Download am Lauf.
 - Würfel sind in Tests über `createGameServer({ random })` bzw. `new WuerfelGame(random)` steuerbar.
 
 ## Deploy
