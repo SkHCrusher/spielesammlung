@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { addSeat, createRoom, env, phone as newPhone, pipCounts, roll, startGame } from './setup.js';
+import { addSeat, createRoom, env, fastForward, phone as newPhone, pipCounts, roll, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const url = () => env.url;
@@ -325,7 +325,11 @@ describe('Würfelglück im Browser', () => {
     await createRoom(page, 'Anna', 'local');
     await addSeat(page, 'Ben');
     await startGame(page);
-    for (let turn = 0; turn < 26; turn++) {
+    // Anna würfelt immer Sechsen, Ben immer Einsen → Anna gewinnt. Die ersten 24 Züge laufen direkt auf dem Server.
+    const sixesOrOnes = (turn: number) => Array(5).fill(turn % 2 === 0 ? 6 : 1);
+    await fastForward(page, 24, sixesOrOnes);
+    await page.waitForFunction(() => (window as unknown as { Sammlung: { room: { game: { turn: { round: number } } } } }).Sammlung.room.game.turn.round === 13);
+    for (let turn = 24; turn < 26; turn++) {
       if (turn === 25) {
         // Ab dem letzten Zug aufzeichnen, welche Ebenen in die oberste Ebene kommen
         // (Konfetti lebt nur kurz; auf langsamen Geräten wäre es beim Nachsehen schon weg)
@@ -339,8 +343,7 @@ describe('Würfelglück im Browser', () => {
           };
         });
       }
-      // Anna würfelt immer Sechsen, Ben immer Einsen → Anna gewinnt
-      await roll(page, turn % 2 === 0 ? [6, 6, 6, 6, 6] : [1, 1, 1, 1, 1]);
+      await roll(page, sixesOrOnes(turn));
       await page.click('#sheet [data-pick]:not([disabled]) >> nth=0');
       await page.click('#confirm-ok');
       await page.locator('#confirm-bar').waitFor({ state: 'hidden' });
@@ -526,12 +529,16 @@ describe('Würfelglück im Browser', () => {
     const page = await phone();
     await createRoom(page, 'Max', 'local');
     await startGame(page);
-    for (let round = 0; round < 13; round++) {
-      await roll(page, [5, 5, 5, 5, 5]);
-      await page.click('#sheet [data-pick] >> nth=0');
-      await page.click('#confirm-ok');
-      if (round < 12) await page.locator('#turn-banner', { hasText: `Runde ${round + 2} von 13` }).waitFor();
-    }
+    await roll(page, [5, 5, 5, 5, 5]);
+    await page.click('#sheet [data-pick] >> nth=0');
+    await page.click('#confirm-ok');
+    await page.locator('#turn-banner', { hasText: 'Runde 2 von 13' }).waitFor();
+    // Runden 2–12 direkt auf dem Server, die letzte wieder über die Oberfläche
+    await fastForward(page, 11, () => [5, 5, 5, 5, 5]);
+    await page.locator('#turn-banner', { hasText: 'Runde 13 von 13' }).waitFor();
+    await roll(page, [5, 5, 5, 5, 5]);
+    await page.click('#sheet [data-pick] >> nth=0');
+    await page.click('#confirm-ok');
     await page.locator('#finish-dialog[open]').waitFor();
     assert.match(await page.textContent('#podium') ?? '', /Max/);
     await page.click('#view-result');

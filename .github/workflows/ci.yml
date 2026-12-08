@@ -20,14 +20,20 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Oberfläche in Chromium (Android/Chrome) und WebKit (Safari-Engine wie auf dem iPhone)
+  # Oberfläche in Chromium (Android/Chrome) und WebKit (Safari-Engine wie auf dem iPhone).
+  # Läuft im fertigen Playwright-Abbild (Browser schon installiert) und je Browser auf zwei
+  # parallele Teile verteilt. Die Version des Abbilds muss zur Playwright-Version in package.json passen.
   browser:
+    name: browser (${{ matrix.browser }} ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        shard: [1/2, 2/2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,14 +41,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:e2e
+      - run: npx tsx --test --test-shard=${{ matrix.shard }} test/e2e/*.test.ts
         env:
+          HOME: /root
           E2E_BROWSER: ${{ matrix.browser }}
           E2E_SCREENSHOTS: screenshots
+      - id: name
+        if: always()
+        run: echo "shard=$(echo '${{ matrix.shard }}' | tr / -)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.browser }}
+          name: screenshots-${{ matrix.browser }}-${{ steps.name.outputs.shard }}
           path: screenshots
           retention-days: 7
+          if-no-files-found: ignore
