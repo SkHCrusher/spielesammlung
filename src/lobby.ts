@@ -49,7 +49,8 @@ export interface LobbyOptions {
   botDelayMs?: number;
 }
 
-export function roomState(room: Room, rooms: RoomStore) {
+/** Zustand eines Raums für die Clients; `viewerId` = Gerät, für das er bestimmt ist (verdeckte Spiele). */
+export function roomState(room: Room, rooms: RoomStore, viewerId?: string) {
   return {
     code: room.code,
     type: room.type,
@@ -57,7 +58,7 @@ export function roomState(room: Room, rooms: RoomStore) {
     // Nach außen nur öffentliche Kennungen – nie die Geräte-IDs selbst (siehe publicId)
     hostId: room.hostId && publicId(room.hostId),
     players: [...room.players.values()].map((p) => ({ id: publicId(p.id), name: p.name, connected: p.connected })),
-    game: publicView(room.game.view(rooms.connectedIds(room))),
+    game: publicView(room.game.view(rooms.connectedIds(room), viewerId)),
   };
 }
 

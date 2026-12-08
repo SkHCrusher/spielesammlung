@@ -1,0 +1,112 @@
+/* Schiffe versenken: Farbthema, Meere, Schiffe und Treffer. Lobby, Dialoge und Rahmen kommen aus style.css. */
+
+/* Thema – Kiste im Regal, Spielseite und Lobby */
+[data-game="schiffe"] {
+  --theme-1: #1f6f8f;
+  --theme-2: #0a2c42;
+  --theme-rim: #071a28;
+  --theme-accent: #ffb454;
+}
+
+/* Bild für Regal und Spielseite: Stück Meer mit Schiff, Treffer und Wasserspritzern */
+.sv-art {
+  position: relative; width: 132px; height: 88px; border-radius: 12px;
+  background:
+    linear-gradient(rgba(255, 255, 255, .12) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, rgba(255, 255, 255, .12) 1px, transparent 1px) 0 0 / 22px 22px,
+    rgba(4, 20, 32, .45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 8px 14px rgba(0, 0, 0, .35);
+  transform: rotate(-5deg);
+}
+.sv-art i { position: absolute; display: block; }
+.sv-art .ship { left: 24px; top: 25px; width: 84px; height: 16px; border-radius: 9px; background: linear-gradient(#dfe6ee, #8d9bab); box-shadow: 0 2px 4px rgba(0, 0, 0, .4); }
+.sv-art .hit { left: 49px; top: 26px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #fff3b0 15%, #ff8a3c 50%, #e23d28 80%); box-shadow: 0 0 10px #ff8a3c; }
+.sv-art .miss { left: 29px; top: 60px; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .8); }
+.sv-art .miss.b { left: 95px; top: 59px; }
+
+/* ---- Aufbau ----------------------------------------------------------------------------------- */
+.sv-layout { position: relative; display: grid; gap: 12px; max-width: 880px; margin: 0 auto; }
+.sv-layout > .sync-veil { align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 22px; }
+.sv-status {
+  margin: 0; min-height: 2.9em; padding: 10px 14px; border-radius: 14px; text-align: center; font-weight: 700;
+  display: grid; place-items: center; text-wrap: balance;
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+}
+.sv-seas { display: grid; gap: 14px; justify-items: center; }
+.sv-seas[hidden], .sv-controls[hidden], .sv-status[hidden], .sv-pass[hidden] { display: none; }
+
+.sv-sea {
+  width: 100%; max-width: 440px; padding: 10px; border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 30%, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 5px var(--theme-rim), 0 18px 34px -24px rgba(0, 0, 0, .9);
+}
+.sv-sea.small { max-width: 250px; padding: 8px; border-radius: 18px; }
+.sv-sea-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px; min-width: 0; }
+.sv-sea-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sv-sea.small .sv-sea-name { font-size: .9rem; }
+.sv-fleet { margin-left: auto; display: flex; gap: 3px; align-items: center; flex: none; }
+.sv-pip { width: calc(var(--len) * 5px + 2px); height: 7px; border-radius: 4px; background: #dfe6ee; }
+.sv-pip.sunk { background: #e2543f; opacity: .55; }
+
+.sv-grid { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: rgba(3, 16, 26, .5); }
+.sv-ships, .sv-cells {
+  position: absolute; inset: 0; display: grid; gap: 2px; padding: 2px;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+}
+.sv-ships { pointer-events: none; z-index: 1; }
+.sv-cell {
+  appearance: none; border: 0; padding: 0; margin: 0; min-width: 0; border-radius: 5px; position: relative;
+  background: rgba(120, 200, 235, .16); cursor: default; -webkit-tap-highlight-color: transparent;
+}
+.sv-sea.target .sv-cell:not(.hit, .miss, .auto), .sv-sea.placing .sv-cell { cursor: pointer; }
+.sv-sea.target .sv-cell:not(.hit, .miss, .auto) { background: rgba(140, 215, 245, .26); }
+@media (hover: hover) {
+  .sv-sea.target .sv-cell:not(.hit, .miss, .auto):hover { background: rgba(255, 180, 84, .45); }
+}
+.sv-cell:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.sv-sea.target .sv-grid { box-shadow: 0 0 0 2px var(--theme-accent); }
+
+/* Schüsse */
+.sv-cell::after { content: ''; position: absolute; inset: 0; margin: auto; border-radius: 50%; z-index: 2; }
+.sv-cell.miss::after { width: 34%; height: 34%; background: rgba(255, 255, 255, .85); }
+.sv-cell.auto::after { width: 18%; height: 18%; background: rgba(255, 255, 255, .38); }
+.sv-cell.hit { background: rgba(226, 61, 40, .3); }
+.sv-cell.hit::after { width: 58%; height: 58%; background: radial-gradient(circle, #fff3b0 15%, #ff8a3c 50%, #e23d28 80%); box-shadow: 0 0 8px rgba(255, 138, 60, .9); }
+.sv-cell.fresh::after { animation: sv-pop .55s ease-out; }
+@keyframes sv-pop {
+  0% { transform: scale(2.6); opacity: 0; }
+  60% { transform: scale(.85); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .sv-cell.fresh::after { animation: none; } }
+
+/* Schiffe: liegen unter den Feldern, damit Treffer darauf zu sehen sind */
+.sv-ship { margin: 12%; border-radius: 999px; background: linear-gradient(#e6ecf3, #8d9bab); box-shadow: 0 2px 4px rgba(0, 0, 0, .45); min-width: 0; min-height: 0; }
+.sv-ship.h { margin: 0; margin-block: clamp(3px, 14%, 7px); margin-inline: 2px; }
+.sv-ship.v { margin: 0; margin-inline: clamp(3px, 14%, 7px); margin-block: 2px; background: linear-gradient(90deg, #e6ecf3, #8d9bab); }
+.sv-ship.sunk { background: #5a2a2a; box-shadow: inset 0 0 0 2px #e2543f; }
+.sv-ship.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); }
+
+/* Bedienleiste beim Aufstellen */
+.sv-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.sv-controls:empty { display: none; }
+.sv-controls .btn { flex: 1 1 0; min-width: 0; max-width: 200px; padding-inline: 10px; }
+.sv-note { flex-basis: 100%; text-align: center; margin: 0; }
+
+/* Weitergeben an einem Gerät */
+.sv-pass {
+  display: grid; justify-items: center; gap: 10px; text-align: center; padding: 36px 20px; border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 30%, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 5px var(--theme-rim);
+}
+.sv-pass h2 { margin: 4px 0 0; }
+.sv-pass p { margin: 0; color: var(--text); opacity: .85; max-width: 26em; }
+.sv-pass-shot { font-weight: 800; opacity: 1 !important; color: var(--theme-accent) !important; }
+.sv-pass .btn { margin-top: 10px; }
+
+/* Breiter Bildschirm: Meere nebeneinander */
+@media (min-width: 760px) {
+  .sv-seas { grid-template-columns: repeat(2, minmax(0, 420px)); justify-content: center; align-items: start; }
+  .sv-seas:has(> :only-child) { grid-template-columns: minmax(0, 440px); }
+  .sv-seas.pair .sv-sea { max-width: 400px; }
+}

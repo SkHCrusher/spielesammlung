@@ -58,6 +58,7 @@ window.Sammlung = (() => {
     return id;
   }
 
+  const persons = (p) => (p.min === p.max ? `${p.min} Personen` : `${p.min}–${p.max} Personen`);
   const games = {}; // angemeldete Spielmodule
   let catalog = []; // Spiele laut Server
   let socket;
@@ -256,7 +257,7 @@ window.Sammlung = (() => {
         <div class="box-info">
           <h3>${esc(g.title)}</h3>
           <p>${esc(g.tagline)}</p>
-          <p class="meta"><span>${g.players.min}–${g.players.max} Personen</span><span>${esc(g.duration)}</span></p>
+          <p class="meta"><span>${persons(g.players)}</span><span>${esc(g.duration)}</span></p>
         </div>
         <span class="box-cta">Spielen <span aria-hidden="true">→</span></span>
       </a>`).join('') + `
@@ -274,7 +275,7 @@ window.Sammlung = (() => {
     $('game-art').innerHTML = module.art ?? '';
     $('game-title').textContent = info?.title ?? module.title;
     $('game-tagline').textContent = info?.tagline ?? '';
-    $('game-meta').innerHTML = info ? `<span>${info.players.min}–${info.players.max} Personen</span><span>${esc(info.duration)}</span>` : '';
+    $('game-meta').innerHTML = info ? `<span>${persons(info.players)}</span><span>${esc(info.duration)}</span>` : '';
     $('rules-inline').innerHTML = module.rules ?? '';
 
     $('invite-panel').hidden = !invite;

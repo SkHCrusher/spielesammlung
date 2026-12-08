@@ -132,7 +132,7 @@ describe('HTTP', () => {
 describe('Spieleregal', () => {
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['alone', 'solo', 'local', 'online']);
@@ -423,7 +423,7 @@ describe('Einundzwanzig über den Server', () => {
   });
 
   test('gegen den Computer: bei jedem Spiel sitzt ein Computer mit am Tisch', async () => {
-    for (const game of ['wuerfel', 'einundzwanzig', 'muenzschieber']) {
+    for (const game of ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe']) {
       const host = await device('host');
       await host.emit('room:create', { name: 'Anna', game, mode: 'solo' });
       const s = await host.waitFor((st) => st.game.seats.length === 2);
@@ -710,5 +710,94 @@ describe('Spielarten', () => {
     paced.lobby.stop();
     paced.io.close();
     await new Promise((resolve) => paced.httpServer.close(resolve));
+  });
+});
+
+describe('Schiffe versenken über den Server', () => {
+  type Board = { ready: boolean; shots: string; ships: { x: number; y: number; size: number; vertical: boolean }[] | null; sunk: unknown[] };
+  const boards = (s: RoomState) => (s.game as unknown as { boards: Record<string, Board> }).boards;
+  const stage = (s: RoomState) => (s.game as unknown as { stage: string | null }).stage;
+
+  async function duel() {
+    const anna = await device('anna');
+    const created = await anna.emit('room:create', { name: 'Anna', game: 'schiffe' });
+    const code = (created as { code: string }).code;
+    const ben = await device('ben');
+    assert.equal((await ben.emit('room:join', { code, name: 'Ben' })).ok, true);
+    await anna.waitFor((s) => s.game.seats.length === 2);
+    assert.deepEqual(await anna.emit('game:start'), { ok: true });
+    const s = await ben.waitFor((st) => stage(st) === 'placing');
+    return { anna, ben, code, a: s.game.seats[0].id, b: s.game.seats[1].id };
+  }
+
+  test('gibt es nicht zum Alleinespielen; ein dritter Platz geht nicht', async () => {
+    const host = await device('host');
+    assert.equal((await host.emit('room:create', { name: 'Anna', game: 'schiffe', mode: 'alone' })).ok, false);
+    const { anna, code } = await duel();
+    const third = await device('carla');
+    assert.equal((await third.emit('room:join', { code, name: 'Carla' })).ok, true, 'zuschauen geht');
+    assert.equal((await anna.waitFor((s) => s.players.length === 3)).game.seats.length, 2);
+  });
+
+  test('jedes Gerät sieht nur die eigene Aufstellung – auch Zuschauer sehen keine', async () => {
+    const { anna, ben, code, a, b } = await duel();
+    const watcher = await device('zuschauer');
+    await watcher.emit('room:join', { code, name: 'Carla' });
+    const forAnna = await anna.waitFor((s) => s.players.length === 3);
+    const forBen = await ben.waitFor((s) => s.players.length === 3);
+    const forWatcher = await watcher.waitFor((s) => stage(s) === 'placing');
+    assert.equal(boards(forAnna)[a].ships?.length, 5);
+    assert.equal(boards(forAnna)[b].ships, null);
+    assert.equal(boards(forBen)[b].ships?.length, 5);
+    assert.equal(boards(forBen)[a].ships, null);
+    assert.equal(boards(forWatcher)[a].ships, null);
+    assert.equal(boards(forWatcher)[b].ships, null);
+  });
+
+  test('aufstellen und schießen nur für den eigenen Platz; nach dem Sieg sind alle Schiffe offen', async () => {
+    const { anna, ben, a, b } = await duel();
+    assert.equal((await ben.emit('game:move', { type: 'shuffle', seatId: a })).ok, false, 'fremde Flotte mischen');
+    assert.equal((await ben.emit('game:move', { type: 'ready', seatId: a })).ok, false, 'für den Gegner „bereit“ melden');
+    assert.deepEqual(await anna.emit('game:move', { type: 'ready', seatId: a }), { ok: true });
+    assert.deepEqual(await ben.emit('game:move', { type: 'ready', seatId: b }), { ok: true });
+    await ben.waitFor((s) => stage(s) === 'battle');
+    assert.equal((await ben.emit('game:move', { type: 'fire', x: 0, y: 0 })).ok, false, 'Anna ist dran');
+    // Ohne Zufall liegen die Schiffe untereinander in jeder zweiten Zeile (siehe randomFleet)
+    const targets = boards(ben.state!)[b].ships!.flatMap((ship) => Array.from({ length: ship.size }, (_, i) => ({ x: ship.x + i, y: ship.y })));
+    for (const target of targets) {
+      assert.equal(boards(anna.state!)[b].ships, null, 'bis zum Schluss verdeckt');
+      assert.deepEqual(await anna.emit('game:move', { type: 'fire', ...target }), { ok: true });
+    }
+    const end = await anna.waitFor((s) => s.game.phase === 'finished');
+    assert.equal(end.game.ranking[0].seatId, a);
+    assert.equal(end.game.ranking[0].total, 17);
+    assert.equal(boards(end)[b].ships?.length, 5, 'nach dem Spiel aufgedeckt');
+    assert.equal(boards(await ben.waitFor((s) => s.game.phase === 'finished'))[a].ships?.length, 5);
+  });
+
+  test('ist der Gegner weg, darf niemand für ihn schießen', async () => {
+    const { anna, ben, a, b } = await duel();
+    await anna.emit('game:move', { type: 'ready', seatId: a });
+    await ben.emit('game:move', { type: 'ready', seatId: b });
+    await anna.waitFor((s) => stage(s) === 'battle');
+    assert.deepEqual(await anna.emit('game:move', { type: 'fire', x: 9, y: 9 }), { ok: true });
+    await ben.waitFor((s) => s.game.currentSeatId === b);
+    ben.close();
+    await anna.waitFor((s) => !s.game.seats[1].ownerConnected);
+    assert.equal((await anna.emit('game:move', { type: 'fire', x: 9, y: 8 })).ok, false);
+    assert.deepEqual(await anna.emit('game:end'), { ok: true }, 'die Spielleitung kann beenden');
+  });
+
+  test('gegen den Computer: seine Schiffe bleiben verdeckt, obwohl er am eigenen Gerät sitzt', async () => {
+    const host = await device('host');
+    await host.emit('room:create', { name: 'Anna', game: 'schiffe', mode: 'solo' });
+    await host.waitFor((s) => s.game.seats.length === 2);
+    await host.emit('game:start');
+    const s = await host.waitFor((st) => stage(st) === 'placing');
+    const [me, bot] = s.game.seats;
+    assert.equal(boards(s)[bot.id].ships, null);
+    assert.equal(boards(s)[bot.id].ready, true, 'der Computer ist sofort bereit');
+    assert.equal(boards(s)[me.id].ships?.length, 5);
+    assert.equal((await host.emit('game:move', { type: 'shuffle', seatId: bot.id })).ok, false);
   });
 });
