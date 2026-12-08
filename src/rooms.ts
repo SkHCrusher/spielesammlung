@@ -48,7 +48,7 @@ const publicIds = new Map<string, string>();
 export function publicId(clientId: string): string {
   let id = publicIds.get(clientId);
   if (!id) {
-    id = createHash('sha256').update(ID_SALT).update(clientId).digest('base64url').slice(0, 16);
+    id = createHash('sha256').update(ID_SALT).update(clientId).digest('hex').slice(0, 16);
     if (publicIds.size > 50_000) publicIds.clear();
     publicIds.set(clientId, id);
   }

@@ -198,6 +198,8 @@ describe('Münzschieber im Browser', () => {
     // Stellung des Schiebers aus der Uhr des Geräts (so zeichnet der Client) und Prüfsumme der Münzfläche
     // unterhalb der Zielhilfe (die sieht nur, wer dran ist)
     const look = (page: Page) => page.evaluate(() => {
+      // frisch zeichnen lassen: Seiten im Hintergrund zeichnen sonst seltener neu (Safari)
+      window.dispatchEvent(new Event('resize'));
       const canvas = document.getElementById('ms-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
       const column = ctx.getImageData(Math.round(canvas.width * 0.03), 0, 1, canvas.height).data;

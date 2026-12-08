@@ -536,6 +536,9 @@
     });
   }
 
+  // Höhe hängt auch am Fenster (Hoch-/Querformat) – dann neu einpassen und zeichnen
+  window.addEventListener('resize', () => resize());
+
   // ---- Modul -------------------------------------------------------------------------------------
 
   Sammlung.registerGame({
