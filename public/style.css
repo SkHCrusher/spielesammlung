@@ -326,7 +326,8 @@ input::placeholder { color: #5f6878; }
 .sync-veil { display: none; }
 body.syncing[data-view="play"] .sync-veil,
 body.syncing[data-view="lobby"] .sync-veil {
-  display: flex; position: absolute; inset: 0; z-index: 5;
+  /* über klebenden Leisten der Spiele (z-index 5); wo der Schleier liegt, bestimmt das Spiel */
+  display: flex; position: absolute; inset: 0; z-index: 7;
   align-items: center; justify-content: center; gap: 10px;
   border-radius: inherit; background: rgba(8, 12, 18, .62); backdrop-filter: blur(2px);
   color: var(--text); font-weight: 700;

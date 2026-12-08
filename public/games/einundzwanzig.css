@@ -25,7 +25,7 @@
 /* ---- Tisch ------------------------------------------------------------------------------------ */
 .ez-layout { position: relative; display: grid; gap: 12px; max-width: 760px; margin: 0 auto; }
 /* „Verbinde …“ deckt das ganze Spiel ab (über der klebenden Bedienleiste); Hinweis oben im Bild */
-.ez-layout > .sync-veil { z-index: 7; align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 26px; }
+.ez-layout > .sync-veil { align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 26px; }
 .ez-table {
   position: relative; border-radius: 26px; padding: 16px 12px 14px;
   background:

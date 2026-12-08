@@ -5,6 +5,7 @@ Antworten und UI-Texte auf Deutsch.
 
 - Spiellogik gehört auf den Server (`src/`); der Client in `public/` zeigt nur an und sendet Aktionen.
 - Neue Spiele bauen auf der Raumverwaltung in `src/rooms.ts` auf.
+- Styles zentral in `public/style.css`; `public/games/<spiel>.css` nur für Spieleigenes und bewusste Abweichungen.
 - Eigene Spielnamen und eigenes Design verwenden: keine geschützten Markennamen oder Originalgestaltung
   bekannter Spiele (z. B. das Würfelspiel als eigenes „Würfelspiel“ mit eigenem Namen, nicht „Kniffel“).
 - Vor dem Commit: `npm run typecheck` und `npm test` (schnell). Browser-Tests nur gezielt für das Geänderte

@@ -86,5 +86,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
    Optional: Einstellungen für die Lobby (`SettingSpec`), vorzeitiges Ende (`onEnd`), gleichzeitige Züge (`actingSeat`).
 3. `public/games/<spiel>.js` mit `Sammlung.registerGame({ id, title, art, rules, mount, render })` und
    `public/games/<spiel>.css` mit den Farben unter `[data-game="<spiel>"]`; beides in `index.html` einbinden.
+   Gemeinsames (Knöpfe, Dialoge, „Verbinde …“-Schleier, Kopfzeile) steht zentral in `public/style.css`;
+   in die Spiel-CSS kommt nur, was es dort so nicht gibt oder bewusst abweicht.
    Optional im Modul: `modeTexts`, `soloHint`, `unit` (z. B. „Punkte“), `formatTotal` (Beträge formatieren, z. B. Euro), `rankingDetail`.
 4. Tests für Regeln und Computer-Gegner schreiben; Browser-Tests als `test/e2e/<spiel>….e2e.test.ts`.
