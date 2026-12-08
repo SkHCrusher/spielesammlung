@@ -50,6 +50,7 @@ export const GAMES: Record<string, GameDefinition> = {
     players: { min: 1, max: 6 },
     duration: '10–20 Min.',
     modes: MODES,
+    soloBots: 0,
     create: (random) => new MuenzschieberGame(random),
   },
 };

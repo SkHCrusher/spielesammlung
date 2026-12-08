@@ -168,6 +168,22 @@ describe('Münzschieber: Ablauf', () => {
     assert.equal(v.ranking.find((r) => r.seatId === seatId(game))!.total, v.players[seatId(game)].coins);
   });
 
+  test('Spieldauer „Offen“: keine Rundengrenze – Schluss, wenn die Münzen alle sind', () => {
+    const game = startedGame(['Anna'], { rounds: 0 });
+    game.setCoins([]);
+    for (let turn = 0; turn < 7; turn++) for (let d = 0; d < DROPS_PER_TURN; d++) assert.equal(drop(game, 0.5), null);
+    let v = view(game);
+    assert.equal(v.phase, 'playing', 'nach 7 Runden geht es weiter');
+    assert.equal(v.rounds, 0);
+    assert.equal(v.round, 8);
+    game.setCoins([]);
+    game.setSupply(seatId(game), 1);
+    assert.equal(drop(game, 0.5), null); // letzte Münze, leere Fläche → nichts zurück
+    v = view(game);
+    assert.equal(v.phase, 'finished');
+    assert.equal(v.ranking.length, 1);
+  });
+
   test('ohne Münzen setzt man aus; haben alle keine mehr, ist Schluss', () => {
     const game = startedGame(['Anna', 'Ben']);
     game.setSupply(seatId(game, 1), 0);

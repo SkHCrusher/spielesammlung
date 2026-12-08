@@ -411,7 +411,7 @@
   function drawFoot() {
     const parts = [];
     if (room.game.phase === 'playing') {
-      parts.push(`Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}`);
+      parts.push(game.rounds > 0 ? `Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}` : `Runde ${game.round} · Spieldauer offen`);
       parts.push(`Gold zählt ${game.goldValue}`);
     }
     let html = parts.join(' · ');
@@ -481,10 +481,14 @@
     art: '<span class="ms-art"><i></i><i class="g"></i><i></i></span>',
     rules: RULES,
     unit: 'Münzen',
-    soloHint: 'Du spielst gegen einen Computer am selben Automaten.',
+    soloHint: 'Du allein am Automaten – Computer-Mitspieler kannst du dazuholen.',
     modeTexts: {
       solo: {
-        lobbyLead: 'Du und ein Computer am selben Automaten. Weitere Computer kannst du dazuholen.',
+        title: 'Alleine spielen',
+        lobbyTitle: 'Alleine spielen',
+        icon: Sammlung.ALONE_ICON,
+        text: 'Du allein am Automaten – Computer-Mitspieler auf Wunsch.',
+        lobbyLead: 'Du spielst allein am Automaten. Computer-Mitspieler kannst du dazuholen.',
       },
       local: {
         lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen – ihr werft reihum am selben Automaten ein.',

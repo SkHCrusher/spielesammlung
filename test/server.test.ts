@@ -516,6 +516,8 @@ describe('Spielarten', () => {
   test('Münzschieber: drei Einwürfe, dann wirft der Computer selbst ein und gibt den Zug zurück', async () => {
     const d = await fastDevice();
     await d.emit('room:create', { game: 'muenzschieber', mode: 'solo', name: 'Tobi' });
+    await d.waitFor((st) => st.game.seats.length === 1); // alleine spielen: zunächst ohne Computer
+    assert.deepEqual(await d.emit('game:addBot'), { ok: true });
     await d.waitFor((st) => st.game.seats.length === 2);
     assert.deepEqual(await d.emit('game:start'), { ok: true });
     type Drop = { seq: number; seatId: string; gain: number; recording: { frames: number[][] } };

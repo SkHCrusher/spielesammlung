@@ -28,6 +28,8 @@ const SETTINGS: readonly SettingSpec[] = [
       { value: 5, label: '5 Runden' },
       { value: 10, label: '10 Runden' },
       { value: 15, label: '15 Runden' },
+      // Offen: keine feste Rundenzahl – Schluss, wenn alle Münzen weg sind oder die Spielleitung beendet.
+      { value: 0, label: 'Offen' },
     ],
     default: 5,
   },
@@ -177,7 +179,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.nextTurn();
     if (this.current === 0) {
       this.round++;
-      if (this.round > (this.settings.rounds ?? 5)) this.phase = 'finished';
+      const rounds = this.settings.rounds ?? 5;
+      if (rounds > 0 && this.round > rounds) this.phase = 'finished';
     }
   }
 

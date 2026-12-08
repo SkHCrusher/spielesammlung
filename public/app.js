@@ -8,6 +8,9 @@ window.Sammlung = (() => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const COLORS = ['#f6c453', '#5ec8f2', '#f2708a', '#7ee0a1', '#b892ff', '#ff9f5a'];
 
+  /** Symbol für „alleine spielen“ (eine Person) – für Spiele, deren Solo ohne Computer-Gegner startet. */
+  const ALONE_ICON = '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/>';
+
   const MODES = {
     solo: {
       title: 'Gegen den Computer',
@@ -150,6 +153,7 @@ window.Sammlung = (() => {
         }
       } catch { /* abgebrochen */ }
     },
+    ALONE_ICON,
     showFinish,
     /** Spielmodule melden damit, dass ihre Animation fertig ist (siehe holdFinish). */
     finishReady: () => maybeShowFinish(),
@@ -249,13 +253,13 @@ window.Sammlung = (() => {
     const modes = info?.modes ?? ['local'];
     $('modes').innerHTML = modes.map((mode) => `
       <button class="mode" data-mode="${mode}" type="button">
-        <span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MODES[mode].icon}</svg></span>
-        <span class="mode-text"><strong>${MODES[mode].title}</strong><span>${modeText(gameId, mode, 'text')}</span></span>
+        <span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${modeText(gameId, mode, 'icon')}</svg></span>
+        <span class="mode-text"><strong>${modeText(gameId, mode, 'title')}</strong><span>${modeText(gameId, mode, 'text')}</span></span>
         <span class="mode-go" aria-hidden="true">→</span>
       </button>`).join('');
   }
 
-  /** Texte einer Spielart – ein Spiel kann sie anpassen (module.modeTexts). */
+  /** Texte einer Spielart (title, text, lobbyTitle, lobbyLead, icon) – ein Spiel kann sie anpassen (module.modeTexts). */
   function modeText(gameId, mode, key) {
     return games[gameId]?.modeTexts?.[mode]?.[key] ?? MODES[mode][key];
   }
@@ -371,10 +375,9 @@ window.Sammlung = (() => {
 
   function renderLobby(state) {
     const game = state.game;
-    const mode = MODES[state.mode];
     const info = catalog.find((g) => g.id === state.type);
     $('lobby-game').textContent = info?.title ?? '';
-    $('lobby-title').textContent = mode.lobbyTitle;
+    $('lobby-title').textContent = modeText(state.type, state.mode, 'lobbyTitle');
     $('lobby-lead').textContent = modeText(state.type, state.mode, 'lobbyLead');
 
     const online = state.mode === 'online';
@@ -410,7 +413,7 @@ window.Sammlung = (() => {
     $('add-seat').hidden = full || solo;
     $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
     $('add-bot').hidden = full || !host;
-    $('add-bot').lastChild.textContent = solo ? ' Noch ein Computer' : ' Computer dazu';
+    $('add-bot').lastChild.textContent = solo && game.seats.some((s) => s.bot) ? ' Noch ein Computer' : ' Computer dazu';
     $('shuffle').hidden = n < 2 || !host;
     $('start').hidden = !host;
     renderSettings(game, host);

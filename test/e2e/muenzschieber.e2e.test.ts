@@ -34,24 +34,29 @@ const coinsOf = async (page: Page, name: string) =>
   Number(await page.locator('.ms-player', { hasText: name }).locator('.ms-pcoins b').textContent());
 
 describe('Münzschieber im Browser', () => {
-  test('Regal → Spielseite → gegen den Computer: Automat, Spieler und Einwerfen', async () => {
+  test('Regal → Spielseite → alleine spielen: Automat, Spieler und Einwerfen', async () => {
     const page = await phone();
     await page.goto(env.url);
     await page.click('#shelf .box[data-game="muenzschieber"]');
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.match(await page.textContent('#game-title') ?? '', /Münzschieber/);
+    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Alleine spielen/);
     await page.click('#modes [data-mode="solo"]');
     await page.fill('#name-input', 'Anna');
     await page.press('#name-input', 'Enter');
     await page.locator('#lobby:not([hidden])').waitFor();
-    assert.equal(await page.locator('#seat-list .seat').count(), 2, 'ein Computer spielt mit');
+    assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
+    assert.equal(await page.locator('#seat-list .seat').count(), 1, 'allein – ohne Computer');
+    assert.match(await page.textContent('#add-bot') ?? '', /Computer dazu/);
     assert.equal(await page.textContent('#lobby-settings .on'), '5 Runden');
+    await page.click('#lobby-settings [data-value="0"]');
+    await page.locator('#lobby-settings .on', { hasText: 'Offen' }).waitFor();
     await startGame(page);
     await page.locator('[data-drop]').waitFor();
     assert.ok(await page.locator('#ms-canvas').isVisible());
     assert.equal(await coinsOf(page, 'Anna'), 20);
     assert.equal(await page.locator('.ms-pips i').count(), 3);
-    assert.match(await page.textContent('#ms-foot') ?? '', /Runde 1 von 5 · Gold zählt 5/);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Runde 1 · Spieldauer offen · Gold zählt 5/);
     assert.deepEqual(page.errors, []);
   });
 
@@ -88,6 +93,8 @@ describe('Münzschieber im Browser', () => {
   test('Computer wirft nach drei Würfen selbst ein, dann ist man wieder dran', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'solo', 'muenzschieber');
+    await page.click('#add-bot');
+    await page.locator('#seat-list .seat').nth(1).waitFor();
     await startGame(page);
     const game = await machine(page);
     game.forceGold(false, false, false, false, false, false);
