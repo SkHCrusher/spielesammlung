@@ -377,3 +377,11 @@ body.syncing[data-view="lobby"] .sync-veil {
   .podium { gap: 6px; }
   .podium li { padding: 7px 12px; }
 }
+
+/* ---- Querformat auf Handys: flache Kopfzeile, wenig Rand ------------------------------------ */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .topbar { padding-top: max(5px, env(safe-area-inset-top)); padding-bottom: 5px; }
+  .icon-btn { width: 32px; height: 32px; }
+  .chip { padding: 5px 10px; }
+  body[data-view="play"] main { padding-top: 10px; }
+}

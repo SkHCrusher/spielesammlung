@@ -306,9 +306,7 @@
         if (!isRolling()) {
           clearInterval(rollTimer);
           rollTimer = null;
-          if (t.dice.every((d) => d === t.dice[0]) && game.turn === t) {
-            app.toast(`🎉 Fünferpasch für ${app.seatName(t.seatId)}!`, 'party', 3200);
-          }
+          if (t.dice.every((d) => d === t.dice[0]) && game.turn?.rollSeq === t.rollSeq) celebrate(t.seatId);
         }
         if (game) draw();
       }, 80);
@@ -334,6 +332,52 @@
       }
       lastTurnSeat = t.seatId;
     }
+  }
+
+  // ---- Fünferpasch-Feier: Würfel hüpfen, großer Schriftzug, Konfetti --------------------------
+
+  function celebrate(seatId) {
+    app.toast(`🎉 Fünferpasch für ${app.seatName(seatId)}!`, 'party', 3200);
+    navigator.vibrate?.([40, 60, 40, 60, 120]);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const dice = $('dice');
+    dice.classList.remove('cheer');
+    void dice.offsetWidth; // Animation neu starten
+    dice.classList.add('cheer');
+    setTimeout(() => dice.classList.remove('cheer'), 1400);
+
+    const felt = $('felt');
+    felt.querySelector('.jackpot')?.remove();
+    const banner = document.createElement('div');
+    banner.className = 'jackpot';
+    banner.setAttribute('aria-hidden', 'true');
+    banner.innerHTML = '<span>Fünferpasch!</span>';
+    felt.append(banner);
+    setTimeout(() => banner.remove(), 2200);
+
+    const colors = ['#f6c453', '#5ec8f2', '#f2708a', '#7ee0a1', '#b892ff', '#ff9f5a', '#ffffff'];
+    const layer = document.createElement('div');
+    layer.className = 'confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    const rect = felt.getBoundingClientRect();
+    layer.style.setProperty('--ox', `${rect.left + rect.width / 2}px`);
+    layer.style.setProperty('--oy', `${rect.top + rect.height * 0.4}px`);
+    for (let i = 0; i < 60; i++) {
+      const piece = document.createElement('i');
+      const angle = Math.random() * Math.PI * 2;
+      const power = 120 + Math.random() * 220;
+      piece.style.setProperty('--dx', `${Math.cos(angle) * power}px`);
+      piece.style.setProperty('--dy', `${Math.sin(angle) * power - 160}px`);
+      piece.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+      piece.style.setProperty('--delay', `${Math.random() * 120}ms`);
+      piece.style.setProperty('--dur', `${1300 + Math.random() * 900}ms`);
+      piece.style.background = colors[i % colors.length];
+      if (i % 3 === 0) piece.style.borderRadius = '50%';
+      layer.append(piece);
+    }
+    document.body.append(layer);
+    setTimeout(() => layer.remove(), 2600);
   }
 
   // ---- Eingaben ----------------------------------------------------------------------------------

@@ -219,6 +219,60 @@ describe('Würfelglück im Browser', () => {
     assert.equal((await page.request.get(url() + touchIcon)).status(), 200);
   });
 
+  test('Fünferpasch: Feier mit hüpfenden Würfeln, Schriftzug und Konfetti', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await startGame(page);
+    await roll(page, [3, 3, 3, 3, 3]);
+    await page.locator('#felt .jackpot').waitFor();
+    assert.equal(await page.isVisible('#dice.cheer'), true, 'Würfel hüpfen');
+    assert.ok(await page.locator('.confetti i').count() >= 40, 'Konfetti');
+    assert.match(await page.textContent('#toast') ?? '', /Fünferpasch für Anna/);
+    // räumt sich selbst wieder auf, Spiel bleibt bedienbar
+    await page.locator('.confetti').waitFor({ state: 'detached', timeout: 5000 });
+    await page.locator('#felt .jackpot').waitFor({ state: 'detached' });
+    await page.click('#sheet [data-pick="fuenferpasch"]');
+    await page.click('#confirm-ok');
+    await page.locator('#sheet td.val', { hasText: '50' }).waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Fünferpasch bei „Bewegung reduzieren“: nur der Hinweis', async () => {
+    const page = await phone({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
+    await createRoom(page, 'Anna', 'local');
+    await startGame(page);
+    await roll(page, [2, 2, 2, 2, 2]);
+    await page.locator('#toast', { hasText: 'Fünferpasch für Anna' }).waitFor();
+    assert.equal(await page.locator('.confetti, #felt .jackpot').count(), 0);
+  });
+
+  test('Querformat (iPhone 17 Pro, mit Safari-Leisten): Tisch links, Bogen rechts, Würfeln immer sichtbar', async () => {
+    const page = await phone({ ...devices['iPhone 17 Pro landscape'], viewport: { width: 756, height: 300 } });
+    await createRoom(page, 'Anna', 'local');
+    for (const name of ['Ben', 'Carla']) await addSeat(page, name);
+    await startGame(page);
+    await roll(page, [4, 4, 1, 2, 6]);
+    const visible = (sel: string) => page.$eval(sel, (el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+    });
+    assert.ok(await visible('#roll'), 'Würfeln-Knopf ohne Scrollen sichtbar');
+    for (let i = 0; i < 5; i++) assert.ok(await visible(`#dice [data-die="${i}"]`), `Würfel ${i + 1} sichtbar`);
+    const felt = (await page.locator('#felt').boundingBox())!;
+    const sheet = (await page.locator('#sheet').boundingBox())!;
+    assert.ok(sheet.x >= felt.x + felt.width - 1, 'Bogen steht rechts neben dem Tisch');
+    // Beim Scrollen durch den Bogen bleibt der Tisch stehen
+    await page.locator('#sheet [data-pick="chance"]').scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(() => window.scrollY) > 100);
+    assert.ok(await visible('#roll'), 'Würfeln-Knopf bleibt beim Scrollen sichtbar');
+    await page.click('#sheet [data-pick="chance"]');
+    await page.click('#confirm-ok');
+    await page.locator('#turn-banner', { hasText: 'Ben ist dran' }).waitFor();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.ok(overflow <= 0, `seitlicher Überlauf ${overflow}px`);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Raumcode auf der Startseite eingeben', async () => {
     const host = await phone();
     await createRoom(host, 'Hanna');
