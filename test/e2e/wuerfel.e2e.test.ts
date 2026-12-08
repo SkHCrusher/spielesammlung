@@ -178,7 +178,7 @@ describe('Würfelglück im Browser', () => {
 
     const ben = await phone(devices['Pixel 7']);
     await ben.goto(anna.url());
-    assert.equal(await ben.isVisible('#invite-panel'), true);
+    await ben.locator('#invite-panel:not([hidden])').waitFor();
     assert.match(new URL(anna.url()).pathname, /^\/wuerfel$/);
     await ben.fill('#invite-name', 'Ben');
     await ben.press('#invite-name', 'Enter');
@@ -190,7 +190,7 @@ describe('Würfelglück im Browser', () => {
     await ben.click('#start');
     await anna.locator('#play:not([hidden]) #felt').waitFor();
     await ben.locator('#play:not([hidden]) #felt').waitFor();
-    assert.equal(await ben.isDisabled('#roll'), true, 'Ben ist nicht dran');
+    await ben.locator('#roll[disabled]').waitFor(); // Ben ist nicht dran
     assert.match(await ben.textContent('#table-hint') ?? '', /Anna ist am Zug/);
 
     await roll(anna, [2, 2, 3, 3, 3]);
@@ -203,13 +203,13 @@ describe('Würfelglück im Browser', () => {
     // Oma sitzt an Annas Handy → Anna darf weiter, mit Hinweis zum Weitergeben
     await anna.locator('#turn-banner', { hasText: 'Oma ist dran' }).waitFor();
     assert.match(await anna.textContent('#turn-banner') ?? '', /Oma ist dran.*Handy weitergeben/s);
-    assert.equal(await anna.isEnabled('#roll'), true);
+    await anna.locator('#roll:not([disabled])').waitFor();
     await roll(anna, [1, 1, 1, 1, 2]);
     await scoreVia(anna, 'einser');
 
     // Jetzt Ben
     await ben.waitForFunction(() => !(document.getElementById('roll') as HTMLButtonElement).disabled);
-    assert.equal(await anna.isDisabled('#roll'), true);
+    await anna.locator('#roll[disabled]').waitFor();
     assert.match(await anna.textContent('#players-strip') ?? '', /Anna\s*25.*Oma\s*4.*Ben\s*0/s);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
