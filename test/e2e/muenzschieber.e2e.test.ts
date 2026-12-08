@@ -40,14 +40,15 @@ describe('Münzschieber im Browser', () => {
     await page.click('#shelf .box[data-game="muenzschieber"]');
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.match(await page.textContent('#game-title') ?? '', /Münzschieber/);
-    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Alleine spielen/);
-    await page.click('#modes [data-mode="solo"]');
+    assert.match(await page.textContent('#modes [data-mode="alone"]') ?? '', /Alleine spielen/);
+    assert.match(await page.textContent('#modes [data-mode="solo"]') ?? '', /Gegen den Computer/);
+    await page.click('#modes [data-mode="alone"]');
     await page.fill('#name-input', 'Anna');
     await page.press('#name-input', 'Enter');
     await page.locator('#lobby:not([hidden])').waitFor();
     assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
     assert.equal(await page.locator('#seat-list .seat').count(), 1, 'allein – ohne Computer');
-    assert.match(await page.textContent('#add-bot') ?? '', /Computer dazu/);
+    assert.equal(await page.locator('#add-bot').isVisible(), false, 'allein heißt allein');
     assert.match(await page.textContent('#lobby-settings') ?? '', /Runden/);
     assert.equal(await page.textContent('#lobby-settings .on'), '5');
     await page.click('#lobby-settings [data-value="0"]');
@@ -120,8 +121,7 @@ describe('Münzschieber im Browser', () => {
 
   test('Computer wirft nach drei Würfen selbst ein, dann ist man wieder dran', async () => {
     const page = await phone();
-    await createRoom(page, 'Anna', 'solo', 'muenzschieber');
-    await page.click('#add-bot');
+    await createRoom(page, 'Anna', 'solo', 'muenzschieber'); // gegen den Computer: einer sitzt schon da
     await page.locator('#seat-list .seat').nth(1).waitFor();
     await startGame(page);
     const game = await machine(page);

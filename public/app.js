@@ -12,6 +12,13 @@ window.Sammlung = (() => {
   const ALONE_ICON = '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.2-3.6 3.8-5.5 7-5.5s5.8 1.9 7 5.5"/>';
 
   const MODES = {
+    alone: {
+      title: 'Alleine spielen',
+      text: 'Nur du – in Ruhe und im eigenen Tempo.',
+      lobbyTitle: 'Alleine spielen',
+      lobbyLead: 'Du spielst allein.',
+      icon: ALONE_ICON,
+    },
     solo: {
       title: 'Gegen den Computer',
       text: 'Du gegen Computer-Gegner – jederzeit, ohne zu warten.',
@@ -434,10 +441,11 @@ window.Sammlung = (() => {
     }).join('') || '<li class="seat empty">Noch niemand dabei – tragt unten eure Namen ein.</li>';
 
     const full = n >= game.maxSeats;
-    const solo = state.mode === 'solo';
+    const alone = state.mode === 'alone';
+    const solo = state.mode === 'solo' || alone;
     $('add-seat').hidden = full || solo;
     $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
-    $('add-bot').hidden = full || !host;
+    $('add-bot').hidden = full || !host || alone;
     $('add-bot').lastChild.textContent = solo && game.seats.some((s) => s.bot) ? ' Noch ein Computer' : ' Computer dazu';
     $('shuffle').hidden = n < 2 || !host;
     $('start').hidden = !host;

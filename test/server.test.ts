@@ -133,7 +133,7 @@ describe('Spieleregal', () => {
     assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
-    assert.deepEqual(games[0].modes, ['solo', 'local', 'online']);
+    assert.deepEqual(games[0].modes, ['alone', 'solo', 'local', 'online']);
     assert.deepEqual(games[0].players, { min: 1, max: 6 });
   });
 
@@ -407,11 +407,26 @@ describe('Einundzwanzig über den Server', () => {
     assert.deepEqual(done.game.ranking.map((r) => r.total), [75, 75], 'Einsatz zurück');
   });
 
-  test('gegen den Computer: nur du gegen den Geber, kein Computer-Mitspieler', async () => {
+  test('alleine: nur du gegen den Geber – Mitspieler gibt es hier nicht', async () => {
     const host = await device('host');
-    await host.emit('room:create', { name: 'Anna', game: 'einundzwanzig', mode: 'solo' });
+    await host.emit('room:create', { name: 'Anna', game: 'einundzwanzig', mode: 'alone' });
     const s = await host.waitFor((st) => st.game.seats.length === 1);
     assert.equal(s.game.seats[0].bot, false);
+    const alone = { ok: false, error: 'Hier spielst du allein – für Mitspieler wähle eine andere Spielart.' };
+    assert.deepEqual(await host.emit('game:addBot'), alone);
+    assert.deepEqual(await host.emit('game:addSeat', { name: 'Ben' }), alone);
+    const guest = await device('gast');
+    assert.equal((await guest.emit('room:join', { code: s.code, name: 'Ben' })).ok, false, 'niemand kann beitreten');
+    assert.deepEqual(await host.emit('game:start'), { ok: true });
+  });
+
+  test('gegen den Computer: bei jedem Spiel sitzt ein Computer mit am Tisch', async () => {
+    for (const game of ['wuerfel', 'einundzwanzig', 'muenzschieber']) {
+      const host = await device('host');
+      await host.emit('room:create', { name: 'Anna', game, mode: 'solo' });
+      const s = await host.waitFor((st) => st.game.seats.length === 2);
+      assert.deepEqual(s.game.seats.map((seat) => seat.bot), [false, true], game);
+    }
   });
 });
 
@@ -584,8 +599,6 @@ describe('Spielarten', () => {
   test('Münzschieber: drei Einwürfe, dann wirft der Computer selbst ein und gibt den Zug zurück', async () => {
     const d = await fastDevice();
     await d.emit('room:create', { game: 'muenzschieber', mode: 'solo', name: 'Tobi' });
-    await d.waitFor((st) => st.game.seats.length === 1); // alleine spielen: zunächst ohne Computer
-    assert.deepEqual(await d.emit('game:addBot'), { ok: true });
     await d.waitFor((st) => st.game.seats.length === 2);
     assert.deepEqual(await d.emit('game:start'), { ok: true });
     type Drop = { seq: number; seatId: string; gain: number; recording: { frames: number[][] } };

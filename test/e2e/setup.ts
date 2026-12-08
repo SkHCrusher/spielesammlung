@@ -44,7 +44,7 @@ export async function phone(options: BrowserContextOptions): Promise<TestPage> {
   return page;
 }
 
-export type Mode = 'solo' | 'local' | 'online';
+export type Mode = 'alone' | 'solo' | 'local' | 'online';
 
 /** Regal → Würfelglück → Spielart wählen → Einrichtung. Bei „local“ wird `name` als erste Person eingetragen. */
 export async function createRoom(page: Page, name: string, mode: Mode = 'online', game = 'wuerfel') {

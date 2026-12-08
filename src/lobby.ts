@@ -191,7 +191,7 @@ export class Lobby {
 
         const room = this.rooms.create(definition, mode);
         enter(room, name ?? 'Gerät', mode !== 'local');
-        // Gegen den Computer: so viele Computer-Gegner, wie das Spiel vorsieht (Einundzwanzig: keiner – der Geber spielt).
+        // Gegen den Computer: so viele Computer-Mitspieler, wie das Spiel vorsieht. „Alleine“ bleibt allein.
         if (mode === 'solo') for (let i = 0; i < (definition.soloBots ?? 1); i++) room.game.addBot(clientId);
         ack({ ok: true, code: room.code, game: room.type });
         this.broadcast(room);
@@ -249,6 +249,7 @@ export class Lobby {
     };
 
     const NOT_HOST = 'Das kann nur die Spielleitung.';
+    const ALONE = 'Hier spielst du allein – für Mitspieler wähle eine andere Spielart.';
     /** Nur für die Spielleitung. */
     const lead = (handler: (room: Room, payload: Record<string, unknown>) => ActionResult) =>
       roomAction((room, payload) => (this.rooms.canLead(room, clientId) ? handler(room, payload) : NOT_HOST));
@@ -264,10 +265,10 @@ export class Lobby {
       });
 
     Object.assign(handlers, {
-      'game:addSeat': roomAction((room, { name }) => (room.players.has(clientId)
+      'game:addSeat': roomAction((room, { name }) => (room.mode === 'alone' ? ALONE : room.players.has(clientId)
         ? withName(name, (n) => room.game.addSeat(clientId, n))
         : 'Du bist nicht (mehr) in diesem Raum.')),
-      'game:addBot': lead((room) => room.game.addBot(clientId)),
+      'game:addBot': lead((room) => (room.mode === 'alone' ? ALONE : room.game.addBot(clientId))),
       'game:removeSeat': seatAction((room, seatId) => room.game.removeSeat(seatId)),
       'game:renameSeat': seatAction((room, seatId, { name }) => withName(name, (n) => room.game.renameSeat(seatId, n))),
       'game:shuffle': lead((room) => room.game.shuffleSeats()),

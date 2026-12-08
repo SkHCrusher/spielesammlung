@@ -547,14 +547,15 @@
     art: '<span class="ms-art"><i></i><i class="g"></i><i></i></span>',
     rules: RULES,
     unit: 'Münzen',
-    soloHint: 'Du allein am Automaten – Computer-Mitspieler kannst du dazuholen.',
+    soloHint: 'Du allein am Automaten.',
     modeTexts: {
+      alone: {
+        text: 'Du allein am Automaten – so lange du magst.',
+        lobbyLead: 'Du spielst allein am Automaten.',
+      },
       solo: {
-        title: 'Alleine spielen',
-        lobbyTitle: 'Alleine spielen',
-        icon: Sammlung.ALONE_ICON,
-        text: 'Du allein am Automaten – Computer-Mitspieler auf Wunsch.',
-        lobbyLead: 'Du spielst allein am Automaten. Computer-Mitspieler kannst du dazuholen.',
+        text: 'Du und Computer-Gegner am selben Automaten.',
+        lobbyLead: 'Du und ein Computer am selben Automaten. Weitere Computer kannst du dazuholen.',
       },
       local: {
         lobbyLead: 'Tragt alle ein, die an diesem Gerät mitspielen – ihr werft reihum am selben Automaten ein.',
