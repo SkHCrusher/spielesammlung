@@ -45,6 +45,9 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Spieldauer 5/10/15 Runden oder „Offen“ (bis die Münzen alle sind bzw. die Spielleitung beendet); wer keine
   Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen. Solo heißt „Alleine spielen“ (ohne Computer,
   die lassen sich dazuholen).
+- Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
+  dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am
+  Einwurf) – wer die Nachricht später bekommt, steigt entsprechend später ein.
 - Der Schieber läuft ununterbrochen (Uhr auf dem Server, der Client läuft synchron mit). Steht er beim
   Einwurf vorne, landet die Münze auf dem Balken, fährt mit und wird beim Zurückfahren vom Abstreifer
   heruntergestreift; der nächste Hub schiebt sie an.

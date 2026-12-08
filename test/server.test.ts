@@ -531,6 +531,31 @@ describe('Spielarten', () => {
     assert.deepEqual(await d.emit('game:move', { type: 'drop', x: 'mitte' }), { ok: false, error: 'Wohin soll die Münze?' });
   });
 
+  test('Münzschieber online: alle Geräte bekommen dieselbe Lage und dieselbe Aufzeichnung', async () => {
+    const anna = await device();
+    const created = await anna.emit('room:create', { name: 'Anna', game: 'muenzschieber' });
+    const code = (created as { code: string }).code;
+    const ben = await device('gast');
+    assert.deepEqual(await ben.emit('room:join', { code, name: 'Ben' }), { ok: true, code, game: 'muenzschieber' });
+    await anna.waitFor((st) => st.game.seats.length === 2);
+    assert.deepEqual(await anna.emit('game:start'), { ok: true });
+    type Shared = { lastDrop: { seq: number; at: number; recording: { start: number } } | null; coins: number[][]; now: number; players: unknown };
+    for (let i = 1; i <= 3; i++) {
+      assert.deepEqual(await anna.emit('game:move', { type: 'drop', x: 0.2 + i * 0.2 }), { ok: true });
+      const [a, b] = await Promise.all([anna, ben].map((d) => d.waitFor((st) => (st.game as unknown as Shared).lastDrop?.seq === i)));
+      const ga = a.game as unknown as Shared;
+      const gb = b.game as unknown as Shared;
+      // gerechnet wird nur auf dem Server – beide spielen exakt dieselben Bilder ab und landen bei derselben Lage
+      assert.deepEqual(ga.lastDrop, gb.lastDrop);
+      assert.deepEqual(ga.coins, gb.coins);
+      assert.deepEqual(ga.players, gb.players);
+      // gemeinsame Uhr: Einwurf und Ansicht tragen die Serverzeit, der Schieber hängt an ihr
+      assert.ok(Math.abs(ga.lastDrop!.at - Date.now()) < 2000);
+      assert.ok(ga.now >= ga.lastDrop!.at);
+      assert.ok(Math.abs(((ga.lastDrop!.at / 1000) % 2.4) - ga.lastDrop!.recording.start) < 0.01);
+    }
+  });
+
   test('während der Computer dran ist, darf niemand ziehen', async () => {
     const slow = createGameServer({ botDelayMs: 60_000 });
     await new Promise<void>((resolve) => slow.httpServer.listen(0, '127.0.0.1', resolve));

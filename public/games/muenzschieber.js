@@ -42,8 +42,11 @@
   let playing = null; // { drop, coins, start, positions, falls, done }
   let lastSeq = null;
   let raf = 0;
-  /** Uhr des Schiebers: performance.now() zum Hubbeginn – der Schieber läuft ununterbrochen. */
-  let clockBase = null;
+  /**
+   * Abstand der eigenen Uhr zur Serverzeit (performance.now() − Serverzeit). Schieber und Wiedergabe
+   * hängen an der Serverzeit – so sehen alle Geräte im selben Moment dasselbe Bild.
+   */
+  let clockOffset = null;
   let idleRaf = 0;
   let tipShown = false;
   /** Noch nicht gezeigte Veränderungen je Platz (Gewinne, die erst beim Fallen sichtbar werden). */
@@ -183,7 +186,7 @@
     const coins = playing ? playing.view : staticCoins();
     // von unten nach oben; in einer Lage von hinten nach vorne. An der Kante kippeln sie.
     const order = coins.filter((c) => !c.fallen && !c.onBar).sort((p, q) => (p.z - q.z) || (p.y - q.y));
-    const wobble = reduced() ? 0 : Math.sin(performance.now() / 55);
+    const wobble = reduced() ? 0 : Math.sin(serverNow() / 55);
     for (const c of order) {
       const teeter = c.y > b.edge - b.teeter;
       drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, 1, 1, c.z);
@@ -243,22 +246,25 @@
     }
   }
 
-  /** Stellung des Schiebers jetzt (Sekunden im Hub). Ohne Bewegung (reduzierte Animation) steht er hinten. */
-  function phase() {
-    if (playing) return playing.drop.recording.start + playing.t;
-    if (clockBase === null || reduced()) return 0;
-    return ((performance.now() - clockBase) / 1000) % game.board.period;
+  /** Serverzeit jetzt (ms), geschätzt. */
+  function serverNow() {
+    return performance.now() - (clockOffset ?? 0);
   }
 
-  /** Uhr nach dem Server stellen – nur bei merklicher Abweichung, damit der Schieber nicht ruckt. */
-  function syncClock(serverPhase) {
-    const period = game.board.period;
-    const base = performance.now() - serverPhase * 1000;
-    if (clockBase !== null) {
-      const off = (((base - clockBase) / 1000) % period + period) % period;
-      if (Math.min(off, period - off) < 0.25) return;
-    }
-    clockBase = base;
+  /** Stellung des Schiebers jetzt (Sekunden im Hub). Ohne Bewegung (reduzierte Animation) steht er hinten. */
+  function phase() {
+    if (clockOffset === null || reduced()) return 0;
+    return (serverNow() / 1000) % game.board.period;
+  }
+
+  /**
+   * Uhr nach dem Server stellen: jede Ansicht trägt die Serverzeit. Unterwegs vergeht etwas Zeit, die
+   * Schätzung ist also nie zu klein – die kleinste ist die beste. (Darf langsam wieder wachsen, falls
+   * die Uhren auseinanderlaufen.)
+   */
+  function syncClock(serverTime) {
+    const offset = performance.now() - serverTime;
+    clockOffset = clockOffset === null ? offset : Math.min(offset, clockOffset + 1);
   }
 
   /** Läuft, solange der Automat zu sehen ist: der Schieber fährt immer vor und zurück. */
@@ -319,10 +325,8 @@
     const fallAt = new Map(rec.falls.map((f) => [f.id, f]));
     playing = {
       drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
-      start: performance.now(), t: 0, view: still, fallen: [], counted: new Set(),
+      t: 0, view: still, fallen: [], counted: new Set(),
     };
-    // Der Schieber läuft ab hier mit der Aufzeichnung – und danach nahtlos weiter
-    clockBase = playing.start - rec.start * 1000;
     if (reduced()) {
       finishPlaying();
       return;
@@ -332,12 +336,13 @@
     raf = requestAnimationFrame(tick);
   }
 
-  function tick(now) {
+  function tick() {
     if (!playing) return;
     const b = game.board;
     const p = playing;
-    // Der Zeitstempel des Bildes kann minimal vor dem Start liegen – nie negativ werden
-    p.t = Math.max(0, (now - p.start) / 1000);
+    // Zeit seit dem Einwurf nach Serveruhr: alle Geräte zeigen im selben Moment dasselbe Bild.
+    // Wer die Nachricht später bekommt, steigt entsprechend später ein.
+    p.t = Math.max(0, (serverNow() - p.drop.at) / 1000);
     const pos = p.t * b.fps;
     const i = Math.min(p.frames.length - 1, Math.floor(pos));
     const j = Math.min(p.frames.length - 1, i + 1);
@@ -565,11 +570,11 @@
       app = appRef;
       room = state;
       game = state.game;
+      if (typeof game.now === 'number') syncClock(game.now);
       const d = game.lastDrop;
       if (d && lastSeq !== null && d.seq !== lastSeq) enqueue(d, game.coins);
       lastSeq = d ? d.seq : (lastSeq ?? 0);
       if (!size.w) resize();
-      if (!playing && !queue.length && game.clock !== undefined) syncClock(game.clock);
       if (!playing) paint();
       idle();
       drawPlayers();
@@ -590,7 +595,7 @@
     reset() {
       cancelAnimationFrame(raf);
       cancelAnimationFrame(idleRaf);
-      clockBase = null;
+      clockOffset = null;
       game = null;
       queue = [];
       playing = null;

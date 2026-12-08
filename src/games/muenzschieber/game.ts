@@ -51,6 +51,8 @@ interface LastDrop {
   /** Gewinn dieses Einwurfs (Gold zählt 5). */
   gain: number;
   lost: number;
+  /** Serverzeit (ms) des Einwurfs – daran hängen alle Geräte die Wiedergabe, damit alle dasselbe Bild sehen. */
+  at: number;
   recording: Recording;
 }
 
@@ -62,6 +64,8 @@ export interface MuenzschieberView {
   };
   /** Stellung des Schiebers jetzt (Sekunden im Hub) – er läuft ununterbrochen. */
   clock: number;
+  /** Serverzeit (ms) dieser Ansicht: der Client gleicht seine Uhr damit ab (Schieber = Zeit modulo Hub). */
+  now: number;
   round: number;
   rounds: number;
   perTurn: number;
@@ -213,10 +217,11 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     const x = clampDrop(rawX);
     const gold = this.forcedGold.length > 0 ? this.forcedGold.shift()! : this.random(0, GOLD_CHANCE) === 0;
     p.coins--;
+    const at = this.now();
     const start = this.clock();
     this.coins.push({ id: this.nextId++, x, y: DROP_Y, vx: 0, vy: 0, gold, onBar: landsOnBar(start) });
     const { falls, recording } = simulate(this.coins, true, start);
-    this.busyUntil = this.now() + ((recording!.frames.length - 1) / FPS) * 1000;
+    this.busyUntil = at + ((recording!.frames.length - 1) / FPS) * 1000;
     let gain = 0;
     let lost = 0;
     for (const f of falls) {
@@ -225,7 +230,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     }
     p.coins += gain;
     p.won += gain;
-    this.lastDrop = { seq: ++this.dropSeq, seatId: seat.id, x, gold, gain, lost, recording: recording! };
+    this.lastDrop = { seq: ++this.dropSeq, seatId: seat.id, x, gold, gain, lost, at, recording: recording! };
     this.dropsLeft--;
     if (this.dropsLeft <= 0 || p.coins <= 0) {
       this.advance();
@@ -268,6 +273,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
         dropMin: DROP_MIN, dropMax: DROP_MAX, dropY: DROP_Y, teeter: TEETER,
       },
       clock: Math.round(this.clock() * 1000) / 1000,
+      now: this.now(),
       round: this.round,
       rounds: this.settings.rounds ?? 5,
       perTurn: DROPS_PER_TURN,

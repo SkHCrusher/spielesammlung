@@ -184,6 +184,61 @@ describe('Münzschieber im Browser', () => {
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
+  test('online: alle Geräte zeigen im selben Moment dasselbe Bild', async () => {
+    const anna = await phone();
+    await createRoom(anna, 'Anna', 'online', 'muenzschieber');
+    const ben = await phone(); // gleiches Gerät → gleiche Bildgröße, Bilder direkt vergleichbar
+    await ben.goto(anna.url());
+    await ben.fill('#invite-name', 'Ben');
+    await ben.press('#invite-name', 'Enter');
+    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await anna.click('#start');
+    await anna.locator('[data-drop]').waitFor();
+    await ben.locator('.ms-wait', { hasText: 'Anna wirft ein' }).waitFor();
+    // Stellung des Schiebers aus der Uhr des Geräts (so zeichnet der Client) und Prüfsumme der Münzfläche
+    // unterhalb der Zielhilfe (die sieht nur, wer dran ist)
+    const look = (page: Page) => page.evaluate(() => {
+      const canvas = document.getElementById('ms-canvas') as HTMLCanvasElement;
+      const ctx = canvas.getContext('2d')!;
+      const column = ctx.getImageData(Math.round(canvas.width * 0.03), 0, 1, canvas.height).data;
+      let rows = 0;
+      while (rows < canvas.height && column[rows * 4] > column[rows * 4 + 2]) rows++;
+      const top = Math.round(canvas.height * 0.56);
+      const field = ctx.getImageData(0, top, canvas.width, canvas.height - top).data;
+      let sum = 0;
+      for (let i = 0; i < field.length; i += 4) sum = (sum * 31 + field[i] + field[i + 1] * 3 + field[i + 2] * 7) % 2147483647;
+      return { bar: rows / canvas.height, sum, size: canvas.width };
+    });
+    const both = () => Promise.all([look(anna), look(ben)]);
+    // Schieber läuft auf beiden Geräten gleich (auch ohne Einwurf)
+    for (let i = 0; i < 6; i++) {
+      const [a, b] = await both();
+      assert.equal(a.size, b.size);
+      assert.ok(Math.abs(a.bar - b.bar) < 0.03, `Schieber bei Anna ${a.bar.toFixed(3)}, bei Ben ${b.bar.toFixed(3)}`);
+      await anna.waitForTimeout(230);
+    }
+    const [a0, b0] = await both();
+    assert.equal(a0.sum, b0.sum, 'gleiche Münzen vor dem Einwurf');
+    const game = await machine(anna);
+    game.forceGold(false, true);
+    for (const at of [0.35, 0.7]) {
+      const box = (await anna.locator('#ms-canvas').boundingBox())!;
+      await anna.mouse.click(box.x + box.width * at, box.y + box.height * 0.5);
+      await anna.click('[data-drop]');
+      // mitten in der Wiedergabe: der Schieber steht bei beiden an derselben Stelle
+      await anna.waitForTimeout(700);
+      const [a, b] = await both();
+      assert.ok(Math.abs(a.bar - b.bar) < 0.03, `Wiedergabe: Anna ${a.bar.toFixed(3)}, Ben ${b.bar.toFixed(3)}`);
+      await settled(anna);
+      await ben.waitForFunction((n) => document.querySelectorAll('.ms-pips i.used').length === n, at === 0.35 ? 1 : 2);
+      await anna.waitForTimeout(600); // letzte Fall-Animation
+      const [a1, b1] = await both();
+      assert.equal(a1.sum, b1.sum, 'nach dem Einwurf liegt auf beiden Geräten alles gleich');
+      assert.notEqual(a1.sum, a0.sum, 'und anders als vorher');
+    }
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
   test('„Verbinde …“ deckt den ganzen Automaten samt Bedienung ab', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'muenzschieber');
