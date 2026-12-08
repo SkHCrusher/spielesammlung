@@ -127,13 +127,13 @@ describe('Einundzwanzig im Browser', () => {
     await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
     await ben.click('[data-bet]');
     await anna.locator('.ez-spot', { hasText: 'Ben' }).locator('.ez-tag.set').waitFor();
-    assert.match(await ben.textContent('#ez-controls') ?? '', /Warte auf Anna/);
+    await ben.locator('#ez-controls', { hasText: 'Warte auf Anna' }).waitFor();
     await stack(anna, ['10♠', '10♥', '9♦', '7♣', '9♥', '8♠']); // Anna 17, Ben 19, Geber 9+8
     await anna.click('[data-bet]');
 
     await anna.locator('.ez-actions').waitFor();
     assert.equal(await ben.locator('.ez-actions').count(), 0);
-    assert.match(await ben.textContent('#ez-controls') ?? '', /Anna ist am Zug/);
+    await ben.locator('#ez-controls', { hasText: 'Anna ist am Zug' }).waitFor();
     await anna.click('[data-move="stand"]');
     await ben.locator('.ez-actions').waitFor();
     await ben.click('[data-move="stand"]');
