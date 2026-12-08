@@ -90,8 +90,9 @@ describe('Layout auf Handys', () => {
       assert.equal(bot.top, shuffle.top, 'Computer dazu und Reihenfolge auslosen nebeneinander');
       assert.ok(Math.abs(bot.width - shuffle.width) <= 1, 'beide gleich breit');
       assert.ok(Math.abs(start.left - bot.left) <= 1 && start.width >= bot.width * 2, 'Start-Knopf über die ganze Breite');
-      // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium
+      // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium; breitester Raumcode
       const topbarSlack = await page.evaluate(() => {
+        document.getElementById('room-code')!.textContent = 'WWMW';
         const bar = document.querySelector('.topbar')!;
         const style = getComputedStyle(bar);
         const inner = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);

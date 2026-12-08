@@ -71,6 +71,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .chip svg { width: 16px; height: 16px; }
 .chip { white-space: nowrap; }
 .chip strong { letter-spacing: .14em; color: var(--accent); }
+@media (max-width: 360px) { .chip-label { display: none; } }
 .icon-btn {
   width: 36px; height: 36px; display: grid; place-items: center; flex: none;
   border-radius: 50%; border: 1px solid var(--panel-border); background: var(--panel);
