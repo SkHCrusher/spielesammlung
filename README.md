@@ -73,6 +73,18 @@ Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an ein
   An einem Gerät wird das Feld vor jedem Wechsel verdeckt.
 - Ist der Gegner nicht verbunden, wartet das Spiel; die Spielleitung kann es beenden.
 
+### Flickenland
+
+Eigenes Legespiel für 1–6 Personen in allen Spielarten.
+
+- Plättchen mit vier Kanten (Wiese, Wald, Wasser, Dorf); jede Person hat drei auf der Hand.
+- Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen (Feld 9 × 9).
+- Punkte: je vergrößertem Gebiet dessen Größe in Plättchen; Dörfer doppelt, abgeschlossene Gebiete
+  noch einmal doppelt. Der Spielfeldrand schließt ab.
+- Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12 oder 16 Plättchen je Person.
+- Der Server liefert für die Person am Zug alle erlaubten Felder samt Punkten (`options`); der
+  Client rechnet keine Regeln.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -116,6 +128,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
+- `src/games/flickenland/` – Flickenland: Plättchen, Gebiete, Wertung, Computer-Gegner.
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
 
