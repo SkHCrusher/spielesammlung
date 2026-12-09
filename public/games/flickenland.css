@@ -1,15 +1,17 @@
-/* Flickenland: Farbthema, Landschaft und Plättchen. Lobby, Dialoge und Rahmen kommen aus style.css. */
+/* Rostland (im Code: flickenland): Farbthema, Landschaft und Plättchen. Lobby, Dialoge und Rahmen kommen aus style.css. */
 
 /* Thema – Kiste im Regal, Spielseite und Lobby */
 [data-game="flickenland"] {
-  --theme-1: #7a5a36;
-  --theme-2: #3b2a18;
-  --theme-rim: #24180c;
-  --theme-accent: #f6d06a;
+  --theme-1: #5f4630;
+  --theme-2: #2a1d14;
+  --theme-rim: #1a110a;
+  --theme-accent: #e9b949;
 }
-/* Bild für Regal und Spielseite: vier Plättchen */
+/* Bild für Regal und Spielseite: vier Plättchen und ein Zahnrad */
 .fl-art { display: grid; grid-template-columns: repeat(2, 46px); gap: 2px; transform: rotate(-6deg); filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .4)); }
 .fl-art i { display: block; width: 46px; height: 46px; border-radius: 6px; overflow: hidden; }
+.fl-art { position: relative; }
+.fl-art .fl-art-cog { position: absolute; right: -20px; bottom: -20px; width: 48px; height: 48px; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
 
 /* ---- Aufbau ----------------------------------------------------------------------------------- */
 .fl-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 560px; margin: 0 auto; }
@@ -66,36 +68,67 @@
 @keyframes fl-rise { 0% { opacity: 0; transform: translate(-50%, 0); } 20%, 70% { opacity: 1; transform: translate(-50%, -70%); } 100% { opacity: 0; transform: translate(-50%, -120%); } }
 @media (prefers-reduced-motion: reduce) { .fl-cell.fresh .fl-tile { animation: none; } }
 
-/* Plättchen: kleines Landschaftsbild (SVG aus flickenland.js) */
+/* Plättchen: kleines Landschaftsbild im Stil eines alten Stichs (SVG aus flickenland.js) */
 .fl-tile { position: absolute; inset: 0; display: block; border-radius: inherit; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
 .fl-tile.ghost { opacity: .85; }
 .fl-svg { display: block; width: 100%; height: 100%; }
-.fl-svg .t0 { fill: #a5d163; }
-/* Burg: gepflasterter Hof mit Mauer ringsum */
-.fl-svg .t1 { fill: #e3d2a8; }
-.fl-svg .rampart { fill: #7d6a4a; stroke: #7d6a4a; stroke-width: 9; stroke-linejoin: round; }
-.fl-svg .stone { fill: #a9a39a; stroke: #5d584f; stroke-width: 1.5; stroke-linejoin: round; }
-.fl-svg .gate { fill: #4a3524; }
-.fl-svg .wall { fill: #fbf3df; }
-.fl-svg .roof { fill: #c9503a; }
-.fl-svg .pole { fill: none; stroke: #4a3524; stroke-width: 2; stroke-linecap: round; }
-.fl-svg .banner { fill: #f6d06a; stroke: #4a3524; stroke-width: 1; stroke-linejoin: round; }
-.fl-svg .abbey { fill: #5f6f9c; }
+/* Druckfarben: Tusche, Sand, Ziegel, Eisen, Messing, Grünspan */
+.fl-svg { --ink: #2a1c12; --brass: #d7a441; --verdigris: #3f8f86; }
+.fl-defs { position: absolute; left: -10px; top: -10px; pointer-events: none; }
+.fl-svg .t0, .fl-svg .sandfill { fill: #dcb878; }
+.fl-svg .ink-thin { fill: none; stroke: var(--ink); stroke-width: .8; stroke-linecap: round; opacity: .7; }
+.fl-svg .shade { fill: var(--ink); opacity: .22; }
+/* Stadt: Ziegelpflaster hinter einer genieteten Eisenmauer */
+.fl-svg .t1 { fill: #b0603f; }
+.fl-svg .rampart { fill: var(--ink); stroke: var(--ink); stroke-width: 13; stroke-linejoin: round; }
+.fl-svg .plate { fill: none; stroke: #7f878a; stroke-width: 9.4; stroke-linejoin: round; }
+.fl-svg .seam { fill: none; stroke: var(--ink); stroke-width: 9.4; stroke-dasharray: .9 6.4; opacity: .75; }
+.fl-svg .t1-edge { fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linejoin: round; }
+.fl-svg .stone { fill: #d9ceb4; stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.fl-svg .gate { fill: var(--ink); }
+.fl-svg .wall { fill: #f1e3c0; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.fl-svg .roof { fill: var(--verdigris); stroke: var(--ink); stroke-width: 1.1; stroke-linejoin: round; }
+.fl-svg .flue { fill: var(--brass); stroke: var(--ink); stroke-width: .9; }
+.fl-svg .lit { fill: #ffd76a; stroke: var(--ink); stroke-width: .7; }
+.fl-svg .smoke { fill: #f4ead2; stroke: var(--ink); stroke-width: .7; opacity: .85; }
+.fl-svg .tank, .fl-svg .ring { fill: var(--brass); stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.fl-svg .pipe { fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linejoin: round; }
+.fl-svg .pipe-in { fill: none; stroke: #9aa2a5; stroke-width: 1.3; stroke-linejoin: round; }
+.fl-svg .spark { fill: #9fe6d8; stroke: var(--ink); stroke-width: .8; }
+.fl-svg .balloon { fill: #c8502f; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.fl-svg .pole { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+.fl-svg .banner { fill: #c8502f; stroke: var(--ink); stroke-width: .9; stroke-linejoin: round; }
+.fl-svg .dial { fill: #fbf1d6; stroke: var(--brass); stroke-width: 1.6; paint-order: stroke; }
+.fl-svg .hands { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linecap: round; }
+/* Zahnräder: Schrott im Ödland, Fund in der Ruine */
+.fl-svg .cog-out { fill: none; stroke: var(--ink); stroke-width: 4.2; }
+.fl-svg .cog-teeth { fill: none; stroke: var(--brass); stroke-width: 2.6; }
+.fl-svg .cog-body { fill: var(--brass); stroke: var(--ink); stroke-width: 1; }
+.fl-svg .cog-ring { fill: #b98328; stroke: var(--ink); stroke-width: .8; }
+.fl-svg .cog-hub { fill: var(--ink); }
+.fl-svg .cog.old .cog-teeth, .fl-svg .cog.old .cog-body { stroke-opacity: 1; }
+.fl-svg .cog.old .cog-teeth { stroke: #b9853a; }
+.fl-svg .cog.old .cog-body { fill: #b9853a; }
+.fl-svg .cog.old .cog-ring { fill: #8f6a35; }
+/* Ruine */
+.fl-svg .arch-rim { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: butt; }
+.fl-svg .arch { fill: none; stroke: #d9ceb4; stroke-width: 4.6; stroke-linecap: butt; }
+.fl-svg .moss { fill: var(--verdigris); stroke: var(--ink); stroke-width: .6; stroke-linejoin: round; }
 /* Spielfigur: Farbe des Platzes, dunkler Rand, damit sie auf jedem Gelände auffällt */
 .fl-svg .pawn path { fill: var(--c); stroke: #11151c; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 .fl-svg .pawn.new path { stroke: #fff; }
-/* Verzierung der Wiese */
-.fl-svg .tree { fill: #2f7d4f; }
-.fl-svg .tree-hi { fill: #4f9a5c; }
-.fl-svg .pond { fill: #5aaeea; stroke: #3f86bd; stroke-width: 1.2; }
-.fl-svg .wave { fill: none; stroke: rgba(255, 255, 255, .8); stroke-width: 1.6; stroke-linecap: round; }
-.fl-svg .bloom { fill: #fff; }
-.fl-svg .bloom.b1 { fill: #ffd84d; }
-.fl-svg .bloom.b2 { fill: #ff9db5; }
-/* Wege */
-.fl-svg .road-rim { fill: none; stroke: #8f7440; stroke-width: 17; }
-.fl-svg .road { fill: none; stroke: #f0deb0; stroke-width: 12; }
-.fl-svg .plaza { fill: #f0deb0; stroke: #8f7440; stroke-width: 2.5; }
+/* Verzierung im Ödland */
+.fl-svg .snag { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fl-svg .rock { fill: #b9a585; stroke: var(--ink); stroke-width: 1.1; stroke-linejoin: round; }
+.fl-svg .oil { fill: #25393d; stroke: var(--ink); stroke-width: 1.1; stroke-linejoin: round; }
+.fl-svg .sheen { fill: none; stroke: #8ecfc2; stroke-width: 1.1; stroke-linecap: round; }
+.fl-svg .crack { fill: none; stroke: var(--ink); stroke-width: .9; stroke-linecap: round; stroke-linejoin: round; opacity: .6; }
+/* Pfade: Bohlenweg mit Tuscherand */
+.fl-svg .road-rim { fill: none; stroke: var(--ink); stroke-width: 16; }
+.fl-svg .road { fill: none; stroke: #f2e4bd; stroke-width: 12.6; }
+.fl-svg .road-tie { fill: none; stroke: #9c7c48; stroke-width: 12.6; stroke-dasharray: 1.2 4.6; }
+.fl-svg .plaza { fill: var(--brass); stroke: var(--ink); stroke-width: 1.8; }
+.fl-svg .plaza-in { fill: #f2e4bd; stroke: var(--ink); stroke-width: 1; }
 
 /* Figurenwahl: Ausschnitt um das abgelegte Plättchen, groß über der Landschaft; die Nachbarn sind angeschnitten zu sehen */
 .fl-zoomed {
@@ -115,7 +148,7 @@
 .fl-zcell { position: relative; border-radius: 10px; }
 .fl-zcell:not(.main) { opacity: .5; }
 .fl-zcell.main { z-index: 1; border-radius: 14px; box-shadow: 0 0 0 4px var(--theme-accent), 0 12px 24px rgba(0, 0, 0, .5); }
-/* Freie Stelle für eine Figur: runder Knopf direkt auf Burg, Weg, Wiese oder Kloster */
+/* Freie Stelle für eine Figur: runder Knopf direkt auf Stadt, Pfad, Ödland oder Ruine */
 .fl-spot {
   position: absolute; width: 24%; aspect-ratio: 1; padding: 0; margin: 0; transform: translate(-50%, -50%);
   display: grid; place-items: center; border-radius: 50%; cursor: pointer; appearance: none; -webkit-tap-highlight-color: transparent;
