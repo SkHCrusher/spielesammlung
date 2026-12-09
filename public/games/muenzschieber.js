@@ -120,7 +120,7 @@
     const b = game.board;
     // Kraftschub: einen Hub lang reicht der Schieber weiter (beginnt und endet ganz hinten)
     const boost = (playing?.drop ?? game.lastDrop)?.boost;
-    const now = boost ? displayNow() - (playing?.shift ?? 0) : 0;
+    const now = boost ? displayNow() : 0;
     const reach = boost && now >= boost.from && now <= boost.to ? boost.factor : 1;
     return b.pusherBack + (reach * b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
   }
@@ -362,11 +362,11 @@
     const real = serverNow();
     const now = performance.now();
     if (shown === null || reduced()) shown = real;
-    else shown = Math.min(real, shown + Math.max(0, now - shownAt) * (sending ? 0.5 : 1.15));
+    else shown = Math.min(real, shown + Math.max(0, now - shownAt) * (sending ? 0.5 : CATCH_UP));
     shownAt = now;
     // Weit zurück und nichts läuft? Um ganze Hübe vorspringen – der Schieber steht dann gleich, man sieht nichts.
     const periodMs = (game?.board?.period ?? 0) * 1000;
-    if (periodMs && !playing && !sending && real - shown > periodMs) shown += Math.floor((real - shown) / periodMs) * periodMs;
+    if (periodMs && !playing && !sending && queue.length === 0 && real - shown > periodMs) shown += Math.floor((real - shown) / periodMs) * periodMs;
     return shown;
   }
 
@@ -425,6 +425,7 @@
     const item = queue.shift();
     if (!item) {
       playing = null;
+      $('ms-layout')?.removeAttribute('data-busy');
       paint();
       drawControls();
       drawPlayers();
@@ -448,16 +449,19 @@
     const periodMs = game.board.period * 1000;
     const late = displayNow() - drop.at;
     // (bis zu 0,4 s Verspätung sind normal – so lange rechnet der Server schon mal; die werden übersprungen)
-    const shift = Math.ceil((late - LATE_OK) / periodMs) * periodMs;
+    // Die Anzeige-Uhr um diese Hübe zurückstellen (sieht man nicht) – sie holt danach zügig wieder auf.
+    shown -= Math.ceil((late - LATE_OK) / periodMs) * periodMs;
     const before = new Set(known);
     playing = {
-      drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar), shift,
+      drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
       fresh: new Set(rec.ids.filter((id) => !before.has(id))),
       t: 0, view: still, fallen: [], counted: new Set(),
     };
     // Die eigene Münze (die erste neue) liegt schon da, seit „Einwerfen“ getippt wurde
     if (sending && playing.fresh.size) playing.fresh.delete(Math.min(...playing.fresh));
     sending = null;
+    // (für Tests und Styles: solange Münzen rollen)
+    $('ms-layout')?.setAttribute('data-busy', '');
     for (const [id] of coins) known.add(id);
     if (drop.bonus) {
       app.toast(BONUS_TEXT[drop.bonus], 'party', 3500);
@@ -478,7 +482,7 @@
     const p = playing;
     // Zeit seit dem Einwurf nach Serveruhr: alle Geräte zeigen im selben Moment dasselbe Bild.
     // Wer die Nachricht später bekommt, steigt entsprechend später ein.
-    const t = (displayNow() - p.shift - p.drop.at) / 1000;
+    const t = (displayNow() - p.drop.at) / 1000;
     p.t = Math.max(0, t);
     const pos = p.t * b.fps;
     const i = Math.min(p.frames.length - 1, Math.floor(pos));
@@ -743,6 +747,8 @@
 
   /** So spät (ms) darf ein Einwurf ankommen, ohne dass die Wiedergabe um einen Hub verschoben wird. */
   const LATE_OK = 400;
+  /** So viel schneller läuft die Anzeige, solange sie der Serverzeit hinterherhängt. */
+  const CATCH_UP = 1.4;
 
   /** So oft wird ein Einwurf bei fehlender Antwort wiederholt, bevor aufgegeben wird. */
   const DROP_TRIES = 4;

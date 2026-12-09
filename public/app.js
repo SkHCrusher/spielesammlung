@@ -798,11 +798,12 @@ window.Sammlung = (() => {
    * App neu geöffnet, und dieses Gerät war zuletzt in einem Raum: fragen, ob es dorthin zurückgehen
    * soll. Gibt es den Raum nicht mehr, bleibt es beim gespeicherten Stand (roomLost).
    */
-  function offerReturn(code) {
+  function offerReturn(code, tries = 3) {
     const info = lastRoomInfo();
     socket.timeout(3000).emit('room:peek', { code }, (error, response) => {
       setSynced(true);
-      if (error) return; // keine Antwort: beim nächsten Öffnen noch einmal
+      // keine Antwort (langsame Verbindung): noch einmal fragen; sonst beim nächsten Öffnen
+      if (error) return void (tries > 1 && offerReturn(code, tries - 1));
       // Inzwischen woanders gelandet (Spiel gestartet, Einladung geöffnet)? Dann nicht dazwischenfunken.
       if (app.roomCode || store.get('letzter-raum') !== code) return;
       if (!response?.ok) {

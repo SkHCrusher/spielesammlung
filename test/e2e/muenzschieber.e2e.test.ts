@@ -393,16 +393,17 @@ describe('Münzschieber im Browser', () => {
       const box = (await anna.locator('#ms-canvas').boundingBox())!;
       await anna.mouse.click(box.x + box.width * at, box.y + box.height * 0.5);
       await anna.click('[data-drop]');
-      // mitten in der Wiedergabe: der Schieber steht bei beiden an derselben Stelle
-      await anna.waitForTimeout(700);
-      const [a, b] = await both();
-      // Wer zuschaut, hängt genau an der Serverzeit. Wer eingeworfen hat, darf kurz hinterherlaufen: Seine
-      // Anzeige wartet auf die Antwort des Servers, damit die Münze von vorne losrollt, und holt dann auf.
-      assert.ok(off(a) < 0.12 && off(b) < 0.02, `Wiedergabe: Anna ${off(a).toFixed(3)}, Ben ${off(b).toFixed(3)}`);
+      // Während der Wiedergabe darf eine Anzeige kurz hinterherlaufen (sie wartet auf die Antwort des Servers
+      // bzw. beginnt bei verspäteter Ankunft einen Hub später, damit die Münze von vorne losrollt) – danach
+      // holt sie auf und beide stehen wieder genau auf der Serverzeit.
       await settled(anna);
       await ben.waitForFunction((n) => document.querySelectorAll('.ms-pips i.used').length === n, at === 0.35 ? 1 : 2);
-      await anna.waitForTimeout(600); // letzte Fall-Animation
-      const [a1, b1] = await both();
+      for (const page of [anna, ben]) await page.locator('#ms-layout:not([data-busy])').waitFor();
+      let [a1, b1] = await both();
+      for (let i = 0; i < 40 && (off(a1) >= 0.02 || off(b1) >= 0.02); i++) {
+        await anna.waitForTimeout(250);
+        [a1, b1] = await both();
+      }
       assert.ok(off(a1) < 0.02 && off(b1) < 0.02, `danach wieder gleichauf: Anna ${off(a1).toFixed(3)}, Ben ${off(b1).toFixed(3)}`);
       assert.equal(a1.sum, b1.sum, 'nach dem Einwurf liegt auf beiden Geräten alles gleich');
       assert.notEqual(a1.sum, a0.sum, 'und anders als vorher');
