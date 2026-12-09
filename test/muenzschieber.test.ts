@@ -4,7 +4,7 @@ import {
   BONUS_EVERY, DIAMOND_VALUE, DROPS_PER_TURN, GOLD_RUSH, GOLD_VALUE, MuenzschieberGame, POWER_BOOST, RAIN_COINS, START_COINS,
 } from '../src/games/muenzschieber/game.js';
 import {
-  COIN_R, DROP_Y, EDGE, FPS, landsOnBar, MAX_Z, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, TEETER,
+  COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, landsOnBar, MAX_Z, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, SWEEP_PERIOD, sweepAt, TEETER,
   type Coin,
 } from '../src/games/muenzschieber/physics.js';
 
@@ -496,6 +496,57 @@ describe('Münzschieber: Spielstand', () => {
     two.addSeat('dev-b', 'Ben');
     assert.equal(two.restore(good), false);
     assert.equal(startedGame().restore(good), false);
+  });
+});
+
+describe('Münzschieber: Einwurf pendelt', () => {
+  test('die Einwurfstelle wandert gleichmäßig von links nach rechts und zurück', () => {
+    assert.ok(Math.abs(sweepAt(0) - DROP_MIN) < 1e-9);
+    assert.ok(Math.abs(sweepAt((SWEEP_PERIOD / 2) * 1000) - DROP_MAX) < 1e-9);
+    assert.ok(Math.abs(sweepAt((SWEEP_PERIOD / 4) * 1000) - (DROP_MIN + DROP_MAX) / 2) < 1e-9);
+    assert.ok(Math.abs(sweepAt(SWEEP_PERIOD * 1000) - DROP_MIN) < 1e-9);
+    assert.ok(Math.abs(sweepAt((SWEEP_PERIOD * 0.75) * 1000) - (DROP_MIN + DROP_MAX) / 2) < 1e-9);
+  });
+
+  function pendulum() {
+    const game = new MuenzschieberGame(first);
+    game.addSeat('dev-a', 'Anna');
+    assert.equal(game.setSetting('aim', 1), null);
+    assert.equal(game.start(), null);
+    game.setCoins([]);
+    return game;
+  }
+
+  test('Standard ist „Selbst zielen“; im Pendel-Modus bestimmt der Moment die Stelle, nicht das gesendete x', () => {
+    assert.equal(view(startedGame()).sweep, 0);
+    const game = pendulum();
+    assert.equal(view(game).sweep, SWEEP_PERIOD);
+    const now = 100_000;
+    game.now = () => now;
+    // der Client nennt den Moment, den er gezeigt hat (kurz vor der Ankunft beim Server)
+    assert.equal(game.move('drop', { x: 0.9, t: now - 600 }), null);
+    assert.ok(Math.abs(view(game).lastDrop!.x - sweepAt(now - 600)) < 1e-9);
+    // ohne Moment zählt die Ankunft
+    assert.equal(game.move('drop', { x: 0.9 }), null);
+    assert.ok(Math.abs(view(game).lastDrop!.x - sweepAt(now)) < 1e-9);
+  });
+
+  test('ein Moment in der Zukunft oder von lange her zählt nicht – dann gilt die Ankunft', () => {
+    const game = pendulum();
+    const now = 200_000;
+    game.now = () => now;
+    for (const t of [now + 1000, now - 60_000, Number.NaN]) {
+      assert.equal(game.move('drop', { x: 0.5, t }), null);
+      assert.ok(Math.abs(view(game).lastDrop!.x - sweepAt(now)) < 1e-9, `t=${t}`);
+    }
+  });
+
+  test('der Spielstand merkt sich den Pendel-Modus', () => {
+    const game = pendulum();
+    const again = new MuenzschieberGame(first);
+    again.addSeat('dev-a', 'Anna');
+    assert.equal(again.restore(JSON.parse(JSON.stringify(game.snapshot()!.data))), true);
+    assert.equal(view(again).sweep, SWEEP_PERIOD);
   });
 });
 

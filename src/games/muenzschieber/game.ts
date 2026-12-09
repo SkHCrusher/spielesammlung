@@ -7,7 +7,7 @@ import type { ActionResult, Random, SettingSpec } from '../table.js';
 import { TableGame } from '../table.js';
 import {
   boostWindow, clampDrop, COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, GUTTER, isFree, landsOnBar, PERIOD, PUSHER_BACK,
-  PUSHER_STROKE, simulate, TEETER, WIDTH, type Coin, type Recording,
+  PUSHER_STROKE, simulate, SWEEP_PERIOD, sweepAt, TEETER, WIDTH, type Coin, type Recording,
 } from './physics.js';
 
 export const START_COINS = 20;
@@ -51,7 +51,20 @@ const SETTINGS: readonly SettingSpec[] = [
     ],
     default: 5,
   },
+  {
+    // Selbst zielen – oder die Einwurfstelle pendelt von selbst hin und her, man bestimmt nur den Moment
+    id: 'aim',
+    label: 'Einwurf',
+    options: [
+      { value: 0, label: 'Selbst zielen' },
+      { value: 1, label: 'Pendelt' },
+    ],
+    default: 0,
+  },
 ];
+
+/** Pendel-Modus: So alt (ms) darf der vom Client genannte Moment des Einwurfs höchstens sein. */
+const SWEEP_SLACK_MS = 8000;
 
 interface PlayerState {
   coins: number;
@@ -94,6 +107,8 @@ export interface MuenzschieberView {
   rounds: number;
   /** Alleine am Automaten: keine Runden, kein Spielende – sind die Münzen weg, gibt es neue. */
   endless: boolean;
+  /** Pendel-Modus: Dauer (Sekunden) für einmal hin und zurück; 0 = man zielt selbst. */
+  sweep: number;
   perTurn: number;
   dropsLeft: number;
   goldValue: number;
@@ -255,6 +270,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       data: {
         v: 1,
         rounds: this.settings.rounds,
+        aim: this.settings.aim,
         round: this.round,
         current: this.current,
         dropsLeft: this.dropsLeft,
@@ -292,6 +308,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (next !== null && !(Array.isArray(next) && (next[0] === 0 || next[0] === 1)
       && (next[1] === '' || (EMOJIS as readonly unknown[]).includes(next[1])))) return false;
     if (typeof d.rounds !== 'number' || this.setSetting('rounds', d.rounds) !== null) return false;
+    if (d.aim !== undefined && (typeof d.aim !== 'number' || this.setSetting('aim', d.aim) !== null)) return false;
     const players = d.players as [number, number, number?][];
     // Ohne Münzen ist man nur im Endlos-Modus dran (dort gibt es neue)
     if (players[d.current][0] <= 0 && !this.endless()) return false;
@@ -375,7 +392,15 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type === 'refill') return this.refill();
     if (type !== 'drop') return 'Unbekannter Spielzug.';
-    const x = payload.x;
+    let x = payload.x;
+    if (this.settings.aim === 1) {
+      // Pendel-Modus: Die Stelle ergibt sich aus dem Moment des Einwurfs. Der Client nennt den Moment,
+      // den er gezeigt hat (bei langsamer Verbindung ist die Nachricht länger unterwegs) – er darf nur
+      // nicht in der Zukunft und nicht zu lange her sein.
+      const now = this.now();
+      const t = payload.t;
+      x = sweepAt(typeof t === 'number' && Number.isFinite(t) && t <= now + 250 && t >= now - SWEEP_SLACK_MS ? t : now);
+    }
     if (typeof x !== 'number' || !Number.isFinite(x)) return 'Wohin soll die Münze?';
     // Wiederholter Versuch bei wackeliger Verbindung: Der Client nennt den Einwurf, den er zuletzt
     // gesehen hat. Ist inzwischen ein neuerer da, war der erste Versuch schon angekommen – nichts tun.
@@ -488,6 +513,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       round: this.round,
       rounds: this.settings.rounds ?? 5,
       endless: this.endless(),
+      sweep: this.settings.aim === 1 ? SWEEP_PERIOD : 0,
       perTurn: DROPS_PER_TURN,
       dropsLeft: this.dropsLeft,
       goldValue: GOLD_VALUE,

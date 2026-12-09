@@ -450,6 +450,16 @@ export function isFree(coins: readonly Coin[], x: number, y: number): boolean {
   return coins.every((c) => (c.x - x) ** 2 + (c.y - y) ** 2 >= (2 * COIN_R) ** 2);
 }
 
+/** Pendel-Modus: So lange (Sekunden) braucht die Einwurfstelle einmal hin und zurück. */
+export const SWEEP_PERIOD = 3.4;
+
+/** Pendel-Modus: Einwurfstelle zur Zeit `ms` – wandert gleichmäßig von links nach rechts und zurück. */
+export function sweepAt(ms: number): number {
+  const p = (((ms / 1000) % SWEEP_PERIOD) + SWEEP_PERIOD) % SWEEP_PERIOD / SWEEP_PERIOD;
+  const k = p < 0.5 ? 2 * p : 2 - 2 * p;
+  return DROP_MIN + k * (DROP_MAX - DROP_MIN);
+}
+
 export function clampDrop(x: number): number {
   return Math.min(DROP_MAX, Math.max(DROP_MIN, x));
 }

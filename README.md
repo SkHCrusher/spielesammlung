@@ -60,6 +60,9 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Münzen mit Bildchen (🎉 🌈 🐸 🚀 👻 💎 🍀; 1 zu 15 je Einwurf, 3 liegen zu Beginn da): Fällt eine vorne, gibt es
   eine Einlage über dem Automaten (Knall mit Luftschlangen, Regenbogen, Frosch mit Wasserringen, Spuk, Strahlenkranz,
   Kleeblatt-Wirbel, Rakete). 💎 zählt 10, nach 🍀 ist die nächste eingeworfene Münze golden.
+- Einwurf (Lobby-Einstellung, auch alleine): „Selbst zielen“ oder „Pendelt“ – dann wandert die Einwurfstelle von selbst
+  hin und her (3,4 s je Runde) und man bestimmt nur den Moment. Der Client nennt den gezeigten Moment (`t`), der Server
+  rechnet daraus die Stelle (`sweepAt`); zu alte oder künftige Momente zählen nicht.
 - Die nächste Münze steht vorher fest (`next` in der Ansicht) und ist schon beim Zielen so zu sehen, wie sie fällt.
 - Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
   dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am

@@ -6,6 +6,7 @@
     <ul>
       <li><b>Ziel:</b> Am Ende die meisten Münzen haben. Alle starten mit 20 Münzen.</li>
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
+      <li><b>Einwurf „Pendelt“</b> (in der Lobby einstellbar): Die Einwurfstelle wandert von selbst hin und her – du bestimmst nur den Moment.</li>
       <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
       <li><b>Alleine spielen:</b> Endlos-Modus – keine Runden, kein Gewinnen oder Verlieren. Du wirfst eine Münze nach der anderen ein; sind alle weg, holst du dir neue 20. Schluss ist, wenn du „Spiel beenden“ wählst. Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
@@ -665,9 +666,17 @@
       ${bonus.goldRush > 0 ? `<span class="ms-bonus-gold" title="Goldene Einwürfe">✨ ${bonus.goldRush}</span>` : ''}</div>`;
   }
 
+  /** Pendel-Modus: Einwurfstelle zur Zeit `ms` (wie sweepAt auf dem Server). */
+  function sweepX(ms) {
+    const b = game.board;
+    const p = (((ms / 1000) % game.sweep) + game.sweep) % game.sweep / game.sweep;
+    return b.dropMin + (p < 0.5 ? 2 * p : 2 - 2 * p) * (b.dropMax - b.dropMin);
+  }
+
   function currentAim() {
     const seatId = game?.currentSeatId;
     if (!seatId) return null;
+    if (game.sweep) return sweepX(displayNow());
     return aims[seatId] ?? 0.5;
   }
 
@@ -702,16 +711,17 @@
     if (canDrop()) {
       if (!tipShown) {
         tipShown = true;
-        app.toast('Tipp: Über den Automaten wischen, um die Einwurfstelle zu wählen');
+        app.toast(game.sweep ? 'Tipp: Die Einwurfstelle pendelt – tippe im richtigen Moment auf „Einwerfen“'
+          : 'Tipp: Über den Automaten wischen, um die Einwurfstelle zu wählen');
       }
       el.innerHTML = `
         <div class="ms-turn">
           <div class="ms-turn-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> wirft ein</span>
             ${pips ? `<span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span>` : ''}</div>
-          <div class="ms-aim-row">
-            <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links">◀</button>
+          <div class="ms-aim-row ${game.sweep ? 'sweep' : ''}">
+            <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links" ${game.sweep ? 'hidden' : ''}>◀</button>
             <button class="btn primary ms-drop" type="button" data-drop ${playing || sending ? 'disabled' : ''}>${sending?.slow ? 'Verbindung hakt – Münze kommt …' : 'Einwerfen'}</button>
-            <button class="btn ms-nudge" type="button" data-nudge="1" aria-label="weiter rechts">▶</button>
+            <button class="btn ms-nudge" type="button" data-nudge="1" aria-label="weiter rechts" ${game.sweep ? 'hidden' : ''}>▶</button>
           </div>
         </div>`;
       return;
@@ -738,7 +748,7 @@
   // ---- Eingaben ----------------------------------------------------------------------------------
 
   function setAim(clientX) {
-    if (!canDrop() || playing || sending) return;
+    if (!canDrop() || playing || sending || game.sweep) return;
     const rect = canvas.getBoundingClientRect();
     const b = game.board;
     const x = ((clientX - rect.left) / rect.width) * b.width;
@@ -758,7 +768,9 @@
     if (!canDrop() || playing || sending) return;
     const next = game.next ?? { gold: false, emoji: null };
     // Die Münze liegt sofort an der Einwurfstelle – egal, wie lange der Server braucht
-    const mine = { x: currentAim(), seq: lastSeq, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
+    // Pendel-Modus: es zählt der Moment, der gerade zu sehen ist – der Server rechnet daraus dieselbe Stelle
+    const t = game.sweep ? displayNow() : undefined;
+    const mine = { x: game.sweep ? sweepX(t) : currentAim(), t, seq: lastSeq, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
     sending = mine;
     drawControls();
     paint();
@@ -767,7 +779,7 @@
     // Keine Antwort (Funkloch)? Still noch einmal versuchen. Der Server erkennt an `seq`, ob der
     // erste Versuch doch schon angekommen war – doppelt fällt nichts.
     for (let i = 0; i < DROP_TRIES && ok === null && sending === mine; i++) {
-      ok = await app.move('drop', { x: mine.x, seq: mine.seq }, { quiet: true });
+      ok = await app.move('drop', { x: mine.x, t: mine.t, seq: mine.seq }, { quiet: true });
     }
     clearTimeout(slow);
     if (sending !== mine) return; // der Einwurf ist angekommen und läuft schon
@@ -795,7 +807,7 @@
       if (target.hasAttribute('data-drop')) return dropCoin();
       if (target.hasAttribute('data-refill')) return app.move('refill', {});
       if (target.dataset.nudge) {
-        if (sending) return;
+        if (sending || game.sweep) return;
         const b = game.board;
         const x = currentAim() + Number(target.dataset.nudge) * 0.05;
         aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, x));
@@ -809,7 +821,7 @@
       if (target.hasAttribute('data-result')) return app.showFinish();
     });
     root.addEventListener('keydown', (e) => {
-      if (!canDrop() || sending) return;
+      if (!canDrop() || sending || game.sweep) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const b = game.board;
         aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, currentAim() + (e.key === 'ArrowLeft' ? -0.03 : 0.03)));
@@ -831,7 +843,7 @@
     rules: RULES,
     unit: 'Münzen',
     // Alleine ist Endlos-Modus: die Rundenzahl spielt keine Rolle
-    hideSettings: (state) => state.mode === 'alone',
+    hideSettings: (state) => (state.mode === 'alone' ? ['rounds'] : false),
     soloHint: 'Du allein am Automaten.',
     modeTexts: {
       alone: {
