@@ -73,6 +73,10 @@
   let autoNextAt = null;
   const AUTO_NEXT_MS = 8000;
   let showHistory = false;
+  /** Nach einem Zug sind die Zugknöpfe kurz gesperrt – ein Doppeltipp zieht sonst eine Karte zu viel. */
+  let moveLockUntil = 0;
+  let moveTimer = null;
+  const MOVE_LOCK_MS = 700;
   let sending = false; // ein Einsatz ist unterwegs
   let scrollToSpot = null;
   let dropFor = null; // Platz, auf dessen Stapel gerade ein Chip fällt
@@ -372,10 +376,13 @@
     if (game.stage === 'turns' && game.active && app.canAct()) {
       const seat = app.seat(game.active.seatId);
       const stake = game.players[seat.id].hands.reduce((sum, h) => sum + h.bet, 0);
-      el.innerHTML = `<div class="ez-turnbar">
+      const locked = performance.now() < moveLockUntil;
+      clearTimeout(moveTimer);
+      if (locked) moveTimer = setTimeout(() => { if (game?.stage === 'turns') drawControls(); }, Math.min(moveLockUntil - performance.now(), MOVE_LOCK_MS) + 20);
+      el.innerHTML = `<div class="ez-turnbar ${locked ? 'locked' : ''}">
         <div class="ez-turn-head">${app.avatar(seat, 'sm')}<b class="ez-turn-name">${esc(seat.name)}</b>${purse(game.players[seat.id].chips)}<span class="ez-turn-stake">im Spiel ${euro(stake)}</span></div>
         <div class="ez-actions">${ACTIONS.map((a) => {
-        const allowed = game.options?.[a.type];
+        const allowed = game.options?.[a.type] && !locked;
         const tip = game.hint === a.type;
         return `<button class="btn ez-action ${a.type} ${tip ? 'tip' : ''}" type="button" data-move="${a.type}" ${allowed ? '' : 'disabled'}>
           ${tip ? '<span class="star" title="Tipp: Grundstrategie">★</span>' : ''}${a.label}</button>`;
@@ -406,6 +413,10 @@
     if (a && lastSeq !== null && a.seq !== lastSeq) {
       if (a.type === 'shuffle') app.toast('Neue Karten – der Schlitten wurde gemischt');
       if (ACTION_TEXT[a.type] && a.seatId && !mine(app.seat(a.seatId))) app.toast(`${app.seatName(a.seatId)} ${ACTION_TEXT[a.type]}`);
+      // Geteilte Asse: Es gibt nur je eine Karte – sonst sieht es aus, als ginge „Karte“ nicht
+      if (a.type === 'split' && a.seatId && game.players[a.seatId].hands.every((h) => h.cards[0]?.startsWith('A') && h.cards.length === 2)) {
+        app.toast('Geteilte Asse bekommen nur je eine Karte.', 'info', 4000);
+      }
       if (a.type === 'deal') {
         // Blackjack direkt beim Austeilen: kleine Feier
         for (const seat of game.seats) {
@@ -483,7 +494,16 @@
       if (target.dataset.sitout) return app.move('sitout', { seatId: target.dataset.sitout });
       if (target.dataset.noins) return app.move('insure', { seatId: target.dataset.noins, take: false });
       if (target.dataset.insure) return app.move('insure', { seatId: target.dataset.insure, take: target.dataset.take === '1' });
-      if (target.dataset.move) return app.move(target.dataset.move);
+      if (target.dataset.move) {
+        if (performance.now() < moveLockUntil) return;
+        // gesperrt, bis die Antwort da ist – und danach noch einen Moment
+        moveLockUntil = performance.now() + 8000;
+        drawControls();
+        await app.move(target.dataset.move);
+        moveLockUntil = performance.now() + MOVE_LOCK_MS;
+        if (game?.stage === 'turns') drawControls();
+        return;
+      }
       if (target.dataset.next) return app.move('next', { seatId: target.dataset.next });
       if (target.hasAttribute('data-end')) {
         if (confirm('Spiel jetzt beenden? Wer am meisten Geld hat, gewinnt.')) app.emit('game:end');
@@ -555,6 +575,8 @@
       lastStage = null;
       nextReadyAt = 0;
       autoNextAt = null;
+      moveLockUntil = 0;
+      clearTimeout(moveTimer);
       clearTimeout(nextTimer);
       sending = false;
     },

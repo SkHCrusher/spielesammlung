@@ -241,15 +241,19 @@ describe('Flickenland im Browser', () => {
       'Figur auf die Wiese (oben links)', 'Figur auf die Wiese (oben rechts)', 'Figur auf die Wiese (unten)']);
     // Keine Stelle liegt auf der Kreuzung in der Mitte, und keine zwei überdecken sich
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
-    const big = (await page.locator('#fl-big').boundingBox())!;
-    const centres: [number, number][] = [];
-    for (const mark of await page.locator('.fl-spot').all()) {
-      const box = (await mark.boundingBox())!;
-      const centre: [number, number] = [(box.x + box.width / 2 - big.x) / big.width, (box.y + box.height / 2 - big.y) / big.height];
-      assert.ok(Math.hypot(centre[0] - 0.5, centre[1] - 0.5) > 0.2, `Stelle in der Mitte: ${centre}`);
-      for (const other of centres) assert.ok(Math.hypot(centre[0] - other[0], centre[1] - other[1]) * big.width >= box.width, `Stellen überdecken sich: ${JSON.stringify([centre, other])}`);
-      centres.push(centre);
-    }
+    // In einem Schritt im Browser messen – die Ansicht kann zwischendurch neu gezeichnet werden
+    const marks = await page.evaluate(() => {
+      const big = document.querySelector('#fl-big')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.fl-spot')].map((el) => {
+        const box = el.getBoundingClientRect();
+        return { x: (box.x + box.width / 2 - big.x) / big.width, y: (box.y + box.height / 2 - big.y) / big.height, size: box.width / big.width };
+      });
+    });
+    assert.equal(marks.length, 6);
+    marks.forEach((mark, i) => {
+      assert.ok(Math.hypot(mark.x - 0.5, mark.y - 0.5) > 0.2, `Stelle in der Mitte: ${JSON.stringify(mark)}`);
+      for (const other of marks.slice(0, i)) assert.ok(Math.hypot(mark.x - other.x, mark.y - other.y) >= mark.size, `Stellen überdecken sich: ${JSON.stringify([mark, other])}`);
+    });
     if (process.env.FL_SHOT) await page.screenshot({ path: process.env.FL_SHOT });
     // Der Weg nach links endet an der Kreuzung: 2 Plättchen, 2 Punkte – die Figur kommt gleich zurück
     await page.locator('.fl-spot[aria-label="Figur auf den Weg (links)"]').click();

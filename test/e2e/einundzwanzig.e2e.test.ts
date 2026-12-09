@@ -325,6 +325,25 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Doppeltipp auf „Karte“ zieht nur eine Karte – die Knöpfe sind kurz gesperrt', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    await stack(page, ['2♠', '10♥', '3♦', '7♣', '2♥', '2♦', '2♣']);
+    await page.click('[data-bet]');
+    await page.locator('.ez-actions').waitFor();
+    await page.dblclick('[data-move="hit"]');
+    await spot(page, 'Anna').locator('.ez-card').nth(2).waitFor();
+    assert.equal(await page.locator('.ez-action:not([disabled])').count(), 0, 'direkt danach gesperrt');
+    await page.waitForTimeout(400);
+    assert.equal(await spot(page, 'Anna').locator('.ez-card').count(), 3, 'nur eine Karte gezogen');
+    // kurz darauf geht es normal weiter
+    await page.click('[data-move="hit"]');
+    await spot(page, 'Anna').locator('.ez-card').nth(3).waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Geber-Blackjack: Ergebnis bleibt stehen; erst „Nächste Runde“ räumt ab – nichts sieht nach laufender Hand aus', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');

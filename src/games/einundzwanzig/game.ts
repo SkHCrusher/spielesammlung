@@ -58,6 +58,8 @@ interface Hand {
   result: HandResult | null;
   /** Ausgezahlte Chips (inkl. Einsatz), sobald abgerechnet. */
   payout: number;
+  /** Schon ausgezahlt (Blackjack gleich nach dem Austeilen) – beim Abrechnen nicht noch einmal. */
+  paid?: boolean;
 }
 
 interface Player {
@@ -363,6 +365,16 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       this.settle();
       return;
     }
+    // Kein Geber-Blackjack: Ein Blackjack der Spieler steht damit fest und wird sofort ausgezahlt (3:2)
+    for (const p of this.players.values()) {
+      for (const hand of p.hands) {
+        if (hand.status !== 'blackjack' || hand.fromSplit) continue;
+        hand.result = 'blackjack';
+        hand.payout = hand.bet + (hand.bet * 3) / 2;
+        hand.paid = true;
+        p.chips += hand.payout;
+      }
+    }
     this.stage = 'turns';
     this.proceed();
   }
@@ -539,6 +551,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       }
       let staked = 0;
       let returned = 0;
+      let already = 0;
       for (const hand of p.hands) {
         const natural = hand.status === 'blackjack' && !hand.fromSplit;
         const total = handValue(hand.cards).total;
@@ -559,12 +572,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
         if (hand.status === 'playing') hand.status = 'stand';
         staked += hand.bet;
         returned += hand.payout;
+        if (hand.paid) already += hand.payout;
       }
       // Versicherung: zahlt 2:1, wenn der Geber Blackjack hat – sonst ist sie weg
       const insured = p.insurance ?? 0;
       staked += insured;
       if (dealerBlackjack) returned += insured * 3;
-      p.chips += returned;
+      p.chips += returned - already;
       p.lastNet = returned - staked;
       p.bet = null;
     }

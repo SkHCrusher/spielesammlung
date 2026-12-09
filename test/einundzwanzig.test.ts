@@ -661,6 +661,26 @@ describe('Einundzwanzig: Aufgeben, Versicherung, Aussetzen', () => {
     assert.equal(view(game).players[seatId(game, 0)].insurance, 0);
   });
 
+  test('Blackjack wird sofort ausgezahlt, sobald feststeht, dass der Geber keinen hat – und nicht doppelt', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.stackShoe(['10♠', 'A♠', 'J♥', '8♦', 'K♣', '7♣']); // Anna 18, Ben Blackjack, Geber Bube + 7
+    assert.equal(bet(game, 0, 5), null);
+    assert.equal(bet(game, 1, 6), null);
+    let v = view(game);
+    assert.equal(v.stage, 'turns');
+    assert.equal(v.currentSeatId, seatId(game, 0), 'Anna spielt noch');
+    assert.equal(v.players[seatId(game, 1)].hands[0].result, 'blackjack');
+    assert.equal(v.players[seatId(game, 1)].hands[0].payout, 15);
+    assert.equal(chips(game, 1), START_CHIPS + 9, '6 € Einsatz zurück plus 9 € Gewinn');
+    assert.equal(game.move('stand', {}), null);
+    runDealer(game);
+    v = view(game);
+    assert.equal(v.stage, 'result');
+    assert.equal(chips(game, 1), START_CHIPS + 9, 'beim Abrechnen nicht noch einmal');
+    assert.equal(v.players[seatId(game, 1)].lastNet, 9);
+    assert.equal(chips(game, 0), START_CHIPS + 5);
+  });
+
   test('Geber-Historie: was der Geber in den letzten Runden hatte', () => {
     const game = startedGame();
     assert.deepEqual(view(game).dealerHistory, []);
