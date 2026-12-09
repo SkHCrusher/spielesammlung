@@ -309,8 +309,8 @@ window.Sammlung = (() => {
   }
 
   /** Einstellungen des Spiels (z. B. Spieldauer): wählt die Spielleitung, alle sehen sie. */
-  function renderSettings(game, host) {
-    const specs = game.settingSpecs ?? [];
+  function renderSettings(game, host, hidden = []) {
+    const specs = (game.settingSpecs ?? []).filter((s) => !hidden.includes(s.id));
     $('lobby-settings').hidden = specs.length === 0;
     // Schalter derselben Gruppe (z. B. erlaubte Seitenwetten) stehen zusammen: antippen = an/aus
     const groups = [...new Set(specs.filter((s) => s.group).map((s) => s.group))];
@@ -538,8 +538,10 @@ window.Sammlung = (() => {
     $('add-bot').lastChild.textContent = solo && game.seats.some((s) => s.bot) ? ' Noch ein Computer' : ' Computer dazu';
     $('shuffle').hidden = n < 2 || !host;
     $('start').hidden = !host;
-    renderSettings(game, host);
-    if (games[state.type]?.hideSettings?.(state)) $('lobby-settings').hidden = true;
+    // Ein Spiel kann Einstellungen ausblenden, die in dieser Spielart nichts bewirken: alle (true) oder einzelne (Liste)
+    const hide = games[state.type]?.hideSettings?.(state);
+    renderSettings(game, host, Array.isArray(hide) ? hide : []);
+    if (hide === true) $('lobby-settings').hidden = true;
     $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
     const humans = game.seats.filter((s) => !s.bot).length;
     const bots = n - humans;

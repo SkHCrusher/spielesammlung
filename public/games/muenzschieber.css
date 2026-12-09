@@ -258,6 +258,7 @@ body[data-game="muenzschieber"][data-view="play"] main { padding-bottom: 12px; }
 .ms-pips i { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #c9ced6 55%, #8b939f); }
 .ms-pips i.used { opacity: .2; }
 .ms-aim-row { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; }
+.ms-aim-row.sweep { grid-template-columns: 1fr; }
 .ms-drop { min-height: 48px; font-size: 1.05rem; }
 .ms-nudge { min-height: 48px; padding: 0; }
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
-import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt } from '../../src/games/muenzschieber/physics.js';
+import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, sweepAt } from '../../src/games/muenzschieber/physics.js';
 import { addSeat, createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
@@ -55,7 +55,7 @@ describe('Münzschieber im Browser', () => {
     assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
     assert.equal(await page.locator('#seat-list .seat').count(), 1, 'allein – ohne Computer');
     assert.equal(await page.locator('#add-bot').isVisible(), false, 'allein heißt allein');
-    assert.equal(await page.locator('#lobby-settings').isVisible(), false, 'Endlos-Modus: keine Rundenzahl');
+    assert.equal(await page.locator('#lobby-settings [data-setting="rounds"]').count(), 0, 'Endlos-Modus: keine Rundenzahl');
     await startGame(page);
     await page.locator('[data-drop]').waitFor();
     assert.ok(await page.locator('#ms-canvas').isVisible());
@@ -128,6 +128,34 @@ describe('Münzschieber im Browser', () => {
     await page.click('[data-drop]');
     await page.locator('.toast', { hasText: 'nicht eingeworfen' }).waitFor();
     await page.locator('[data-drop]:not([disabled])').waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Einwurf „Pendelt“: in der Lobby wählbar (auch alleine), die Stelle wandert, es zählt der Moment', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    // Alleine gibt es keine Runden – aber die Art des Einwurfs lässt sich einstellen
+    assert.equal(await page.locator('#lobby-settings [data-setting="rounds"]').count(), 0);
+    assert.equal(await page.locator('#lobby-settings [data-setting="aim"].on').textContent(), 'Selbst zielen');
+    await page.click('#lobby-settings [data-setting="aim"][data-value="1"]');
+    await page.locator('#lobby-settings [data-setting="aim"][data-value="1"].on').waitFor();
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    assert.equal(await page.locator('.ms-nudge:visible').count(), 0, 'keine Pfeile zum Zielen');
+    const game = (await serverRoom(page)).game as MuenzschieberGame;
+    game.forceGold(false);
+    game.forceEmoji(null);
+    // Tippen auf den Automaten ändert nichts; die Stelle hängt nur an der Zeit
+    await aim(page, 0.9);
+    const before = Date.now();
+    await page.click('[data-drop]');
+    await page.waitForFunction(() => document.querySelector('[data-drop]')?.hasAttribute('disabled'));
+    const after = Date.now();
+    const x = game.view(new Set()).lastDrop!.x;
+    // irgendwo zwischen Klick und Ankunft lag der Moment – die Stelle passt zu dieser Spanne
+    let near = false;
+    for (let t = before - 300; t <= after + 50; t += 5) near ||= Math.abs(sweepAt(t) - x) < 0.02;
+    assert.ok(near, `Einwurfstelle ${x.toFixed(3)} passt zum Moment des Klicks`);
     assert.deepEqual(page.errors, []);
   });
 
