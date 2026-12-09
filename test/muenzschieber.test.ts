@@ -500,6 +500,61 @@ describe('Münzschieber: Spielstand', () => {
 });
 
 describe('Münzschieber: Münzen mit Bildchen und Bonus-Ereignisse', () => {
+  test('die nächste Münze steht vorher fest und ist beim Zielen zu sehen (golden, mit Bildchen)', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.setCoins([]);
+    game.forceGold(false, true, false);
+    game.forceEmoji('🚀', null, null);
+    assert.deepEqual(view(game).next, { gold: false, emoji: '🚀' });
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).lastDrop!.gold, false);
+    assert.equal(Object.values(view(game).emojis).filter((e) => e === '🚀').length, 1, 'genau die angekündigte Münze liegt jetzt da');
+    // die nächste ist golden – und fällt auch golden
+    assert.deepEqual(view(game).next, { gold: true, emoji: null });
+    assert.equal(drop(game, 0.3), null);
+    assert.equal(view(game).lastDrop!.gold, true);
+    assert.deepEqual(view(game).next, { gold: false, emoji: null });
+  });
+
+  test('Goldrausch: die angekündigte nächste Münze ist golden', () => {
+    const game = startedGame();
+    game.setCoins([]);
+    game.forceGold(false, false);
+    game.forceEmoji('🐸', null);
+    game.forceBonus('gold');
+    assert.deepEqual(view(game).next, { gold: false, emoji: '🐸' });
+    assert.equal(drop(game, 0.5), null);
+    assert.deepEqual(view(game).next, { gold: true, emoji: null });
+  });
+
+  test('wiederholter Einwurf (wackelige Verbindung): derselbe Versuch fällt nicht doppelt', () => {
+    const game = startedGame();
+    game.forceGold(false, false);
+    const before = view(game).players[seatId(game)].coins;
+    const seq = view(game).lastDrop?.seq ?? 0;
+    assert.equal(game.move('drop', { x: 0.5, seq }), null);
+    const after = view(game);
+    // der Client hat keine Antwort bekommen und schickt denselben Einwurf noch einmal
+    assert.equal(game.move('drop', { x: 0.5, seq }), null);
+    assert.equal(view(game).lastDrop!.seq, after.lastDrop!.seq, 'kein zweiter Einwurf');
+    assert.equal(view(game).players[seatId(game)].coins, after.players[seatId(game)].coins);
+    assert.ok(after.players[seatId(game)].coins >= before - 1);
+    // mit dem neuen Stand geht der nächste Einwurf normal durch
+    assert.equal(game.move('drop', { x: 0.5, seq: after.lastDrop!.seq }), null);
+    assert.equal(view(game).lastDrop!.seq, after.lastDrop!.seq + 1);
+  });
+
+  test('Spielstand merkt sich die nächste Münze', () => {
+    const game = startedGame();
+    game.forceEmoji('💎');
+    game.forceGold(false);
+    const saved = game.snapshot()!;
+    const again = new MuenzschieberGame(first);
+    again.addSeat('dev-a', 'Anna');
+    assert.equal(again.restore(JSON.parse(JSON.stringify(saved.data))), true);
+    assert.deepEqual(view(again).next, { gold: false, emoji: '💎' });
+  });
+
   /** Alleine, Schieber ganz hinten, Kette bei 0,5 – die vorderste Münze trägt das Bildchen. */
   function withEmojiFront(emoji: string) {
     const game = startedGame(['Anna']);

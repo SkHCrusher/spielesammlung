@@ -58,10 +58,16 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
   Fläche), Goldrausch (die nächsten 5 Einwürfe sind golden) oder Kraftschub (ein Hub des Schiebers reicht 1,5-mal
   so weit – beginnt und endet ganz hinten, damit nichts springt).
 - Münzen mit Bildchen (🎉 🌈 🐸 🚀 👻 💎 🍀; 1 zu 15 je Einwurf, 3 liegen zu Beginn da): Fällt eine vorne, gibt es
-  eine kleine Einlage über dem Automaten. 💎 zählt 10, nach 🍀 ist die nächste eingeworfene Münze golden.
+  eine Einlage über dem Automaten (Knall mit Luftschlangen, Regenbogen, Frosch mit Wasserringen, Spuk, Strahlenkranz,
+  Kleeblatt-Wirbel, Rakete). 💎 zählt 10, nach 🍀 ist die nächste eingeworfene Münze golden.
+- Die nächste Münze steht vorher fest (`next` in der Ansicht) und ist schon beim Zielen so zu sehen, wie sie fällt.
 - Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
   dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am
-  Einwurf) – wer die Nachricht später bekommt, steigt entsprechend später ein.
+  Einwurf).
+- Langsame Verbindung: Die eigene Münze liegt sofort an der Einwurfstelle. Bleibt die Antwort aus, wird der Einwurf
+  still wiederholt (der Server erkennt an `seq`, ob der erste Versuch schon ankam – doppelt fällt nichts). Kommt ein
+  Einwurf mehr als 0,8 s verspätet an, beginnt die Wiedergabe trotzdem vorne: um ganze Schieber-Hübe versetzt, damit
+  weder Münzen noch Schieber springen.
 - Der Schieber läuft ununterbrochen (Uhr auf dem Server, der Client läuft synchron mit). Steht er beim
   Einwurf vorne, landet die Münze auf dem Balken, fährt mit und wird beim Zurückfahren vom Abstreifer
   heruntergestreift; der nächste Hub schiebt sie an.

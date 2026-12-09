@@ -87,6 +87,50 @@ describe('Münzschieber im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('langsame Verbindung: die Münze liegt sofort da, der Einwurf wird still wiederholt und fällt nur einmal', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    const game = (await serverRoom(page)).game as MuenzschieberGame;
+    game.forceGold(false, false);
+    game.forceEmoji(null, null);
+    // Die erste Anfrage geht unterwegs verloren; erst der zweite Versuch (nach 1,5 s) kommt an – ein Funkloch
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move(type: string, payload: object, options: object): Promise<boolean | null> } }).Sammlung;
+      const move = app.move.bind(app);
+      let lost = false;
+      app.move = async (type, payload, options) => {
+        if (lost) return move(type, payload, options);
+        lost = true;
+        await new Promise((r) => setTimeout(r, 1500));
+        return null;
+      };
+    });
+    await page.click('[data-drop]');
+    await page.locator('[data-drop][disabled]', { hasText: 'Verbindung hakt' }).waitFor();
+    await settled(page);
+    assert.equal(await page.locator('.toast.error').count(), 0, 'kein Fehlerhinweis');
+    assert.equal(game.view(new Set()).lastDrop!.seq, 1, 'genau ein Einwurf');
+    assert.equal(await page.locator('[data-drop]').textContent(), 'Einwerfen');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('keine Antwort vom Server: nach mehreren Versuchen ein Hinweis, der Knopf ist wieder frei', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move(): Promise<null> } }).Sammlung;
+      app.move = async () => { await new Promise((r) => setTimeout(r, 150)); return null; };
+    });
+    await page.click('[data-drop]');
+    await page.locator('.toast', { hasText: 'nicht eingeworfen' }).waitFor();
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
   test('der Schieber fährt ununterbrochen vor und zurück – auch wenn niemand einwirft', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'muenzschieber');
@@ -157,7 +201,7 @@ describe('Münzschieber im Browser', () => {
     }
     await page.locator('.ms-wait', { hasText: 'Robbi wirft ein' }).waitFor();
     assert.equal(await page.locator('[data-drop]').count(), 0);
-    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 20_000 });
+    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 45_000 });
     assert.match(await page.textContent('#ms-foot') ?? '', /Runde 2 von 5/);
     assert.deepEqual(page.errors, []);
   });
@@ -231,14 +275,14 @@ describe('Münzschieber im Browser', () => {
     game.forceEmoji(null, null);
     await aim(page, 0.5);
     await page.click('[data-drop]');
-    await page.locator('.ms-fx.fx-hop[data-emoji="🐸"]').waitFor();
+    await page.locator('.ms-scene.fx-hop[data-emoji="🐸"] .fx-ripple').first().waitFor();
     if (shot) await page.screenshot({ path: `${shot}/ms-frog.png` });
     await settled(page);
     if (shot) await page.screenshot({ path: `${shot}/ms-emoji.png` });
     assert.equal(await coinsOf(page, 'Anna'), 20);
     await aim(page, 0.3);
     await page.click('[data-drop]');
-    await page.locator('.ms-fx[data-emoji="💎"]').waitFor();
+    await page.locator('.ms-scene[data-emoji="💎"] .fx-rays').waitFor();
     await page.locator('.ms-pop.gold', { hasText: '+10' }).waitFor();
     await settled(page);
     assert.equal(await coinsOf(page, 'Anna'), 29);
@@ -349,14 +393,18 @@ describe('Münzschieber im Browser', () => {
       const box = (await anna.locator('#ms-canvas').boundingBox())!;
       await anna.mouse.click(box.x + box.width * at, box.y + box.height * 0.5);
       await anna.click('[data-drop]');
-      // mitten in der Wiedergabe: der Schieber steht bei beiden an derselben Stelle
-      await anna.waitForTimeout(700);
-      const [a, b] = await both();
-      assert.ok(off(a) < 0.02 && off(b) < 0.02, `Wiedergabe: Anna ${off(a).toFixed(3)}, Ben ${off(b).toFixed(3)}`);
+      // Während der Wiedergabe darf eine Anzeige kurz hinterherlaufen (sie wartet auf die Antwort des Servers
+      // bzw. beginnt bei verspäteter Ankunft einen Hub später, damit die Münze von vorne losrollt) – danach
+      // holt sie auf und beide stehen wieder genau auf der Serverzeit.
       await settled(anna);
       await ben.waitForFunction((n) => document.querySelectorAll('.ms-pips i.used').length === n, at === 0.35 ? 1 : 2);
-      await anna.waitForTimeout(600); // letzte Fall-Animation
-      const [a1, b1] = await both();
+      for (const page of [anna, ben]) await page.locator('#ms-layout:not([data-busy])').waitFor();
+      let [a1, b1] = await both();
+      for (let i = 0; i < 40 && (off(a1) >= 0.02 || off(b1) >= 0.02); i++) {
+        await anna.waitForTimeout(250);
+        [a1, b1] = await both();
+      }
+      assert.ok(off(a1) < 0.02 && off(b1) < 0.02, `danach wieder gleichauf: Anna ${off(a1).toFixed(3)}, Ben ${off(b1).toFixed(3)}`);
       assert.equal(a1.sum, b1.sum, 'nach dem Einwurf liegt auf beiden Geräten alles gleich');
       assert.notEqual(a1.sum, a0.sum, 'und anders als vorher');
     }

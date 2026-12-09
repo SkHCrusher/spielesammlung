@@ -101,21 +101,26 @@ window.Sammlung = (() => {
       games[module.id] = module;
     },
 
-    /** Schickt eine Aktion an den Server; Fehler erscheinen als Hinweis. */
-    async emit(event, payload = {}) {
+    /**
+     * Schickt eine Aktion an den Server; Fehler erscheinen als Hinweis.
+     * `quiet`: kommt keine Antwort (Funkloch), gibt es keinen Hinweis und `null` statt `false` –
+     * für Spiele, die es dann von selbst noch einmal versuchen.
+     */
+    async emit(event, payload = {}, { quiet = false } = {}) {
       // Nach einem App-Wechsel kurz warten, bis die Verbindung wieder steht, statt einen Fehler zu zeigen.
       if (!(await whenSynced())) {
+        if (quiet) return null;
         app.toast('Keine Verbindung zum Server – bitte gleich nochmal versuchen.', 'error');
         return false;
       }
       return new Promise((resolve) => {
-        socket.timeout(8000).emit(event, payload, (err, response) => {
+        socket.timeout(quiet ? 5000 : 8000).emit(event, payload, (err, response) => {
           if (err) {
-            app.toast('Keine Antwort vom Server – bitte nochmal versuchen.', 'error');
+            if (!quiet) app.toast('Keine Antwort vom Server – bitte nochmal versuchen.', 'error');
             // Die Leitung ist vermutlich tot, ohne dass es schon bemerkt wurde (Funkloch, Server neu
             // gestartet): neu verbinden – dabei kommt auch der aktuelle Stand wieder.
             if (socket.connected) socket.disconnect().connect();
-            return resolve(false);
+            return resolve(quiet ? null : false);
           }
           if (!response.ok) app.toast(response.error, 'error');
           resolve(response.ok);
@@ -123,8 +128,8 @@ window.Sammlung = (() => {
       });
     },
 
-    move(type, payload = {}) {
-      return app.emit('game:move', { ...payload, type });
+    move(type, payload = {}, options) {
+      return app.emit('game:move', { ...payload, type }, options);
     },
 
     toast(message, kind = 'info', duration = 2600) {
@@ -793,11 +798,12 @@ window.Sammlung = (() => {
    * App neu geöffnet, und dieses Gerät war zuletzt in einem Raum: fragen, ob es dorthin zurückgehen
    * soll. Gibt es den Raum nicht mehr, bleibt es beim gespeicherten Stand (roomLost).
    */
-  function offerReturn(code) {
+  function offerReturn(code, tries = 3) {
     const info = lastRoomInfo();
     socket.timeout(3000).emit('room:peek', { code }, (error, response) => {
       setSynced(true);
-      if (error) return; // keine Antwort: beim nächsten Öffnen noch einmal
+      // keine Antwort (langsame Verbindung): noch einmal fragen; sonst beim nächsten Öffnen
+      if (error) return void (tries > 1 && offerReturn(code, tries - 1));
       // Inzwischen woanders gelandet (Spiel gestartet, Einladung geöffnet)? Dann nicht dazwischenfunken.
       if (app.roomCode || store.get('letzter-raum') !== code) return;
       if (!response?.ok) {
