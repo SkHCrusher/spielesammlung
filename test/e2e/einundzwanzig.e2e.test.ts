@@ -670,15 +670,20 @@ describe('Einundzwanzig: zurück in die Partie', () => {
   }
   const roomCode = (page: Page) => page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
 
-  test('Seite neu geladen oder App neu geöffnet (Startseite): ohne Umweg zurück am Tisch', async () => {
+  test('Seite neu geladen: ohne Umweg zurück am Tisch; App neu geöffnet (Startseite): erst fragen', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await playedRound(page);
     const code = await roomCode(page);
     await page.reload();
     await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
     assert.equal(await page.locator('#invite-panel:not([hidden])').count(), 0);
-    // Die installierte App startet immer auf der Startseite – auch von dort geht es zurück in die Partie
+    // Die installierte App startet immer auf der Startseite – dort wird gefragt, nicht hineingeworfen
     await page.goto(env.url);
+    await page.locator('#back-dialog[open]').waitFor();
+    assert.match(await page.textContent('#back-text') ?? '', /Deine Partie Einundzwanzig läuft noch\./);
+    assert.equal(await roomCode(page), null);
+    assert.equal(await page.locator('#home:not([hidden])').count(), 1, 'dahinter die Startseite');
+    await page.click('#back-dialog [value="continue"]');
     await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
     assert.equal(await roomCode(page), code);
     assert.match(page.url(), new RegExp(`/einundzwanzig\\?raum=${code}$`));
@@ -694,6 +699,30 @@ describe('Einundzwanzig: zurück in die Partie', () => {
     await page.locator('#home:not([hidden])').waitFor();
     await page.waitForTimeout(300);
     assert.equal(await roomCode(page), null);
+    assert.equal(await page.locator('#back-dialog[open]').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('App neu geöffnet und „Zur Startseite“: keine Rückkehr, keine zweite Frage – der Stand bleibt für „Alleine spielen“', async () => {
+    const page = await phone({ viewport: { width: 1000, height: 700 } });
+    await playedRound(page);
+    await page.goto(env.url);
+    await page.locator('#back-dialog[open]').waitFor();
+    await page.click('#back-dialog [value="home"]');
+    await page.locator('#home:not([hidden])').waitFor();
+    // (das Schließen des Dialogs wird einen Moment später verarbeitet)
+    await page.waitForFunction(() => localStorage.getItem('letzter-raum') === null);
+    assert.equal(await roomCode(page), null);
+    await page.goto(env.url);
+    await page.locator('#home:not([hidden])').waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#back-dialog[open]').count(), 0, 'nicht noch einmal fragen');
+    // Die Partie ist nicht weg: beim nächsten „Alleine spielen“ wird sie angeboten
+    await page.goto(`${env.url}/einundzwanzig`);
+    await page.click('[data-mode="alone"]');
+    await page.locator('#save-dialog[open]').waitFor();
+    await page.click('#save-dialog [value="continue"]');
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
     assert.deepEqual(page.errors, []);
   });
 

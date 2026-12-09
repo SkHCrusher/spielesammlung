@@ -789,9 +789,38 @@ window.Sammlung = (() => {
     const { invite } = route();
     const last = store.get('letzter-raum');
     if (invite) return last === invite ? invite : null;
-    // App neu geöffnet (die installierte App startet immer auf der Startseite): zurück in die
-    // laufende Partie, solange es den Raum noch gibt.
-    return freshStart ? last : null;
+    // App neu geöffnet (die installierte App startet immer auf der Startseite): nicht von selbst
+    // zurück – erst fragen (offerReturn).
+    return null;
+  }
+
+  /**
+   * App neu geöffnet, und dieses Gerät war zuletzt in einem Raum: fragen, ob es dorthin zurückgehen
+   * soll. Gibt es den Raum nicht mehr, bleibt es beim gespeicherten Stand (roomLost).
+   */
+  function offerReturn(code) {
+    const info = lastRoomInfo();
+    socket.timeout(3000).emit('room:peek', { code }, (error, response) => {
+      setSynced(true);
+      if (error) return; // keine Antwort: beim nächsten Öffnen noch einmal
+      // Inzwischen woanders gelandet (Spiel gestartet, Einladung geöffnet)? Dann nicht dazwischenfunken.
+      if (app.roomCode || store.get('letzter-raum') !== code) return;
+      if (!response?.ok) {
+        forgetRoom(code);
+        return roomLost(info, true);
+      }
+      const title = catalog.find((g) => g.id === response.game)?.title ?? games[response.game]?.title ?? 'einem Spiel';
+      $('back-text').textContent = `Deine Partie ${title} läuft noch. Möchtest du dort weitermachen?`;
+      const dialog = $('back-dialog');
+      dialog.returnValue = '';
+      dialog.showModal();
+      dialog.addEventListener('close', () => {
+        if (dialog.returnValue === 'continue') return join(code, store.get('spieler-name'), { silent: true, resume: true });
+        // Nein (oder Esc): die Partie vergessen, damit die Frage nicht bei jedem Öffnen wiederkommt.
+        // Ein Spiel alleine bleibt gespeichert und wird beim nächsten „Alleine spielen“ wieder angeboten.
+        forgetRoom(code);
+      }, { once: true });
+    });
   }
 
   // ---- Neue Version --------------------------------------------------------------------------
@@ -866,11 +895,11 @@ window.Sammlung = (() => {
       syncClock();
       // Der Server hat uns schon wieder in den Raum gesetzt (auth.room); join holt Zustand und Bestätigung.
       const code = resumeCode();
-      // Ohne Raum in der Adresse nur zurück, wenn das Gerät dort noch bekannt ist
-      const resume = !app.roomCode && !route().invite;
+      const asked = freshStart && !route().invite ? store.get('letzter-raum') : null;
       freshStart = false;
+      if (asked) return offerReturn(asked);
       if (!code) return setSynced(true);
-      join(code, store.get('spieler-name'), { silent: true, resume, done: () => setSynced(true) });
+      join(code, store.get('spieler-name'), { silent: true, done: () => setSynced(true) });
     });
     socket.on('disconnect', () => {
       setSynced(false);
