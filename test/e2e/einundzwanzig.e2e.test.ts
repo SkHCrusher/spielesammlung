@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { EinundzwanzigGame } from '../../src/games/einundzwanzig/game.js';
-import { addSeat, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { addSeat, createRoom, dropRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -77,12 +77,18 @@ describe('Einundzwanzig im Browser', () => {
     assert.equal(await page.isDisabled('[data-move="split"]'), true);
     await page.click('[data-move="hit"]');
     await spot(page, 'Anna').locator('.ez-value.bust').waitFor();
-    // Geber deckt auf, Runde wird abgerechnet, es geht mit Runde 2 weiter
+    // Geber deckt auf, Runde wird abgerechnet – das Ergebnis bleibt liegen, bis „Nächste Runde“ kommt
     await spot(page, 'Anna').locator('.ez-result.lose').waitFor();
     assert.equal(await page.locator('#ez-dealer-cards .ez-card.back').count(), 0);
     assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /70 €/);
+    await page.locator('.ez-banner', { hasText: 'Runde 1 von 10 ist vorbei' }).waitFor();
+    assert.match(await page.textContent('.ez-banner') ?? '', /Geber hat 17/);
+    assert.match(await page.textContent('.ez-round-result') ?? '', /Du verlierst 5 €/);
+    assert.equal(await page.locator('.ez-betbar').count(), 0, 'noch kein neues Setzen');
+    await page.click('[data-next]');
     await page.locator('.ez-banner', { hasText: 'Runde 2' }).waitFor();
     assert.equal(await page.textContent('#ez-draft'), '5 €', 'Einsatz wie zuletzt vorgeschlagen');
+    assert.equal(await page.locator('.ez-hand').count(), 0, 'Tisch abgeräumt');
     // „Verbinde …“ liegt über allem – auch über der Bedienleiste
     await page.evaluate(() => document.body.classList.add('syncing'));
     const hit = await page.evaluate(() => {
@@ -158,9 +164,13 @@ describe('Einundzwanzig im Browser', () => {
     await anna.click('[data-move="stand"]');
     await ben.locator('.ez-actions').waitFor();
     await ben.click('[data-move="stand"]');
-    await anna.locator('.ez-banner', { hasText: 'Runde 2' }).waitFor();
-    // Geber 17: Anna unentschieden, Ben gewinnt
+    // Geber 17: Anna unentschieden, Ben gewinnt – alle sehen das Ergebnis, bis jemand weitermacht
     await anna.locator('.ez-spot', { hasText: 'Ben' }).locator('.ez-result.win').waitFor();
+    assert.match(await anna.textContent('.ez-round-result') ?? '', /Unentschieden/);
+    await ben.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+    await ben.click('[data-next]');
+    await anna.locator('.ez-banner', { hasText: 'Runde 2' }).waitFor();
+    await anna.locator('.ez-betbar').waitFor();
 
     assert.equal(await ben.locator('[data-end]').count(), 0, 'nur die Spielleitung beendet');
     anna.once('dialog', (d) => d.accept());
@@ -169,6 +179,105 @@ describe('Einundzwanzig im Browser', () => {
     assert.match(await ben.textContent('#winner-line') ?? '', /Ben gewinnt/);
     assert.match(await ben.textContent('#podium') ?? '', /\+5 € seit Start/);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('Geber-Blackjack: Ergebnis bleibt stehen; erst „Nächste Runde“ räumt ab – nichts sieht nach laufender Hand aus', async () => {
+    const page = await phone({ viewport: { width: 1000, height: 700 } });
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    // Beim Setzen ist der Stapel am Platz nur ein Vorschlag
+    assert.equal(await spot(page, 'Tobias').locator('.ez-betspot.draft').count(), 1);
+    await stack(page, ['10♦', 'Q♣', '7♣', 'A♥']); // Tobias 17, Geber Dame + Ass
+    // Doppeltipp auf „Setzen“: es bleibt bei einem Einsatz, und das Ergebnis wird nicht weggetippt
+    await page.dblclick('[data-bet]');
+    await page.locator('.ez-banner', { hasText: 'Geber hat Blackjack' }).waitFor();
+    assert.match(await page.textContent('.ez-banner') ?? '', /Runde 1 von 10 ist vorbei/);
+    assert.match(await page.textContent('#ez-dealer-value') ?? '', /Blackjack/);
+    assert.equal(await page.locator('#ez-dealer-cards .ez-card:not(.back)').count(), 2, 'beide Geberkarten offen');
+    await spot(page, 'Tobias').locator('.ez-result.lose').waitFor();
+    assert.match(await spot(page, 'Tobias').locator('.ez-tag.net').textContent() ?? '', /−5 €/);
+    assert.match(await page.textContent('.ez-round-result') ?? '', /Du verlierst 5 €/);
+    // Keine Einsatzleiste, kein Setzfeld, kein „setzt …“ – die Runde ist sichtbar vorbei
+    assert.equal(await page.locator('.ez-betbar, .ez-betspot').count(), 0);
+    assert.doesNotMatch(await spot(page, 'Tobias').textContent() ?? '', /setzt/);
+    const game = (await serverRoom(page)).game as EinundzwanzigGame;
+    assert.equal(game.view(new Set()).round, 1);
+    assert.equal(game.view(new Set()).players[game.seats[0].id].chips, 70, 'genau ein Einsatz');
+    // Auch nach einer Weile bleibt das Ergebnis liegen
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.ez-result.lose').count(), 1);
+    await page.click('[data-next]:not([disabled])');
+    await page.locator('.ez-banner', { hasText: 'Einsätze bitte' }).waitFor();
+    assert.match(await page.textContent('.ez-banner') ?? '', /Runde 2 von 10/);
+    // Neue Einsatzphase: Tisch leer, Geber ohne Karten und ohne „Blackjack“
+    assert.equal(await page.locator('.ez-hand').count(), 0);
+    assert.equal(await page.locator('#ez-dealer-cards .ez-card:not(.ghost)').count(), 0);
+    assert.equal((await page.textContent('#ez-dealer-value') ?? '').trim(), '');
+    assert.equal(await spot(page, 'Tobias').locator('.ez-betspot.draft').count(), 1);
+    assert.equal(await spot(page, 'Tobias').locator('.ez-betspot.set').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  for (const [label, viewport] of [['iPad quer', { width: 1024, height: 768 }], ['großer Bildschirm', { width: 1440, height: 900 }]] as const) {
+    test(`Layout ${label}: ein einzelner Platz steht mittig unter dem Geber, nicht als leerer Kasten am Rand`, async () => {
+      const page = await phone({ viewport });
+      await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+      await startGame(page);
+      await page.locator('.ez-betbar').waitFor();
+      await stack(page, ['3♦', '8♠', 'Q♣', '5♥']);
+      await page.click('[data-bet]');
+      await page.locator('.ez-actions').waitFor();
+      // Ohne benannte Hilfsfunktionen im Browser-Teil (der Übersetzer hängt ihnen sonst Helfer an)
+      const m = await page.evaluate(() => {
+        const [table, spot, cards, dealer] = ['.ez-table', '.ez-spot', '.ez-hand .ez-cards', '#ez-dealer-cards']
+          .map((sel) => document.querySelector(sel)!.getBoundingClientRect())
+          .map((r) => ({ width: r.width, mid: r.x + r.width / 2 }));
+        return { table, tableMid: table.mid, spot, spotMid: spot.mid, cardsMid: cards.mid, dealerMid: dealer.mid };
+      });
+      assert.ok(Math.abs(m.spotMid - m.tableMid) <= 2, 'Platz mittig im Tisch');
+      assert.ok(Math.abs(m.cardsMid - m.dealerMid) <= 12, 'Karten unter den Geberkarten');
+      assert.ok(m.spot.width <= m.table.width * 0.6, `Platz nur so breit wie nötig (${Math.round(m.spot.width)}px)`);
+      assert.ok(m.table.width <= 780, 'Tisch nicht unnötig breit');
+      await noHorizontalOverflow(page);
+      assert.deepEqual(page.errors, []);
+    });
+  }
+
+  test('Layout iPad quer mit fünf Plätzen und geteilter Hand: Plätze verteilt, nichts läuft über', async () => {
+    const page = await phone({ viewport: { width: 1024, height: 768 } });
+    await createRoom(page, 'Anna', 'local', 'einundzwanzig');
+    for (const n of ['Bea', 'Carla', 'Dominik', 'Eva']) await addSeat(page, n);
+    await startGame(page);
+    await stack(page, ['8♠', '10♥', '10♥', '10♥', '10♥', '6♥', '8♦', '7♣', '7♣', '7♣', '7♣', '10♣', '8♥', '8♣', '3♠', '10♦']);
+    for (let i = 0; i < 5; i++) {
+      await page.locator('.ez-betbar', { hasText: ['Anna', 'Bea', 'Carla', 'Dominik', 'Eva'][i] }).waitFor();
+      await page.click('[data-bet]');
+    }
+    await page.locator('.ez-actions').waitFor();
+    await page.click('[data-move="split"]');
+    await page.locator('.ez-spot .ez-hand >> nth=1').waitFor();
+    // Erst messen, wenn die neuen Karten gelandet sind (sie fliegen von außen herein)
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+    await noHorizontalOverflow(page);
+    const boxes = await page.evaluate(() => {
+      const table = document.querySelector('.ez-table')!.getBoundingClientRect();
+      return [...document.querySelectorAll('.ez-spot')].map((el) => {
+        const r = el.getBoundingClientRect();
+        const inner = [...el.querySelectorAll('.ez-card')].every((c) => c.getBoundingClientRect().right <= r.right + 1);
+        return { x: r.x - table.x, right: table.right - r.right, y: Math.round(r.y), width: r.width, inner };
+      });
+    });
+    assert.equal(boxes.length, 5);
+    assert.ok(boxes.every((b) => b.x >= 0 && b.right >= 0 && b.inner), 'alles innerhalb von Tisch und Platz');
+    const rows = [...new Set(boxes.map((b) => b.y))];
+    assert.equal(rows.length, 2, 'zwei Reihen');
+    // Jede Reihe steht mittig
+    for (const y of rows) {
+      const row = boxes.filter((b) => b.y === y);
+      assert.ok(Math.abs(row[0].x - row.at(-1)!.right) <= 2, 'Reihe mittig');
+    }
+    assert.deepEqual(page.errors, []);
   });
 
   for (const name of ['iPhone SE', 'iPhone SE landscape', 'iPhone 17 Pro landscape'] as const) {
@@ -218,4 +327,136 @@ describe('Einundzwanzig im Browser', () => {
       assert.deepEqual(page.errors, []);
     });
   }
+});
+
+describe('Einundzwanzig: zurück in die Partie', () => {
+  /** Eine Runde allein: 19 gegen 17 → +5 €, Ergebnis liegt auf dem Tisch. */
+  async function playedRound(page: Page) {
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    await stack(page, ['10♠', '7♥', '9♦', 'K♣']);
+    await page.click('[data-bet]');
+    await page.locator('.ez-actions').waitFor();
+    await page.click('[data-move="stand"]');
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+  }
+  const roomCode = (page: Page) => page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
+
+  test('Seite neu geladen oder App neu geöffnet (Startseite): ohne Umweg zurück am Tisch', async () => {
+    const page = await phone({ viewport: { width: 1000, height: 700 } });
+    await playedRound(page);
+    const code = await roomCode(page);
+    await page.reload();
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+    assert.equal(await page.locator('#invite-panel:not([hidden])').count(), 0);
+    // Die installierte App startet immer auf der Startseite – auch von dort geht es zurück in die Partie
+    await page.goto(env.url);
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+    assert.equal(await roomCode(page), code);
+    assert.match(page.url(), new RegExp(`/einundzwanzig\\?raum=${code}$`));
+    await page.click('[data-next]');
+    await page.locator('.ez-betbar').waitFor();
+    await stack(page, ['10♠', '7♥', '9♦', 'K♣']);
+    await page.click('[data-bet]');
+    await page.locator('.ez-actions').waitFor();
+    // Bewusst verlassen → beim nächsten Öffnen bleibt man auf der Startseite
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(env.url);
+    await page.locator('#home:not([hidden])').waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await roomCode(page), null);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Raum weg (Neustart des Servers): keine Einladung in den toten Raum, sondern „Weiterspielen?“ mit dem Spielstand', async () => {
+    const page = await phone({ viewport: { width: 1000, height: 700 } });
+    await playedRound(page);
+    const code = await roomCode(page);
+    await saves.flush();
+    dropRoom(code);
+    await page.reload();
+    await page.locator('#save-dialog[open]').waitFor();
+    assert.match(await page.textContent('#save-text') ?? '', /Deine Partie von vorhin läuft nicht mehr\. Dein Spielstand vom .+: 80 € · Runde 2 von 10\./);
+    assert.equal(await page.locator('#invite-panel:not([hidden])').count(), 0, 'keine Einladungs-Box');
+    assert.doesNotMatch(page.url(), /raum=/, 'toter Raum steht nicht mehr in der Adresse');
+    assert.equal(await page.evaluate(() => localStorage.getItem('letzter-raum')), null);
+    await page.click('#save-dialog [value="continue"]');
+    // Ohne Namensfrage und ohne Lobby zurück am Tisch: Geld und Runde stimmen
+    await page.locator('.ez-betbar').waitFor();
+    assert.match(await page.textContent('.ez-banner') ?? '', /Runde 2 von 10/);
+    assert.match(await page.textContent('.ez-betbar .ez-purse') ?? '', /80 €/);
+    assert.notEqual(await roomCode(page), code);
+
+    // Mitten in der Hand: Raum weg → die begonnene Hand zählt als verloren
+    await page.click('[data-clear]');
+    await page.click('[data-add="10"]');
+    await stack(page, ['10♠', 'K♥', '6♦', '9♣']);
+    await page.click('[data-bet]');
+    await page.locator('.ez-actions').waitFor();
+    await saves.flush();
+    dropRoom(await roomCode(page));
+    await page.reload();
+    await page.locator('#save-dialog[open]').waitFor();
+    assert.match(await page.textContent('#save-text') ?? '', /70 € · Runde 3 von 10 \(die begonnene Hand zählt als verloren\)/);
+    await page.click('#save-dialog [value="continue"]');
+    await page.locator('.ez-betbar').waitFor();
+    assert.match(await page.textContent('.ez-betbar .ez-purse') ?? '', /70 €/);
+    assert.equal(await page.locator('.ez-hand').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Raum weg ohne Spielstand (mit Computer-Mitspielern): verständliche Meldung statt Einladung', async () => {
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'solo', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    dropRoom(await roomCode(page));
+    await page.reload();
+    await page.locator('.toast.show', { hasText: 'Deine Partie läuft nicht mehr' }).waitFor();
+    await page.locator('#game-page:not([hidden])').waitFor();
+    assert.equal(await page.locator('#invite-panel:not([hidden])').count(), 0);
+    assert.equal(await page.textContent('#modes-title'), 'Wie wollt ihr spielen?');
+    assert.doesNotMatch(page.url(), /raum=/);
+    assert.equal(await page.locator('#save-dialog[open]').count(), 0);
+    // Ein Einladungslink in einen Raum, den es nicht gibt: Meldung, Einladung verschwindet
+    await page.goto(`${env.url}/einundzwanzig?raum=QQQQ`);
+    await page.locator('#invite-panel:not([hidden])').waitFor();
+    await page.fill('#invite-name', 'Tobias');
+    await page.press('#invite-name', 'Enter');
+    await page.locator('.toast.show', { hasText: 'Diesen Raum gibt es nicht (mehr).' }).waitFor();
+    await page.locator('#invite-panel').waitFor({ state: 'hidden' });
+    assert.doesNotMatch(page.url(), /raum=/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('alleine: verlassen, später weiterspielen oder neu anfangen', async () => {
+    const page = await phone();
+    await playedRound(page);
+    await saves.flush();
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(`${env.url}/einundzwanzig`);
+    await page.click('#modes [data-mode="alone"]');
+    await page.locator('#save-dialog[open]').waitFor();
+    assert.match(await page.textContent('#save-text') ?? '', /^Dein Spielstand vom .+: 80 € · Runde 2 von 10\.$/);
+    await page.click('#save-dialog [value="continue"]');
+    await page.locator('.ez-betbar').waitFor();
+    assert.match(await page.textContent('.ez-betbar .ez-purse') ?? '', /80 €/);
+    // Neu anfangen: Namensfrage, Lobby, wieder 75 €
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(`${env.url}/einundzwanzig`);
+    await page.click('#modes [data-mode="alone"]');
+    await page.locator('#save-dialog[open]').waitFor();
+    await page.click('#save-dialog [value="new"]');
+    await page.locator('#name-dialog[open]').waitFor();
+    await page.press('#name-input', 'Enter');
+    await page.locator('#lobby:not([hidden])').waitFor();
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    assert.match(await page.textContent('.ez-betbar .ez-purse') ?? '', /75 €/);
+    assert.deepEqual(page.errors, []);
+  });
 });

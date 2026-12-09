@@ -429,7 +429,7 @@ body.syncing[data-view="lobby"] .sync-veil {
 @media (hover: hover) {
   .icon-btn.subtle:hover { background: var(--panel); color: var(--text); 
 }
-  .btn:hover { background: rgba(255, 255, 255, .13); }
+  .btn:not(.primary):not(.danger):hover { background: rgba(255, 255, 255, .13); }
   .btn.primary:hover { filter: brightness(1.05); }
   .game-card:not(.soon):hover { transform: translateY(-3px); border-color: rgba(246, 196, 83, .45); }
   .die:not(:disabled):hover { transform: rotate(var(--r)) translateY(-3px); }

@@ -9,7 +9,8 @@ import { MAX_PLAYERS, publicId, RoomStore, sanitizeName, text, type Room } from 
 
 export type AckResponse =
   | { ok: true; code?: string; game?: string; save?: { summary: string; savedAt: number } | null }
-  | { ok: false; error: string };
+  // gone: den Raum gibt es nicht (mehr) – der Client vergisst ihn dann
+  | { ok: false; error: string; gone?: boolean };
 export type Ack = (response: AckResponse) => void;
 
 /** Was die Lobby von der Verbindung eines Geräts braucht. */
@@ -111,7 +112,15 @@ export class Lobby {
       return;
     }
     const snapshot = room.game.snapshot();
-    if (!snapshot) return;
+    if (!snapshot) {
+      // Läuft das Spiel, aber es gibt nichts (mehr) zum Weiterspielen, darf kein älterer Stand
+      // liegen bleiben – sonst käme man damit hinter den jetzigen Stand zurück.
+      if (room.game.phase === 'playing' && room.saved !== undefined) {
+        this.saves.delete(room.hostId, room.type);
+        room.saved = undefined;
+      }
+      return;
+    }
     const text = JSON.stringify(snapshot.data);
     if (text === room.saved) return;
     room.saved = text;
@@ -217,7 +226,17 @@ export class Lobby {
           return ack({ ok: false, error: 'Diese Spielart gibt es für dieses Spiel nicht.' });
         }
         // Weiterspielen: gespeicherter Stand dieses Geräts (nur „Alleine spielen“)
-        const save = mode === 'alone' && payload.continue === true ? this.saves?.get(clientId, definition.id) ?? null : null;
+        const resume = mode === 'alone' && payload.continue === true;
+        // Läuft die eigene Partie noch (z. B. in einem anderen Tab), geht es genau dort weiter – so
+        // gibt es von einem Spielstand nie zwei laufende Kopien, zwischen denen man wählen könnte.
+        const running = resume ? this.rooms.find((r) => r.mode === 'alone' && r.type === definition.id
+          && r.hostId === clientId && r.players.has(clientId) && r.game.phase === 'playing') : undefined;
+        if (running) {
+          enter(running, running.players.get(clientId)!.name, false);
+          ack({ ok: true, code: running.code, game: running.type });
+          return this.broadcast(running);
+        }
+        const save = resume ? this.saves?.get(clientId, definition.id) ?? null : null;
         const name = sanitizeName(payload.name) ?? sanitizeName(save?.name);
         // Für „zusammen an einem Gerät“ braucht das Gerät selbst keinen Namen.
         if (!name && mode !== 'local') return ack({ ok: false, error: 'Bitte gib deinen Namen ein.' });
@@ -240,7 +259,7 @@ export class Lobby {
         const room = this.rooms.get(text(payload.code));
         if (!room) {
           this.joinFails.note(ip);
-          return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
+          return ack({ ok: false, error: 'Diesen Raum gibt es nicht (mehr).', gone: true });
         }
         if (room.banned.has(clientId)) return ack({ ok: false, error: 'Die Spielleitung hat dich aus diesem Raum entfernt.' });
         const known = room.players.has(clientId);

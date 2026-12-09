@@ -31,6 +31,9 @@ function runDealer(game: EinundzwanzigGame) {
   for (let i = 0; i < 20 && view(game).stage === 'dealer'; i++) assert.equal(game.botStep(), null);
 }
 
+/** Ergebnis gesehen → nächste Runde. */
+const next = (game: EinundzwanzigGame, i = 0) => game.move('next', { seatId: seatId(game, i) });
+
 describe('Karten und Handwerte', () => {
   test('Ass zählt 11 oder 1, Bilder 10', () => {
     assert.deepEqual(handValue(['A♠', '6♥']), { total: 17, soft: true });
@@ -136,6 +139,10 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(v.players[seatId(game)].chips, 65);
     assert.equal(v.players[seatId(game)].lastNet, -10);
     assert.equal(v.players[seatId(game)].hands[0].result, 'lose');
+    assert.equal(v.stage, 'result', 'das Ergebnis bleibt liegen');
+    assert.equal(v.round, 1);
+    assert.equal(next(game), null);
+    v = view(game);
     assert.equal(v.stage, 'betting');
     assert.equal(v.round, 2);
   });
@@ -176,7 +183,7 @@ describe('Einundzwanzig: Ablauf', () => {
     game = startedGame();
     dealOne(game, ['10♠', 'A♥', '9♦', 'K♣']); // Geber Blackjack
     const v = view(game);
-    assert.equal(v.stage, 'betting');
+    assert.equal(v.stage, 'result');
     assert.equal(v.dealer.blackjack, true);
     assert.deepEqual(v.dealer.cards, ['A♥', 'K♣']);
     assert.equal(v.players[seatId(game)].chips, 65);
@@ -204,6 +211,8 @@ describe('Einundzwanzig: Ablauf', () => {
     runDealer(game);
     v = view(game);
     assert.equal(v.players[seatId(game)].chips, 95);
+    assert.match(game.move('double', {}) ?? '', /Nächste Runde/);
+    next(game);
     assert.match(game.move('double', {}) ?? '', /setzen/);
   });
 
@@ -276,6 +285,7 @@ describe('Einundzwanzig: Ablauf', () => {
       assert.equal(view(game).round, round);
       dealOne(game, ['A♠', '9♥', 'K♦', '8♣']); // Blackjack: +15
       runDealer(game);
+      if (round < 5) assert.equal(next(game), null);
     }
     const v = view(game);
     assert.equal(v.phase, 'finished');
@@ -306,6 +316,7 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(game.move('hit', {}), null); // Anna: Q → 26, überkauft
     assert.equal(game.move('stand', {}), null); // Ben 19
     runDealer(game); // Geber 19 → Ben unentschieden
+    next(game);
     const v = view(game);
     assert.equal(v.players[seatId(game, 0)].chips, 0);
     assert.equal(v.players[seatId(game, 0)].broke, true);
@@ -321,6 +332,242 @@ describe('Einundzwanzig: Ablauf', () => {
     game.start();
     assert.equal(view(game).players[seatId(game)].chips, START_CHIPS);
     assert.equal(view(game).round, 1);
+  });
+});
+
+describe('Einundzwanzig: Ergebnis bleibt liegen, bis die nächste Runde beginnt', () => {
+  test('Geber-Blackjack: Runde sofort vorbei, aber Karten und Ergebnis bleiben sichtbar – kein neues Setzen', () => {
+    const game = startedGame();
+    dealOne(game, ['10♠', 'Q♣', '7♣', 'A♥'], 5); // Anna 17, Geber Dame + Ass
+    let v = view(game);
+    assert.equal(v.stage, 'result');
+    assert.equal(v.round, 1, 'noch dieselbe Runde');
+    assert.deepEqual(v.waitingFor, [], 'niemand soll schon wieder setzen');
+    assert.equal(v.dealer.blackjack, true);
+    assert.deepEqual(v.dealer.cards, ['Q♣', 'A♥']);
+    const p = v.players[seatId(game)];
+    assert.deepEqual(p.hands.map((h) => [h.cards, h.result, h.payout]), [[['10♠', '7♣'], 'lose', 0]]);
+    assert.equal(p.lastNet, -5);
+    assert.equal(p.chips, 70);
+    assert.equal(p.bet, null);
+    assert.equal(v.lastAction?.type, 'settle');
+    // Ein zweiter Tipp auf „Setzen“ (Doppeltipp) setzt nicht schon für die nächste Runde
+    assert.match(bet(game, 0, 5) ?? '', /nicht gesetzt/);
+    assert.match(game.move('hit', {}) ?? '', /Nächste Runde/);
+    assert.equal(view(game).players[seatId(game)].chips, 70);
+    assert.equal(game.isBotTurn(), false, 'der Server räumt nicht von selbst ab');
+
+    assert.equal(next(game), null);
+    v = view(game);
+    assert.equal(v.stage, 'betting');
+    assert.equal(v.round, 2);
+    assert.deepEqual(v.dealer.cards, [], 'Tisch ist abgeräumt');
+    assert.equal(v.dealer.value, null);
+    assert.equal(v.dealer.blackjack, false);
+    assert.deepEqual(v.players[seatId(game)].hands, []);
+    assert.deepEqual(v.waitingFor, [seatId(game)]);
+    assert.equal(v.lastAction?.type, 'next');
+    // Nochmal „Nächste Runde“ (zweites Gerät, Doppeltipp) ändert nichts
+    assert.equal(next(game), null);
+    assert.equal(view(game).round, 2);
+    game.stackShoe(['10♠', '7♥', '6♦', 'K♣']);
+    assert.equal(bet(game, 0, 5), null);
+    assert.equal(view(game).stage, 'turns');
+    assert.match(next(game) ?? '', /läuft noch/);
+  });
+
+  test('„Nächste Runde“ nur für eigene Plätze; ist jemand offline, dürfen die anderen', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.stackShoe(['10♠', '10♥', 'K♦', '7♣', '9♥', 'A♠']); // Geber Blackjack
+    bet(game, 0, 3);
+    bet(game, 1, 3);
+    assert.equal(view(game).stage, 'result');
+    assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 0) }), false);
+    assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 1) }), true);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { seatId: seatId(game, 0) }), true);
+    assert.equal(game.canControl('dev-x', ONLINE, { seatId: 'gibt-es-nicht' }), false);
+    assert.equal(next(game, 1), null);
+    assert.equal(view(game).stage, 'betting');
+  });
+
+  test('nach dem Ergebnis kann die Spielleitung beenden; nach der letzten Runde bleibt das Ergebnis stehen', () => {
+    let game = startedGame(['Anna'], { rounds: 0 });
+    dealOne(game, ['10♠', 'Q♣', '7♣', 'A♥'], 5);
+    assert.equal(game.end(), null);
+    assert.equal(view(game).phase, 'finished');
+    assert.equal(view(game).players[seatId(game)].chips, 70);
+
+    game = startedGame(['Anna'], { rounds: 5 });
+    for (let round = 1; round <= 5; round++) {
+      dealOne(game, ['10♠', 'Q♣', '7♣', 'A♥'], 5);
+      if (round < 5) next(game);
+    }
+    const v = view(game);
+    assert.equal(v.phase, 'finished');
+    assert.equal(v.round, 5);
+    assert.deepEqual(v.dealer.cards, ['Q♣', 'A♥']);
+    assert.match(next(game) ?? '', /läuft nicht/);
+  });
+});
+
+describe('Einundzwanzig: Spielstand', () => {
+  type Save = { v: number; rounds: number; round: number; chips: number[]; shoe: string[] };
+  const save = (game: EinundzwanzigGame) => game.snapshot() as { data: Save; summary: string } | null;
+  function restored(data: unknown, names = ['Anna']) {
+    const game = new EinundzwanzigGame(first);
+    names.forEach((name) => game.addSeat('dev-a', name));
+    return { game, ok: game.restore(JSON.parse(JSON.stringify(data))) };
+  }
+
+  test('vor dem Start und nach dem Ende gibt es nichts zu speichern', () => {
+    const game = new EinundzwanzigGame(first);
+    game.addSeat('dev-a', 'Anna');
+    assert.equal(game.snapshot(), null);
+    game.setSetting('rounds', 0);
+    game.start();
+    assert.notEqual(game.snapshot(), null);
+    game.end();
+    assert.equal(game.snapshot(), null);
+  });
+
+  test('zwischen den Runden: Geld, Runde, Spieldauer und Schlitten – weiterspielen an derselben Stelle', () => {
+    const game = startedGame(['Anna'], { rounds: 20 });
+    dealOne(game, ['A♠', '9♥', 'K♦', '8♣'], 3); // Blackjack: +4,50 €
+    runDealer(game);
+    // Ergebnis liegt noch: gespeichert ist schon der Stand vor Runde 2
+    const afterResult = save(game)!;
+    assert.equal(afterResult.summary, '79,50 € · Runde 2 von 20');
+    next(game);
+    const s = save(game)!;
+    assert.deepEqual(s, afterResult);
+    assert.deepEqual({ ...s.data, shoe: s.data.shoe.length }, { v: 1, rounds: 20, round: 2, chips: [79.5], shoe: 312 });
+
+    const { game: again, ok } = restored(s.data);
+    assert.equal(ok, true);
+    const v = view(again);
+    assert.equal(v.phase, 'playing');
+    assert.equal(v.stage, 'betting');
+    assert.equal(v.round, 2);
+    assert.equal(v.rounds, 20);
+    assert.equal(v.players[seatId(again)].chips, 79.5);
+    assert.deepEqual(v.players[seatId(again)].hands, []);
+    assert.deepEqual(v.dealer.cards, []);
+    assert.equal(v.shoeLeft, 312);
+    assert.deepEqual(v.waitingFor, [seatId(again)]);
+    // … und es lässt sich normal weiterspielen
+    dealOne(again, ['10♠', '7♥', '9♦', 'K♣'], 10);
+    assert.equal(again.move('stand', {}), null);
+    runDealer(again);
+    assert.equal(view(again).players[seatId(again)].chips, 89.5);
+  });
+
+  test('fair: eine begonnene Hand zählt beim Weiterspielen als verloren – Neuladen rettet keinen Einsatz', () => {
+    const game = startedGame(['Anna'], { rounds: 10 });
+    const before = save(game)!;
+    assert.equal(before.summary, '75 € · Runde 1 von 10');
+    // Schlechte Hand: 16 gegen eine Zehn
+    dealOne(game, ['10♠', 'K♥', '6♦', '9♣', '8♠', '8♥'], 20);
+    const during = save(game)!;
+    assert.deepEqual(during.data.chips, [55], 'der Einsatz ist weg');
+    assert.equal(during.data.round, 2, 'die Runde ist verbraucht');
+    assert.match(during.summary, /^55 € · Runde 2 von 10 \(die begonnene Hand zählt als verloren\)$/);
+    // Verdoppeln und Teilen kosten ebenfalls sofort
+    game.move('double', {});
+    assert.deepEqual(save(game)!.data.chips, [35]);
+    assert.equal(view(game).stage, 'dealer');
+    assert.equal(save(game)!.data.round, 2);
+    // Weiterspielen aus dem Stand „mitten in der Hand“: keine Karten, kein Einsatz zurück
+    const { game: again, ok } = restored(save(game)!.data);
+    assert.equal(ok, true);
+    assert.equal(view(again).players[seatId(again)].chips, 35);
+    assert.equal(view(again).stage, 'betting');
+    assert.equal(view(again).round, 2);
+    // Zu Ende gespielt steht man nie schlechter da als mit dem gespeicherten Stand
+    runDealer(game);
+    assert.ok(view(game).players[seatId(game)].chips >= 35);
+    assert.deepEqual(save(game)!.data.chips, [view(game).players[seatId(game)].chips]);
+  });
+
+  test('wäre mit der verlorenen Hand Schluss (letzte Runde oder kein Geld), gibt es keinen Stand mehr', () => {
+    let game = startedGame(['Anna'], { rounds: 5 });
+    for (let round = 1; round < 5; round++) {
+      dealOne(game, ['10♠', '7♥', '9♦', 'K♣', '5♠'], 3);
+      game.move('stand', {});
+      runDealer(game);
+      next(game);
+    }
+    assert.equal(save(game)!.data.round, 5);
+    dealOne(game, ['10♠', '7♥', '9♦', 'K♣'], 3);
+    assert.equal(save(game), null, 'letzte Runde läuft');
+
+    game = startedGame(['Anna'], { rounds: 0 });
+    dealOne(game, ['10♠', '7♥', '9♦', 'K♣'], 73);
+    assert.equal(save(game), null, 'mit 2 € Rest kann man nicht mehr setzen');
+  });
+
+  test('der Schlitten merkt sich die gespielten Karten; die Reihenfolge wird beim Laden neu gemischt', () => {
+    let seed = 7;
+    const random = (min: number, max: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return min + (seed % (max - min));
+    };
+    const game = new EinundzwanzigGame(random);
+    game.addSeat('dev-a', 'Anna');
+    game.start();
+    assert.equal(bet(game, 0, 3), null);
+    while (view(game).stage === 'turns') game.move('stand', {});
+    runDealer(game);
+    const s = save(game)!;
+    const used = 312 - s.data.shoe.length;
+    assert.ok(used >= 4, 'gespielte Karten fehlen im Schlitten');
+    const again = new EinundzwanzigGame(random);
+    again.addSeat('dev-a', 'Anna');
+    assert.equal(again.restore(s.data), true);
+    const after = save(again)!.data.shoe;
+    assert.deepEqual([...after].sort(), [...s.data.shoe].sort(), 'dieselben Karten');
+    assert.notDeepEqual(after, s.data.shoe, 'andere Reihenfolge');
+  });
+
+  test('restore prüft alles: kaputte oder erfundene Stände werden abgelehnt', () => {
+    const good = save(startedGame(['Anna'], { rounds: 10 }))!.data;
+    assert.equal(restored(good).ok, true);
+    const bad = (change: (d: Record<string, unknown>) => void, names = ['Anna']) => {
+      const data = JSON.parse(JSON.stringify(good)) as Record<string, unknown>;
+      change(data);
+      const { game, ok } = restored(data, names);
+      assert.equal(game.phase, ok ? 'playing' : 'setup');
+      return ok;
+    };
+    assert.equal(restored(null).ok, false);
+    assert.equal(restored('75').ok, false);
+    assert.equal(restored([]).ok, false);
+    assert.equal(bad((d) => { d.v = 2; }), false);
+    assert.equal(bad(() => {}, ['Anna', 'Ben']), false, 'andere Platzzahl');
+    assert.equal(bad(() => {}, []), false);
+    for (const chips of [[-5], [1e9], ['75'], [75.25], [Number.NaN], [null], [2], [], [75, 75], 75]) {
+      assert.equal(bad((d) => { d.chips = chips; }), false, `Geld ${JSON.stringify(chips)}`);
+    }
+    assert.equal(bad((d) => { d.chips = [79.5]; }), true, 'halbe Euro vom Blackjack sind in Ordnung');
+    for (const round of [0, -1, 1.5, 11, '2', null, 1e9]) assert.equal(bad((d) => { d.round = round; }), false, `Runde ${round}`);
+    for (const rounds of [7, -1, '10', null]) assert.equal(bad((d) => { d.rounds = rounds; }), false, `Spieldauer ${rounds}`);
+    assert.equal(bad((d) => { d.rounds = 0; d.round = 500; }), true, 'offene Spieldauer');
+    assert.equal(bad((d) => { d.shoe = 'A♠'; }), false);
+    assert.equal(bad((d) => { d.shoe = ['A♠', 'Joker']; }), false);
+    assert.equal(bad((d) => { d.shoe = ['A♠', 7]; }), false);
+    assert.equal(bad((d) => { d.shoe = Array(7).fill('A♠'); }), false, 'mehr Asse als in sechs Decks');
+    assert.equal(bad((d) => { d.shoe = [...(d.shoe as string[]), '2♣']; }), false, 'zu viele Karten');
+    assert.equal(bad((d) => { d.shoe = []; }), true, 'leerer Schlitten: es wird neu gemischt');
+    // Nur in der Einrichtung
+    const running = startedGame();
+    assert.equal(running.restore(good), false);
+  });
+
+  test('ein leerer Schlitten aus dem Stand wird vor dem Austeilen neu gemischt', () => {
+    const data = { ...save(startedGame(['Anna'], { rounds: 10 }))!.data, shoe: [] };
+    const { game } = restored(data);
+    assert.equal(bet(game, 0, 3), null);
+    assert.equal(view(game).players[seatId(game)].hands[0].cards.length, 2);
+    assert.equal(view(game).shoeLeft, 308);
   });
 });
 
@@ -345,6 +592,7 @@ describe('Einundzwanzig: Kartenschlitten', () => {
       if (v.phase !== 'playing') break;
       if (v.stage === 'betting' && v.waitingFor.includes(anna)) assert.equal(bet(game, 0, MIN_BET), null);
       else if (v.stage === 'turns' && v.active?.seatId === anna) assert.equal(game.move('stand', {}), null);
+      else if (v.stage === 'result') assert.equal(next(game), null);
       else assert.equal(game.botStep(), null);
       const now = view(game).shoeLeft;
       if (now > left) {
