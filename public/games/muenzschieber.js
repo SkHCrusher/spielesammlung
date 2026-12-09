@@ -8,6 +8,7 @@
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
       <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
+      <li><b>Alleine spielen:</b> Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
       <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>

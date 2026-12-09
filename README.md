@@ -60,6 +60,11 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
     (15 je Sekunde, als Unterschiede, samt Lagenwechseln) gehen mit, der Client spielt sie auf einem Canvas ab.
 - Computer-Mitspieler rechnen 9 Einwurfstellen durch und nehmen eine der besten.
 
+**Spielstand („Alleine spielen“):** Der Server sichert nach jedem Einwurf Münzen, Vorrat, Runde und
+Spieldauer je Gerät (`snapshot()`/`restore()` im Spielkern, Ablage in `src/saves.ts`). Wer später
+wieder „Alleine spielen“ wählt, wird gefragt: weiterspielen oder neu anfangen. Mit dem Spielende ist
+der Stand erledigt; unbenutzte Stände werden nach 180 Tagen gelöscht.
+
 ### Schiffe versenken
 
 Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an einem Gerät.
@@ -114,11 +119,16 @@ Push auf `main` → GitHub-Webhook (`https://coolify.hallow-tech.de/webhooks/…
 Domain und HTTPS verwaltet Coolify. Öffentlich ist nur der Webhook-Pfad, die Coolify-Oberfläche
 ist nur über Tailscale erreichbar.
 
+**Dauerhafter Speicher:** Spielstände liegen im Ordner `DATA_DIR` (im Container `/data`). Damit sie
+ein Deployment überstehen, in Coolify unter „Persistent Storage“ ein Volume mit Zielpfad `/data`
+einhängen. Ohne `DATA_DIR` (z. B. lokal) wird nichts gespeichert.
+
 ## Aufbau
 Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Gegner, Spieltisch und Farben.
 
 - `src/app.ts` – HTTP-Server und Socket.IO (`createGameServer`, ohne zu lauschen)
 - `src/server.ts` – Startpunkt: lauscht auf `PORT`
+- `src/saves.ts` – gespeicherte Spielstände je Gerät und Spiel (Dateien in `DATA_DIR`)
 - `src/lobby.ts` – gemeinsame Lobby: Räume erstellen/beitreten, Plätze, Start, Spielzüge mit Rechteprüfung,
   Computer-Züge (unabhängig von Socket.IO, dadurch gut testbar)
 - `src/rooms.ts` – Raumverwaltung (Codes, Geräte, Aufräumen)

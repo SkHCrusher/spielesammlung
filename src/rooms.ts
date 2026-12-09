@@ -30,6 +30,8 @@ export interface Room {
   hostId: string | null;
   /** Geräte, die die Spielleitung entfernt hat – sie können nicht wieder beitreten. */
   banned: Set<string>;
+  /** Zuletzt gespeicherter Stand (als Text) – nur für Räume, deren Spiel gespeichert wird. */
+  saved?: string;
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I/O to avoid confusion with 1/0

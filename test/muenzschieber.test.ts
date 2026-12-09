@@ -371,3 +371,92 @@ describe('Münzschieber: Ablauf', () => {
     assert.equal(v.round, 1);
   });
 });
+
+describe('Münzschieber: Spielstand', () => {
+  test('speichern und fortsetzen: Münzen, Vorrat, Runde und Einstellung bleiben', () => {
+    const game = startedGame(['Anna'], { rounds: 0 });
+    game.setCoins(chain(0.5));
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(drop(game, 0.3), null);
+    const before = view(game);
+    const saved = game.snapshot();
+    assert.ok(saved);
+    assert.match(saved.summary, /^\d+ Münzen · Runde 1$/);
+
+    // Über die Platte: nur was JSON übersteht, zählt
+    const data = JSON.parse(JSON.stringify(saved.data));
+    const resumed = new MuenzschieberGame(first);
+    resumed.now = () => 0;
+    resumed.addSeat('dev-a', 'Anna');
+    assert.equal(resumed.restore(data), true);
+    const after = view(resumed);
+    assert.equal(after.phase, 'playing');
+    assert.equal(after.rounds, 0);
+    assert.equal(after.round, before.round);
+    assert.equal(after.dropsLeft, 1);
+    assert.equal(after.lastDrop, null, 'keine Wiedergabe beim Fortsetzen');
+    const id = resumed.seats[0].id;
+    assert.deepEqual({ ...after.players[id] }, { ...before.players[seatId(game)] });
+    const places = (v: typeof before) => v.coins.map(([, x, y, gold, z]) => [x, y, gold, z]);
+    assert.deepEqual(places(after), places(before));
+
+    // Derselbe Einwurf führt in beiden Spielen zum selben Ergebnis
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(drop(resumed, 0.5), null);
+    assert.deepEqual(places(view(resumed)), places(view(game)));
+    assert.equal(view(resumed).players[id].coins, view(game).players[seatId(game)].coins);
+    assert.equal(view(resumed).round, 2);
+  });
+
+  test('gespeichert wird nur ein laufendes Spiel', () => {
+    const game = new MuenzschieberGame(first);
+    game.addSeat('dev-a', 'Anna');
+    assert.equal(game.snapshot(), null);
+    game.start();
+    assert.ok(game.snapshot());
+    game.end();
+    assert.equal(game.snapshot(), null);
+  });
+
+  test('kaputte oder unpassende Stände werden abgelehnt', () => {
+    const good = JSON.parse(JSON.stringify(startedGame().snapshot()!.data)) as Record<string, unknown>;
+    const fresh = () => {
+      const game = new MuenzschieberGame(first);
+      game.addSeat('dev-a', 'Anna');
+      return game;
+    };
+    assert.equal(fresh().restore(good), true);
+    const bad: unknown[] = [
+      null, 'x', 7, [], {},
+      { ...good, v: 2 },
+      { ...good, rounds: 7 },
+      { ...good, round: 0 },
+      { ...good, round: 1.5 },
+      { ...good, current: 1 },
+      { ...good, dropsLeft: 0 },
+      { ...good, dropsLeft: 4 },
+      { ...good, players: [] },
+      { ...good, players: [[-1, 0]] },
+      { ...good, players: [[0, 0]] },
+      { ...good, players: [['20', 0]] },
+      { ...good, players: [[1e9, 0]] },
+      { ...good, coins: 'viele' },
+      { ...good, coins: [[0.5, 0.5, 0]] },
+      { ...good, coins: [[5, 0.5, 0, 0]] },
+      { ...good, coins: [[0.5, null, 0, 0]] },
+      { ...good, coins: [[0.5, 0.5, 2, 0]] },
+      { ...good, coins: [[0.5, 0.5, 0, 3]] },
+      { ...good, coins: new Array(601).fill([0.5, 0.5, 0, 0]) },
+    ];
+    for (const data of bad) {
+      const game = fresh();
+      assert.equal(game.restore(data), false, JSON.stringify(data)?.slice(0, 60));
+      assert.equal(game.phase, 'setup');
+    }
+    // Zwei Plätze passen nicht zu einem Solo-Stand; ein laufendes Spiel wird nicht überschrieben
+    const two = fresh();
+    two.addSeat('dev-b', 'Ben');
+    assert.equal(two.restore(good), false);
+    assert.equal(startedGame().restore(good), false);
+  });
+});
