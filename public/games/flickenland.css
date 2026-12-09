@@ -30,6 +30,7 @@
 /* Figur als Symbol: frei = voll in Platzfarbe, gesetzt = nur blasser Umriss */
 .fl-pawn { display: block; flex: none; overflow: visible; }
 .fl-pawn path { fill: var(--c); stroke: rgba(0, 0, 0, .55); stroke-width: 1.5; stroke-linejoin: round; }
+.fl-pawn.going path { stroke: #fff; stroke-width: 2.5; }
 .fl-pawn.out path { fill: none; stroke: var(--c); stroke-width: 2; stroke-dasharray: 3 2.5; opacity: .55; }
 
 .fl-status {
@@ -40,7 +41,7 @@
 
 .fl-frame { position: relative; min-width: 0; }
 .fl-board {
-  display: grid; overflow: auto; height: min(100vw - 32px, 560px, 58vh); padding: 8px; overscroll-behavior: contain;
+  display: grid; overflow: auto; height: min(100vw - 32px, 560px, max(240px, 100vh - 410px)); height: min(100vw - 32px, 560px, max(240px, 100dvh - 410px)); padding: 8px; overscroll-behavior: contain;
   border-radius: 20px; background: radial-gradient(ellipse at 50% 35%, var(--theme-1), var(--theme-2) 95%);
   box-shadow: inset 0 0 0 5px var(--theme-rim), 0 18px 34px -24px rgba(0, 0, 0, .9);
 }
@@ -106,9 +107,10 @@
 /* Rahmen obenauf, damit die angeschnittenen Nachbarn ihn nicht überdecken */
 .fl-zoomed::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 5px var(--theme-rim); pointer-events: none; }
 .fl-zask {
-  position: absolute; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
   background: rgba(17, 21, 28, .88); font-weight: 700; font-size: .9rem; pointer-events: none;
 }
+.fl-zask.set { background: var(--theme-accent); color: #11151c; }
 .fl-zgrid {
   position: absolute; left: 50%; top: 50%; margin: calc(var(--z) * -1.5) 0 0 calc(var(--z) * -1.5);
   display: grid; grid-template-columns: repeat(3, var(--z)); grid-template-rows: repeat(3, var(--z));
@@ -125,8 +127,20 @@
   border: 2px dashed #fff; background: rgba(17, 21, 28, .5); box-shadow: 0 0 0 2px rgba(17, 21, 28, .55);
   animation: fl-pulse 1.6s ease-in-out infinite;
 }
-.fl-spot .fl-pawn { width: 60%; height: 70%; }
-.fl-spot .fl-pawn path { fill: var(--c); stroke: #fff; stroke-width: 2; }
+/* frei: nur der Umriss einer Figur; gewählt: die Figur selbst in Platzfarbe, die anderen Stellen treten zurück */
+.fl-spot .fl-pawn { width: 54%; height: 64%; }
+.fl-spot .fl-pawn path { fill: none; stroke: #fff; stroke-width: 2.5; }
+.fl-spot.off { opacity: .6; animation: none; }
+.fl-spot.on { border: 0; background: var(--theme-accent); box-shadow: 0 0 0 3px #11151c, 0 0 0 6px #fff, 0 6px 14px rgba(0, 0, 0, .5); animation: none; }
+.fl-spot.on .fl-pawn { width: 78%; height: 90%; margin-top: -8%; }
+.fl-spot.on .fl-pawn path { fill: var(--c); stroke: #11151c; stroke-width: 2.5; }
+/* Drehen in der Figurenwahl: eigener kleiner Knopf an der Ecke, weit weg von den Stellen */
+.fl-zturn {
+  position: absolute; left: 100%; top: 0; transform: translate(-50%, -50%); width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center; appearance: none; -webkit-tap-highlight-color: transparent; font: inherit; font-size: 1.25rem; font-weight: 800; line-height: 1;
+  color: #11151c; background: var(--theme-accent); border: 2px solid #11151c; box-shadow: 0 4px 10px rgba(0, 0, 0, .5);
+}
+.fl-zturn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .fl-spot:active { background: rgba(17, 21, 28, .75); }
 .fl-spot:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 2px; animation: none; }
 @keyframes fl-pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); } }
@@ -142,9 +156,21 @@
   appearance: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 6px 12px rgba(0, 0, 0, .35); transition: transform .12s;
 }
 .fl-pick:disabled { cursor: default; }
+/* Passt gerade nirgends: blass mit Zeichen */
+.fl-pick.dead .fl-tile { opacity: .4; filter: grayscale(.6); }
+.fl-dead {
+  position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: #11151c; color: var(--danger, #ff6b6b); font-size: .8rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--danger, #ff6b6b);
+}
 .fl-pick.sel { transform: translateY(-4px) scale(1.06); box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 16px rgba(0, 0, 0, .45); }
 .fl-buttons { display: flex; gap: 10px; width: 100%; max-width: 360px; }
 .fl-buttons .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+/* Bestätigen: ohne Figur schlicht, mit Figur als Hauptknopf mit Figur in Platzfarbe */
+.fl-buttons .fl-back { flex: 0 0 auto; padding-inline: 16px; }
+.fl-confirm { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.fl-confirm:not(.with) { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
+.fl-confirm .fl-pawn { width: 18px; height: 22px; }
+.fl-confirm .fl-pawn path { stroke: #11151c; stroke-width: 2; }
 
 /* Figuren-Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben */
 .fl-reserve { display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: center; align-items: center; max-width: 100%; }
@@ -159,4 +185,4 @@
 .fl-res.own .fl-pawn { width: 19px; height: 24px; }
 .fl-res-text { font-size: .9rem; color: var(--muted); white-space: nowrap; }
 .fl-res-text b { color: var(--text, #fff); }
-.fl-hint { margin: 0; min-height: 1.3em; text-align: center; text-wrap: balance; }
+.fl-hint { margin: 0; min-height: 2.6em; display: grid; place-items: center; text-align: center; text-wrap: balance; line-height: 1.3; }
