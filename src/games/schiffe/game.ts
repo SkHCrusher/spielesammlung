@@ -1,6 +1,8 @@
 // Schiffe versenken: Duell zu zweit. Beide stellen verdeckt ihre Flotte auf, dann wird abwechselnd
 // geschossen – wer trifft, schießt noch einmal. Wer zuerst alle Schiffe des Gegners versenkt, gewinnt.
 // Die Aufstellung bleibt auf dem Server: Jedes Gerät bekommt nur die eigenen Schiffe zu sehen.
+// Aufgestellt wird im Browser (frei schieben und drehen); mit „Bereit“ kommt die ganze Aufstellung
+// in einem Zug und wird hier vollständig geprüft.
 
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
@@ -201,6 +203,13 @@ export class SchiffeGame extends TableGame<SchiffeView> {
     if (!fleet) return 'Diesen Platz gibt es nicht.';
     if (type === 'ready') {
       if (fleet.ready) return 'Du bist schon bereit.';
+      // Der Client stellt lokal auf und reicht die ganze Aufstellung erst mit „Bereit“ ein – geprüft
+      // wird hier. Ohne Aufstellung gilt die, die der Server schon kennt (ausgeloste Flotte).
+      if (payload.ships !== undefined) {
+        const ships = this.checkFleet(payload.ships);
+        if (typeof ships === 'string') return ships;
+        fleet.ships = ships;
+      }
       fleet.ready = true;
       if ([...this.fleets.values()].every((f) => f.ready)) {
         this.stage = 'battle';
@@ -217,17 +226,29 @@ export class SchiffeGame extends TableGame<SchiffeView> {
       fleet.ships = randomFleet(this.size, FLEETS[this.size], this.random);
       return null;
     }
-    if (type === 'place') {
-      const index = whole(payload.ship);
-      const old = fleet.ships[index];
-      if (!old) return 'Dieses Schiff gibt es nicht.';
-      const ship: Ship = { size: old.size, x: whole(payload.x), y: whole(payload.y), vertical: payload.vertical === true };
-      if (ship.x < 0 || ship.y < 0 || !fits(ship, [], this.size)) return 'Das Schiff ragt über den Rand.';
-      if (!fits(ship, fleet.ships.filter((_, i) => i !== index), this.size)) return 'Schiffe dürfen sich nicht berühren.';
-      fleet.ships[index] = ship;
-      return null;
-    }
     return 'Diesen Zug gibt es nicht.';
+  }
+
+  /**
+   * Prüft eine eingereichte Aufstellung vollständig: genau die Schiffe dieser Feldgröße (in der
+   * Reihenfolge der Flotte), alle im Feld, keines berührt ein anderes. Liefert saubere Kopien oder
+   * die Fehlermeldung – übernommen wird nur, was hier durchgeht.
+   */
+  private checkFleet(input: unknown): Ship[] | string {
+    const sizes = FLEETS[this.size];
+    const broken = 'Diese Aufstellung passt nicht zur Flotte.';
+    if (!Array.isArray(input) || input.length !== sizes.length) return broken;
+    const ships: Ship[] = [];
+    for (const [i, raw] of input.entries()) {
+      if (typeof raw !== 'object' || raw === null) return broken;
+      const { size, x, y, vertical } = raw as Record<string, unknown>;
+      if (size !== sizes[i] || typeof vertical !== 'boolean') return broken;
+      const ship: Ship = { size: sizes[i], x: whole(x), y: whole(y), vertical };
+      if (!fits(ship, [], this.size)) return 'Ein Schiff ragt über den Rand.';
+      ships.push(ship);
+    }
+    if (ships.some((ship, i) => !fits(ship, ships.filter((_, j) => j !== i), this.size))) return 'Schiffe dürfen sich nicht berühren.';
+    return ships;
   }
 
   private opponent(): Seat {
