@@ -124,6 +124,8 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 - Plättchen mit vier Kanten (Ödland, Stadt, Pfad), manche mit Uhrturm oder Ruine; drei auf der Hand.
 - Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen. Die Landschaft
   wächst frei in alle Richtungen.
+- Bedienung: Es leuchten alle Felder, auf die das gewählte Plättchen in irgendeiner Drehung passt. Ein Tipp
+  legt es passend gedreht hin; ein weiterer Tipp oder „Drehen“ dreht es dort weiter.
 - Danach darf eine eigene Figur auf das gelegte Plättchen (Stadt, Pfad, Ödland, Ruine),
   wenn in dem Gebiet noch keine steht.
 - Einwohner: Jede Person hat vier Figuren. Jede offene Stadt mit eigener Figur lockt eine weitere an

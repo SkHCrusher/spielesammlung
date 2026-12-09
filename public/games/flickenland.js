@@ -8,7 +8,7 @@
       <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft aus Dampf und Messing – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
       <li><b>Plättchen:</b> Jede Kante zeigt <b>Ödland</b>, <b>Stadt</b> oder einen <b>Pfad</b>. Du hast drei auf der Hand und ziehst nach jedem Zug eines nach.
         Dürre Bäume, Felsen, Schrott und Öllachen sind nur Verzierung.</li>
-      <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
+      <li><b>Legen:</b> Wähle ein Plättchen – alle Felder, auf die es passt, leuchten. Tippe eines an: Das Plättchen legt sich gleich passend gedreht hin, ein weiterer Tipp (oder „Drehen“) dreht es dort weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
         ins Ödland oder in die Ruine: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
       <li><b>Einwohner:</b> Du beginnst mit <b>vier</b> Figuren. Jede <b>offene Stadt</b>, in der eine Figur von dir steht, lockt einen weiteren
@@ -354,8 +354,11 @@
     if (!game?.board.length) return;
     const over = game.phase === 'finished';
     const act = myTurn();
+    // Das Zielfeld bleibt, solange das gewählte Plättchen dort in irgendeiner Drehung passt – notfalls dreht es sich passend
+    if (target !== null && !turnTo(target)) target = null;
     const open = options();
-    if (target !== null && !(target in open)) target = null;
+    /** Alle Felder, auf die das gewählte Plättchen passt – egal in welcher Drehung */
+    const reach = act ? reachable() : [];
     const spots = target === null ? [] : open[target];
     if (target === null) choosing = false;
     if (!choosing || !spots.some((spot) => spot[0] === figure)) figure = null;
@@ -416,7 +419,7 @@
       const sum = cell === fresh ? move.gains.reduce((total, g) => total + g.points, 0) : 0;
       const plus = sum ? `<em class="fl-plus">+${sum}</em>` : '';
       return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${plus}</div>`;
-    }).join('') + Object.keys(open).map((cell) => {
+    }).join('') + reach.map((cell) => {
       const [x, y] = cell.split(',').map(Number);
       const ghost = cell === target ? tile(chosen, `ghost ${spinClass}`, '', whirl) : '';
       const label = cell !== target ? 'Hier anlegen' : canTurn ? 'Plättchen liegt hier – antippen dreht es' : 'Plättchen liegt hier';
@@ -492,15 +495,13 @@
       return;
     }
     const codes = game.hands[hand.id];
-    const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
       : oneWay ? oneWay
       : set ? 'Passt so? Dann aufs Häkchen. Nochmal antippen nimmt die Figur weg.'
       : choosing ? (spots.length ? 'Tippe auf eine Stelle für eine Figur – oder gleich aufs Häkchen: ohne Figur.' : 'Hier ist kein Platz für eine Figur frei – das Häkchen legt.')
       : target !== null ? (canTurn ? 'Antippen dreht das Plättchen. ' : '') + (spots.length ? 'Nach „Legen“ kannst du eine Figur setzen.'
         : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
-      : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
-      : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
+      : reach.length ? 'Tippe ein leuchtendes Feld an – das Plättchen dreht sich passend.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
     // Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben
     const own = pawnRow(hand.id, set !== null && hand.id === game.currentSeatId);
@@ -557,8 +558,37 @@
     if (steps) spun = { index: selected, steps, at: Date.now() };
   }
 
-  /** Dreht das gewählte Handplättchen weiter; Drehungen, die nirgends passen, werden übersprungen. */
+  /** Drehungen, in denen das gewählte Plättchen auf dieses Feld passt. */
+  const turnsAt = (cell) => (myTurn() ? [0, 1, 2, 3].filter((turn) => cell in (game.options?.[selected]?.[turn] ?? {})) : []);
+
+  /** Alle Felder, auf die das gewählte Plättchen in irgendeiner Drehung passt. */
+  function reachable() {
+    const cells = new Set();
+    for (const byTurn of game.options?.[selected] ?? []) for (const cell of Object.keys(byTurn)) cells.add(cell);
+    return [...cells];
+  }
+
+  /**
+   * Bringt das gewählte Plättchen in eine Drehung, die auf dieses Feld passt – die jetzige, sonst die
+   * nächste im Uhrzeigersinn. `false`, wenn es dort gar nicht passt.
+   */
+  function turnTo(cell) {
+    const fitting = turnsAt(cell);
+    if (!fitting.length) return false;
+    const now = turns[selected];
+    if (!fitting.includes(now)) {
+      turns[selected] = [1, 2, 3].map((n) => (now + n) % 4).find((turn) => fitting.includes(turn));
+      whirlFrom(now);
+    }
+    return true;
+  }
+
+  /**
+   * Dreht das gewählte Handplättchen weiter; Drehungen, die nirgends passen, werden übersprungen.
+   * Liegt es schon auf einem Feld, dreht es sich dort weiter.
+   */
   function rotate() {
+    if (target !== null) return rotateInPlace();
     const code = game.hands[game.currentSeatId]?.[selected] ?? '';
     const now = turns[selected];
     if (fitTurn(selected, 0) === null) turns[selected] = (now + 1) % 4;
@@ -655,7 +685,9 @@
           rotateInPlace();
           return root.querySelector('.fl-cell.target')?.focus();
         }
+        // ein anderes Feld: dort liegt das Plättchen gleich passend gedreht
         target = cell.dataset.cell;
+        turnTo(target);
         return draw();
       }
       const pick = event.target.closest('.fl-pick');
