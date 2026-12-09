@@ -159,6 +159,49 @@ describe('Münzschieber im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Schnellfeuer: in der Lobby einschalten, dann fällt die nächste Münze, während die vorige noch rollt', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    assert.equal(await page.locator('#lobby-settings [data-setting="rapid"].on').textContent(), 'Aus');
+    await page.click('#lobby-settings [data-setting="rapid"][data-value="1"]');
+    await page.locator('#lobby-settings [data-setting="rapid"][data-value="1"].on').waitFor();
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    const game = (await serverRoom(page)).game as MuenzschieberGame;
+    game.forceGold(false, false, false, false);
+    game.forceEmoji(null, null, null, null);
+    await aim(page, 0.4);
+    await page.click('[data-drop]');
+    // kurz gesperrt, dann – noch während die Münze rollt – wieder frei
+    await page.locator('#ms-layout[data-busy] [data-drop]:not([disabled])').waitFor();
+    await aim(page, 0.6);
+    await page.click('[data-drop]');
+    await page.locator('#ms-layout[data-busy] [data-drop]:not([disabled])').waitFor();
+    await page.click('[data-drop]');
+    await page.waitForFunction(() => (window as unknown as { Sammlung: { room: { game: { lastDrop: { seq: number } } } } }).Sammlung.room.game.lastDrop?.seq === 3);
+    const view = game.view(new Set());
+    // (Ob der Server den Einwurf in die laufende Bewegung legt oder – auf einem langsamen Rechner – erst danach
+    // ankommt, prüfen die Tests der Spiellogik; hier zählt: einwerfen ging während des Rollens, und es stimmt alles.)
+    // Ausrollen lassen: Die Anzeige zeigt am Ende genau, was der Server gezählt hat
+    await page.locator('#ms-layout:not([data-busy])').waitFor({ timeout: 20_000 });
+    const seat = view.seats[0].id;
+    assert.equal(await coinsOf(page, 'Anna'), game.view(new Set()).players[seat].coins);
+    assert.equal(game.view(new Set()).players[seat].coins, 20 - 3 + game.view(new Set()).players[seat].won);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('ohne Schnellfeuer bleibt der Knopf gesperrt, bis die Münze ausgerollt ist', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    await page.click('[data-drop]');
+    await page.locator('#ms-layout[data-busy]').waitFor();
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('#ms-layout[data-busy] [data-drop][disabled]').count(), 1);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('der Schieber fährt ununterbrochen vor und zurück – auch wenn niemand einwirft', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'muenzschieber');

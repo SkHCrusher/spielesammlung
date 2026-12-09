@@ -7,6 +7,7 @@
       <li><b>Ziel:</b> Am Ende die meisten Münzen haben. Alle starten mit 20 Münzen.</li>
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
       <li><b>Einwurf „Pendelt“</b> (in der Lobby einstellbar): Die Einwurfstelle wandert von selbst hin und her – du bestimmst nur den Moment.</li>
+      <li><b>Schnellfeuer</b> (in der Lobby einstellbar): Du kannst die nächste Münze schon einwerfen, während die vorige noch rollt – mit mehreren nur innerhalb deines Zugs.</li>
       <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
       <li><b>Alleine spielen:</b> Endlos-Modus – keine Runden, kein Gewinnen oder Verlieren. Du wirfst eine Münze nach der anderen ein; sind alle weg, holst du dir neue 20. Schluss ist, wenn du „Spiel beenden“ wählst. Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
@@ -321,12 +322,12 @@
     // Zielhilfe: wo die nächste Münze landet
     const aim = currentAim();
     // Eigener Einwurf unterwegs: die Münze liegt schon da und wartet (leichtes Pulsieren = „kommt gleich“)
-    if (sending && !playing) {
+    if (sending) {
       const wait = (performance.now() - sending.since) / 1000;
       const pulse = reduced() ? 0 : Math.sin(wait * 7) * 0.04;
       const plop = reduced() ? 1 : 1 + 0.35 * Math.max(0, 1 - wait / 0.16);
       drawCoin(sending.x, b.dropY, sending.gold, 1, plop + pulse, 0, sending.emoji);
-    } else if (aim !== null && !playing && canDrop()) {
+    } else if (aim !== null && dropReady()) {
       const nextCoin = game.next ?? { gold: false, emoji: null };
       ctx.setLineDash([4, 5]);
       ctx.strokeStyle = 'rgba(255, 211, 77, .7)';
@@ -415,18 +416,42 @@
     return out;
   }
 
+  /** Schnellfeuer: Schneidet `drop` den Einwurf `item` ab (weil er fiel, während der noch rollte)? */
+  const cuts = (drop, item) => !!drop?.cut && drop.cut.seq === item.drop.seq;
+
+  /**
+   * Was die Anzeige dem Vorrat noch vorenthält: Gewinne zählen erst, wenn die Münze sichtbar fällt, und
+   * eine wartende Münze gilt erst als eingeworfen, wenn ihre Wiedergabe beginnt. Ein abgeschnittener
+   * Einwurf (Schnellfeuer) hat nur gebracht, was bis zum Schnitt gefallen ist.
+   */
+  function refreshPending() {
+    for (const k of Object.keys(pending)) delete pending[k];
+    const items = [...(playing ? [playing] : []), ...queue];
+    items.forEach((item, i) => {
+      const after = items[i + 1]?.drop;
+      const gain = cuts(after, item) ? after.cut.gain : item.drop.gain;
+      const seat = item.drop.seatId;
+      pending[seat] = (pending[seat] ?? 0) + (item.value ?? 0) - gain + (item === playing ? 0 : 1);
+    });
+  }
+
   function enqueue(drop, coins) {
     queue.push({ drop, coins });
-    // Was die Münzen gleich bringen, wird erst beim Herunterfallen gezählt
-    pending[drop.seatId] = (pending[drop.seatId] ?? 0) - drop.gain + 1;
+    // Schnellfeuer: der laufende Einwurf gilt nur noch bis zu diesem Bild – dort setzt der neue an
+    if (playing && queue.length === 1 && cuts(drop, playing)) playing.cutFrame = drop.cut.frame;
+    refreshPending();
     if (!playing) next();
   }
+
+  /** Was der vorige Einwurf schon gezeigt hat (Schnellfeuer: der nächste setzt mittendrin an). */
+  let handover = null;
 
   function next() {
     const item = queue.shift();
     if (!item) {
       playing = null;
       $('ms-layout')?.removeAttribute('data-busy');
+      refreshPending();
       paint();
       drawControls();
       drawPlayers();
@@ -434,7 +459,8 @@
       return;
     }
     const { drop, coins } = item;
-    pending[drop.seatId] -= 1; // die Münze ist eingeworfen
+    // Schnellfeuer: setzt nahtlos an der laufenden Bewegung an (nichts verschieben)
+    const joins = !!drop.cut && handover?.seq === drop.cut.seq;
     const rec = drop.recording;
     const frames = decode(rec);
     const moving = new Set(rec.ids);
@@ -452,13 +478,25 @@
     // (bis zu 0,8 s Verspätung werden übersprungen – so lange braucht ein ausgelasteter Server schon mal zum
     // Rechnen, und am Anfang liegt die Münze ohnehin nur da)
     // Die Anzeige-Uhr um diese Hübe zurückstellen (sieht man nicht) – sie holt danach zügig wieder auf.
-    shown -= Math.ceil((late - LATE_OK) / periodMs) * periodMs;
+    if (!joins) shown -= Math.ceil((late - LATE_OK) / periodMs) * periodMs;
     const before = new Set(known);
     playing = {
       drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
       fresh: new Set(rec.ids.filter((id) => !before.has(id))),
-      t: 0, view: still, fallen: [], counted: new Set(),
+      t: 0, view: still, fallen: [], counted: new Set(), value: 0,
+      cutFrame: cuts(queue[0]?.drop, item) ? queue[0].drop.cut.frame : null,
     };
+    if (joins) {
+      // War die Anzeige schon über den Schnitt hinaus (späte Antwort), sind dort gefallene Münzen schon gezählt
+      for (const id of handover.counted) {
+        const fall = fallAt.get(id);
+        if (!fall) continue;
+        playing.counted.add(id);
+        if (fall.side === 'front') playing.value += fallValue(fall);
+      }
+    }
+    handover = null;
+    refreshPending();
     // Die eigene Münze (die erste neue) liegt schon da, seit „Einwerfen“ getippt wurde
     if (sending && playing.fresh.size) playing.fresh.delete(Math.min(...playing.fresh));
     sending = null;
@@ -487,6 +525,18 @@
     const t = (displayNow() - p.drop.at) / 1000;
     p.t = Math.max(0, t);
     const pos = p.t * b.fps;
+    // Schnellfeuer: am Schnitt übernimmt der nächste Einwurf – was danach käme, gilt nicht mehr
+    if (p.cutFrame !== null && pos >= p.cutFrame && queue.length) {
+      handover = { seq: p.drop.seq, counted: p.counted };
+      playing = null;
+      return next();
+    }
+    // Schnellfeuer: Knopf freigeben, sobald die nächste Münze fallen darf
+    const open = dropReady();
+    if (open !== p.open) {
+      p.open = open;
+      drawControls();
+    }
     const i = Math.min(p.frames.length - 1, Math.floor(pos));
     const j = Math.min(p.frames.length - 1, i + 1);
     const k = Math.min(1, pos - i);
@@ -521,14 +571,25 @@
   function finishPlaying() {
     const p = playing;
     // Was noch nicht gezählt wurde (z. B. ohne Animation), jetzt zählen
-    for (const f of p.drop.recording.falls) if (!p.counted.has(f.id)) celebrate(f, null, true);
+    // (bei einem abgeschnittenen Einwurf nur, was bis zum Schnitt gefallen ist)
+    for (const f of p.drop.recording.falls) {
+      if (!p.counted.has(f.id) && (p.cutFrame === null || f.frame <= p.cutFrame)) {
+        p.counted.add(f.id);
+        celebrate(f, null, true);
+      }
+    }
     const { drop } = p;
-    if (drop.gain >= game.goldValue || drop.gain >= 4) {
+    handover = { seq: drop.seq, counted: p.counted };
+    if (p.cutFrame === null && (drop.gain >= game.goldValue || drop.gain >= 4)) {
       app.toast(`🎉 ${app.seatName(drop.seatId)} räumt ab: +${drop.gain}`, 'party', 2600);
       app.confetti($('ms-cabinet'), { count: 40 });
     }
     playing = null;
     next();
+  }
+
+  function fallValue(fall) {
+    return fall.gold ? game.goldValue : emojiOf.get(fall.id) === '💎' ? game.diamondValue : 1;
   }
 
   /** Münze ist gefallen: vorne zählt sie für die Person, die eingeworfen hat. */
@@ -538,9 +599,9 @@
       return;
     }
     const emoji = fall.gold ? null : emojiOf.get(fall.id);
-    const value = fall.gold ? game.goldValue : emoji === '💎' ? game.diamondValue : 1;
-    const seatId = playing.drop.seatId;
-    pending[seatId] = (pending[seatId] ?? 0) + value;
+    const value = fallValue(fall);
+    playing.value += value;
+    refreshPending();
     if (!silent && x !== null) pop(x, `+${value}`, fall.gold || emoji === '💎' ? 'gold' : '');
     if (emoji) surprise(emoji, silent);
     drawPlayers();
@@ -638,7 +699,8 @@
 
   /** Anzeige: Vorrat minus das, was die laufende Wiedergabe noch bringt. */
   function shownCoins(seatId) {
-    return game.players[seatId].coins + (pending[seatId] ?? 0);
+    // Die eigene Münze ist schon unterwegs: sie zählt sofort als eingeworfen, nicht erst mit der Antwort
+    return game.players[seatId].coins + (pending[seatId] ?? 0) - (sending?.seatId === seatId ? 1 : 0);
   }
 
   function drawPlayers() {
@@ -678,6 +740,20 @@
     if (!seatId) return null;
     if (game.sweep) return sweepX(displayNow());
     return aims[seatId] ?? 0.5;
+  }
+
+  /** Schnellfeuer: So lange (ms) nach einem Einwurf ist der Knopf noch gesperrt. */
+  const RAPID_WAIT = 500;
+
+  /** Schnellfeuer: Darf die nächste Münze fallen, obwohl die vorige noch rollt? (nur im eigenen Zug) */
+  function rapidOpen() {
+    return !!game.rapid && !!playing && queue.length === 0 && playing.cutFrame === null
+      && playing.drop.seatId === game.currentSeatId && displayNow() - playing.drop.at >= RAPID_WAIT;
+  }
+
+  /** Kann jetzt eingeworfen werden? */
+  function dropReady() {
+    return canDrop() && !sending && (!playing || rapidOpen());
   }
 
   function canDrop() {
@@ -720,7 +796,7 @@
             ${pips ? `<span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span>` : ''}</div>
           <div class="ms-aim-row ${game.sweep ? 'sweep' : ''}">
             <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links" ${game.sweep ? 'hidden' : ''}>◀</button>
-            <button class="btn primary ms-drop" type="button" data-drop ${playing || sending ? 'disabled' : ''}>${sending?.slow ? 'Verbindung hakt – Münze kommt …' : 'Einwerfen'}</button>
+            <button class="btn primary ms-drop" type="button" data-drop ${dropReady() ? '' : 'disabled'}>${sending?.slow ? 'Verbindung hakt – Münze kommt …' : 'Einwerfen'}</button>
             <button class="btn ms-nudge" type="button" data-nudge="1" aria-label="weiter rechts" ${game.sweep ? 'hidden' : ''}>▶</button>
           </div>
         </div>`;
@@ -748,7 +824,7 @@
   // ---- Eingaben ----------------------------------------------------------------------------------
 
   function setAim(clientX) {
-    if (!canDrop() || playing || sending || game.sweep) return;
+    if (!canDrop() || sending || game.sweep || (playing && !game.rapid)) return;
     const rect = canvas.getBoundingClientRect();
     const b = game.board;
     const x = ((clientX - rect.left) / rect.width) * b.width;
@@ -765,14 +841,15 @@
   const DROP_TRIES = 4;
 
   async function dropCoin() {
-    if (!canDrop() || playing || sending) return;
+    if (!dropReady()) return;
     const next = game.next ?? { gold: false, emoji: null };
     // Die Münze liegt sofort an der Einwurfstelle – egal, wie lange der Server braucht
     // Pendel-Modus: es zählt der Moment, der gerade zu sehen ist – der Server rechnet daraus dieselbe Stelle
     const t = game.sweep ? displayNow() : undefined;
-    const mine = { x: game.sweep ? sweepX(t) : currentAim(), t, seq: lastSeq, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
+    const mine = { x: game.sweep ? sweepX(t) : currentAim(), t, seq: lastSeq, seatId: game.currentSeatId, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
     sending = mine;
     drawControls();
+    drawPlayers();
     paint();
     const slow = setTimeout(() => { if (sending === mine) { mine.slow = true; drawControls(); } }, 1200);
     let ok = null;
@@ -785,12 +862,12 @@
     if (sending !== mine) return; // der Einwurf ist angekommen und läuft schon
     if (ok) {
       // angenommen – die Münze rollt los, sobald der neue Stand da ist (Sicherheitsnetz, falls er ausbleibt)
-      setTimeout(() => { if (sending === mine) { sending = null; if (game) { drawControls(); paint(); } } }, 8000);
+      setTimeout(() => { if (sending === mine) { sending = null; if (game) { drawControls(); drawPlayers(); paint(); } } }, 8000);
       return;
     }
     sending = null;
     if (ok === null) app.toast('Keine Verbindung – die Münze wurde nicht eingeworfen. Bitte nochmal versuchen.', 'error', 4000);
-    if (game) { drawControls(); paint(); }
+    if (game) { drawControls(); drawPlayers(); paint(); }
   }
 
   function bind(root) {
@@ -906,6 +983,7 @@
       queue = [];
       playing = null;
       sending = null;
+      handover = null;
       shown = null;
       known.clear();
       emojiOf.clear();
