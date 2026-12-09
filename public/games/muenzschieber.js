@@ -699,7 +699,8 @@
 
   /** Anzeige: Vorrat minus das, was die laufende Wiedergabe noch bringt. */
   function shownCoins(seatId) {
-    return game.players[seatId].coins + (pending[seatId] ?? 0);
+    // Die eigene Münze ist schon unterwegs: sie zählt sofort als eingeworfen, nicht erst mit der Antwort
+    return game.players[seatId].coins + (pending[seatId] ?? 0) - (sending?.seatId === seatId ? 1 : 0);
   }
 
   function drawPlayers() {
@@ -845,9 +846,10 @@
     // Die Münze liegt sofort an der Einwurfstelle – egal, wie lange der Server braucht
     // Pendel-Modus: es zählt der Moment, der gerade zu sehen ist – der Server rechnet daraus dieselbe Stelle
     const t = game.sweep ? displayNow() : undefined;
-    const mine = { x: game.sweep ? sweepX(t) : currentAim(), t, seq: lastSeq, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
+    const mine = { x: game.sweep ? sweepX(t) : currentAim(), t, seq: lastSeq, seatId: game.currentSeatId, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
     sending = mine;
     drawControls();
+    drawPlayers();
     paint();
     const slow = setTimeout(() => { if (sending === mine) { mine.slow = true; drawControls(); } }, 1200);
     let ok = null;
@@ -860,12 +862,12 @@
     if (sending !== mine) return; // der Einwurf ist angekommen und läuft schon
     if (ok) {
       // angenommen – die Münze rollt los, sobald der neue Stand da ist (Sicherheitsnetz, falls er ausbleibt)
-      setTimeout(() => { if (sending === mine) { sending = null; if (game) { drawControls(); paint(); } } }, 8000);
+      setTimeout(() => { if (sending === mine) { sending = null; if (game) { drawControls(); drawPlayers(); paint(); } } }, 8000);
       return;
     }
     sending = null;
     if (ok === null) app.toast('Keine Verbindung – die Münze wurde nicht eingeworfen. Bitte nochmal versuchen.', 'error', 4000);
-    if (game) { drawControls(); paint(); }
+    if (game) { drawControls(); drawPlayers(); paint(); }
   }
 
   function bind(root) {
