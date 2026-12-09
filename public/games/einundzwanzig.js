@@ -15,7 +15,7 @@
       <dt>Halten</dt><dd>Keine Karte mehr – der Nächste ist dran.</dd>
       <dt>Verdoppeln</dt><dd>Nur mit den ersten zwei Karten: Einsatz verdoppeln, genau eine Karte bekommen.</dd>
       <dt>Aufgeben</dt><dd>Nur als allererste Entscheidung: Die Hand ist vorbei, du bekommst den halben Einsatz zurück.</dd>
-      <dt>Teilen</dt><dd>Zwei gleichwertige Karten (z. B. 8 und 8) auf zwei Hände aufteilen, mit gleichem Einsatz für die zweite. Bis zu vier Hände. Geteilte Asse bekommen nur je eine Karte.</dd>
+      <dt>Teilen</dt><dd>Zwei gleichwertige Karten (z. B. 8 und 8) auf zwei Hände aufteilen, mit gleichem Einsatz für die zweite. Bis zu vier Hände. Geteilte Asse bekommen nur je eine Karte. Eine 21 nach dem Teilen ist kein Blackjack und zahlt 1:1.</dd>
     </dl>
     <ul>
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
