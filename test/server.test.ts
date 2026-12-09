@@ -133,7 +133,7 @@ describe('HTTP', () => {
 describe('Spieleregal', () => {
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['alone', 'solo', 'local', 'online']);
@@ -463,7 +463,7 @@ describe('Einundzwanzig über den Server', () => {
   });
 
   test('gegen den Computer: bei jedem Spiel sitzt ein Computer mit am Tisch', async () => {
-    for (const game of ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe']) {
+    for (const game of ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland']) {
       const host = await device('host');
       await host.emit('room:create', { name: 'Anna', game, mode: 'solo' });
       const s = await host.waitFor((st) => st.game.seats.length === 2);
