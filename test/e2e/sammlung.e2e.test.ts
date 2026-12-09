@@ -50,12 +50,10 @@ describe('Neue Version', () => {
 describe('Beitreten per Code', () => {
   test('beide haben einen Raum eröffnet: aus der Lobby direkt in den Raum der anderen', async () => {
     const anna = await phone(devices['iPhone 13']);
-    await anna.goto(`${env.url}/flickenland`);
     await createRoom(anna, 'Anna', 'online', 'flickenland');
     const code = await anna.textContent('#invite-code-big');
     // Ben geht ebenfalls über das Spiel und „Mit Freunden spielen“ – und hat nun einen eigenen Raum
     const ben = await phone(devices['iPhone 13']);
-    await ben.goto(`${env.url}/flickenland`);
     await createRoom(ben, 'Ben', 'online', 'flickenland');
     const own = await ben.textContent('#invite-code-big');
     assert.notEqual(own, code);
@@ -80,7 +78,6 @@ describe('Beitreten per Code', () => {
 
   test('auf der Spielseite steht das Beitreten direkt bei den Spielarten', async () => {
     const anna = await phone(devices['iPhone 13']);
-    await anna.goto(`${env.url}/flickenland`);
     await createRoom(anna, 'Anna', 'online', 'flickenland');
     const code = await anna.textContent('#invite-code-big');
     const ben = await phone(devices['iPhone 13']);
