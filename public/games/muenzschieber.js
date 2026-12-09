@@ -8,7 +8,7 @@
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
       <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
-      <li><b>Alleine spielen:</b> Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
+      <li><b>Alleine spielen:</b> Du wirfst einfach eine Münze nach der anderen ein (eine Runde der Spieldauer sind drei Einwürfe). Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
       <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
@@ -451,7 +451,9 @@
     const seat = app.seat(game.currentSeatId);
     if (!seat) { el.innerHTML = ''; return; }
     const left = game.dropsLeft;
-    const pips = Array.from({ length: game.perTurn }, (_, i) => `<i class="${i < game.perTurn - left ? 'used' : ''}"></i>`).join('');
+    // Alleine gibt es keine Züge zu je drei Münzen – einfach eine nach der anderen
+    const pips = game.seats.length === 1 ? ''
+      : Array.from({ length: game.perTurn }, (_, i) => `<i class="${i < game.perTurn - left ? 'used' : ''}"></i>`).join('');
     if (canDrop()) {
       if (!tipShown) {
         tipShown = true;
@@ -460,7 +462,7 @@
       el.innerHTML = `
         <div class="ms-turn">
           <div class="ms-turn-head">${app.avatar(seat, 'sm')}<span><b>${esc(seat.name)}</b> wirft ein</span>
-            <span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span></div>
+            ${pips ? `<span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span>` : ''}</div>
           <div class="ms-aim-row">
             <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links">◀</button>
             <button class="btn primary ms-drop" type="button" data-drop ${playing ? 'disabled' : ''}>Einwerfen</button>
@@ -469,13 +471,20 @@
         </div>`;
       return;
     }
-    el.innerHTML = `<p class="ms-wait">${app.avatar(seat, 'sm')} <b>${esc(seat.name)}</b> wirft ein … <span class="ms-pips">${pips}</span></p>`;
+    el.innerHTML = `<p class="ms-wait">${app.avatar(seat, 'sm')} <b>${esc(seat.name)}</b> wirft ein … ${pips ? `<span class="ms-pips">${pips}</span>` : ''}</p>`;
   }
 
   function drawFoot() {
     const parts = [];
     if (room.game.phase === 'playing') {
-      parts.push(game.rounds > 0 ? `Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}` : `Runde ${game.round} · Spieldauer offen`);
+      if (game.seats.length === 1) {
+        // Alleine zählen die Einwürfe durch (eine „Runde“ der Spieldauer sind drei Einwürfe)
+        const n = (game.round - 1) * game.perTurn + (game.perTurn - game.dropsLeft) + 1;
+        const all = game.rounds * game.perTurn;
+        parts.push(all > 0 ? `Einwurf ${Math.min(n, all)} von ${all}` : `Einwurf ${n} · Spieldauer offen`);
+      } else {
+        parts.push(game.rounds > 0 ? `Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}` : `Runde ${game.round} · Spieldauer offen`);
+      }
       parts.push(`Gold zählt ${game.goldValue}`);
     }
     let html = parts.join(' · ');
@@ -498,7 +507,9 @@
     if (!canDrop() || playing) return;
     const button = document.querySelector('[data-drop]');
     if (button) button.disabled = true;
-    await app.move('drop', { x: currentAim() });
+    const ok = await app.move('drop', { x: currentAim() });
+    // Nicht angekommen (z. B. Verbindung kurz weg): Knopf wieder freigeben, sonst hängt der Zug
+    if (!ok && game) drawControls();
   }
 
   function bind(root) {

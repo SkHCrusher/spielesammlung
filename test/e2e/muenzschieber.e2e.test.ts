@@ -57,8 +57,29 @@ describe('Münzschieber im Browser', () => {
     await page.locator('[data-drop]').waitFor();
     assert.ok(await page.locator('#ms-canvas').isVisible());
     assert.equal(await coinsOf(page, 'Anna'), 20);
-    assert.equal(await page.locator('.ms-pips i').count(), 3);
-    assert.match(await page.textContent('#ms-foot') ?? '', /Runde 1 · Spieldauer offen · Gold zählt 5/);
+    // Alleine gibt es keine Dreier-Züge: keine Punkte, die Einwürfe zählen einfach durch
+    assert.equal(await page.locator('.ms-pips').count(), 0);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 1 · Spieldauer offen · Gold zählt 5/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Einwurf schlägt fehl: Hinweis, und der Knopf ist wieder frei – der Zug hängt nicht', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    // Der Server lehnt genau einen Einwurf ab (wie bei einer verlorenen oder gebremsten Nachricht)
+    const game = (await serverRoom(page)).game as MuenzschieberGame;
+    const move = game.move.bind(game);
+    game.move = () => {
+      game.move = move;
+      return 'Das hat nicht geklappt.';
+    };
+    await page.click('[data-drop]');
+    await page.locator('.toast', { hasText: 'Das hat nicht geklappt.' }).waitFor();
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    await page.click('[data-drop]');
+    await page.locator('#ms-foot', { hasText: 'Einwurf 2' }).waitFor({ timeout: 20_000 });
     assert.deepEqual(page.errors, []);
   });
 
@@ -110,7 +131,7 @@ describe('Münzschieber im Browser', () => {
     assert.ok(Math.abs(drop.x - 0.3) < 0.02, `eingeworfen bei ${drop.x}`);
     assert.ok(drop.gain >= 5);
     assert.equal(await coinsOf(page, 'Anna'), 19 + drop.gain);
-    assert.equal(await page.locator('.ms-pips i.used').count(), 1);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 2 von 15/, 'ein Platz: die Einwürfe zählen durch');
     // ◀ ▶ verschieben die Einwurfstelle in kleinen Schritten
     await page.click('[data-nudge="1"]');
     await page.click('[data-drop]');
@@ -314,7 +335,7 @@ describe('Münzschieber: Spielstand', () => {
     await page.locator('[data-drop]:not([disabled])').waitFor();
     assert.equal(await coinsOf(page, 'Anna'), coins);
     assert.equal(((await serverRoom(page)).game as MuenzschieberGame).view(new Set()).coins.length, onBoard);
-    assert.equal(await page.locator('.ms-pips i').count(), 3);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 2 /, 'weiter beim zweiten Einwurf');
 
     // Neu anfangen: Namensfrage, Lobby, frische 20 Münzen
     page.once('dialog', (dialog) => void dialog.accept());
