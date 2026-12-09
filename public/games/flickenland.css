@@ -31,7 +31,6 @@
 .fl-pawn { display: block; flex: none; overflow: visible; }
 .fl-pawn path { fill: var(--c); stroke: rgba(0, 0, 0, .55); stroke-width: 1.5; stroke-linejoin: round; }
 .fl-pawn.out path { fill: none; stroke: var(--c); stroke-width: 2; stroke-dasharray: 3 2.5; opacity: .55; }
-.fl-pawn.going path { stroke: #fff; stroke-width: 2.5; }
 
 .fl-status {
   margin: 0; min-height: 2.9em; padding: 8px 14px; border-radius: 14px; text-align: center; font-weight: 700;
@@ -97,16 +96,28 @@
 .fl-svg .road { fill: none; stroke: #f0deb0; stroke-width: 12; }
 .fl-svg .plaza { fill: #f0deb0; stroke: #8f7440; stroke-width: 2.5; }
 
-/* Hand: links das gewählte Plättchen groß (dort setzt man die Figur), rechts die drei Plättchen und die Knöpfe */
-.fl-hand { display: grid; gap: 10px; justify-items: center; }
-.fl-hand:empty { display: none; }
-.fl-turn { display: grid; grid-template-columns: auto minmax(0, 230px); gap: 12px; justify-content: center; align-items: center; width: 100%; }
-.fl-turn.waiting .fl-big, .fl-turn.waiting .fl-tiles { opacity: .55; }
-.fl-big {
-  position: relative; width: min(44vw, 176px); aspect-ratio: 1; border-radius: 16px;
-  box-shadow: 0 0 0 3px var(--theme-rim), 0 10px 18px rgba(0, 0, 0, .45);
+/* Figurenwahl: Ausschnitt um das abgelegte Plättchen, groß über der Landschaft; die Nachbarn sind angeschnitten zu sehen */
+.fl-zoomed {
+  position: absolute; inset: 0; z-index: 6; overflow: hidden; border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 35%, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 5px var(--theme-rim);
 }
-.fl-big.ask { box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 18px rgba(0, 0, 0, .45); }
+.fl-zoomed[hidden] { display: none; }
+/* Rahmen obenauf, damit die angeschnittenen Nachbarn ihn nicht überdecken */
+.fl-zoomed::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 5px var(--theme-rim); pointer-events: none; }
+.fl-zask {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  background: rgba(17, 21, 28, .88); font-weight: 700; font-size: .9rem; pointer-events: none;
+}
+.fl-zgrid {
+  position: absolute; left: 50%; top: 50%; margin: calc(var(--z) * -1.5) 0 0 calc(var(--z) * -1.5);
+  display: grid; grid-template-columns: repeat(3, var(--z)); grid-template-rows: repeat(3, var(--z));
+}
+.fl-zgrid.in { animation: fl-zoom-in .3s ease-out; }
+@keyframes fl-zoom-in { from { transform: translate(var(--dx), var(--dy)) scale(var(--k)); } }
+.fl-zcell { position: relative; border-radius: 10px; }
+.fl-zcell:not(.main) { opacity: .5; }
+.fl-zcell.main { z-index: 1; border-radius: 14px; box-shadow: 0 0 0 4px var(--theme-accent), 0 12px 24px rgba(0, 0, 0, .5); }
 /* Freie Stelle für eine Figur: runder Knopf direkt auf Burg, Weg, Wiese oder Kloster */
 .fl-spot {
   position: absolute; width: 25%; aspect-ratio: 1; padding: 0; margin: 0; transform: translate(-50%, -50%);
@@ -114,25 +125,26 @@
   border: 2px dashed #fff; background: rgba(17, 21, 28, .5); box-shadow: 0 0 0 2px rgba(17, 21, 28, .55);
   animation: fl-pulse 1.6s ease-in-out infinite;
 }
-.fl-spot .fl-pawn { width: 54%; height: 64%; }
-.fl-spot .fl-pawn path { fill: none; stroke: #fff; stroke-width: 2.5; opacity: .9; }
-.fl-spot.on { border: 3px solid #fff; background: rgba(17, 21, 28, .25); animation: none; }
-.fl-spot.on .fl-pawn { width: 72%; height: 84%; }
-.fl-spot.on .fl-pawn path { fill: var(--c); stroke: #11151c; stroke-width: 2.5; opacity: 1; }
-.fl-spot:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 2px; }
+.fl-spot .fl-pawn { width: 60%; height: 70%; }
+.fl-spot .fl-pawn path { fill: var(--c); stroke: #fff; stroke-width: 2; }
+.fl-spot:active { background: rgba(17, 21, 28, .75); }
+.fl-spot:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 2px; animation: none; }
 @keyframes fl-pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); } }
-@media (prefers-reduced-motion: reduce) { .fl-spot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fl-spot, .fl-zgrid.in { animation: none; } }
 
-.fl-side { display: grid; gap: 8px; min-width: 0; }
-.fl-tiles { display: flex; gap: 8px; justify-content: center; padding-top: 3px; }
+/* Hand */
+.fl-hand { display: grid; gap: 10px; justify-items: center; }
+.fl-hand:empty { display: none; }
+.fl-tiles { display: flex; gap: 14px; justify-content: center; }
+.fl-tiles.waiting { opacity: .55; }
 .fl-pick {
-  position: relative; flex: 1 1 0; min-width: 0; max-width: 60px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer;
-  appearance: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 4px 8px rgba(0, 0, 0, .35);
+  position: relative; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer;
+  appearance: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 6px 12px rgba(0, 0, 0, .35); transition: transform .12s;
 }
 .fl-pick:disabled { cursor: default; }
-.fl-pick.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 6px 12px rgba(0, 0, 0, .45); }
-.fl-pick:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.fl-side .btn { min-width: 0; padding-inline: 10px; white-space: nowrap; }
+.fl-pick.sel { transform: translateY(-4px) scale(1.06); box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 16px rgba(0, 0, 0, .45); }
+.fl-buttons { display: flex; gap: 10px; width: 100%; max-width: 360px; }
+.fl-buttons .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
 
 /* Figuren-Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben */
 .fl-reserve { display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: center; align-items: center; max-width: 100%; }
@@ -147,4 +159,4 @@
 .fl-res.own .fl-pawn { width: 19px; height: 24px; }
 .fl-res-text { font-size: .9rem; color: var(--muted); white-space: nowrap; }
 .fl-res-text b { color: var(--text, #fff); }
-.fl-hint { margin: 0; min-height: 2.6em; text-align: center; text-wrap: balance; }
+.fl-hint { margin: 0; min-height: 1.3em; text-align: center; text-wrap: balance; }

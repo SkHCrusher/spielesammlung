@@ -10,7 +10,7 @@
         Bäume, Teiche und Blumen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
-        auf die Wiese oder ins Kloster: Tippe dazu im großen Plättchen auf die Stelle. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle oder wähle „Ohne Figur“. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
       <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
       <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
       <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
@@ -29,6 +29,7 @@
       <div class="fl-frame">
         <div class="fl-board" id="fl-board"><div class="fl-map" id="fl-map"></div></div>
         <button type="button" class="chip fl-zoom" id="fl-zoom" hidden></button>
+        <div class="fl-zoomed" id="fl-zoomed" role="group" aria-label="Figur setzen" hidden></div>
       </div>
       <div class="fl-hand" id="fl-hand"></div>
       <div class="sync-veil" role="status">Verbinde …</div>
@@ -38,8 +39,6 @@
   const SIDES = ['oben', 'rechts', 'unten', 'links'];
   /** Wohin die Figur kommt bzw. wo sie steht – je Gelände. */
   const ONTO = ['auf die Wiese', 'in die Burg', 'auf den Weg', 'ins Kloster'];
-  const AT = ['auf der Wiese', 'in der Burg', 'auf dem Weg', 'im Kloster'];
-  const FROM = ['von der Wiese', 'aus der Burg', 'vom Weg', 'aus dem Kloster'];
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
@@ -51,8 +50,14 @@
   let selected = 0;
   let turns = [0, 0, 0];
   let target = null;
-  /** Gewählte Stelle für die Figur (Kantengruppe, -1 = Kloster) oder null = ohne Figur */
-  let figure = null;
+  /** Figurenwahl: Das Plättchen liegt schon auf dem Zielfeld, die Landschaft zeigt es groß mit den freien Stellen. */
+  let choosing = false;
+  /** Die Figurenwahl wurde gerade geöffnet: einmal heranzoomen */
+  let zoomIn = false;
+  /** Ab wann „Ohne Figur“/„Zurück“ reagieren – ein Doppeltipp auf „Legen“ soll nicht gleich weiterschalten. */
+  let armedAt = 0;
+  const ARM_MS = 300;
+  let sentAt = 0;
   let lastSeq = null;
   let freshUntil = 0;
   let finishAt = 0;
@@ -189,12 +194,12 @@
     return twice ? ` (${spot[2] < 0 ? 'Mitte' : SIDES[spot[2]]})` : '';
   }
 
-  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = wird mit diesem Zug gesetzt. */
-  function pawnRow(seatId, going = false) {
+  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss. */
+  function pawnRow(seatId) {
     const free = game.figuresLeft[seatId];
     const placed = game.figures.filter((f) => f[2] === seatId).length;
     let out = '';
-    for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : going && i === free - 1 ? 'free going' : 'free');
+    for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : 'free');
     return { free, placed, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt` };
   }
 
@@ -205,7 +210,7 @@
     const open = options();
     if (target !== null && !(target in open)) target = null;
     const spots = target === null ? [] : open[target];
-    if (figure !== null && !spots.some((spot) => spot[0] === figure)) figure = null;
+    if (!spots.length) choosing = false;
     const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
@@ -243,7 +248,7 @@
     const room = (board.clientWidth || 340) - 16;
     const fit = Math.floor(Math.min(room / cols, ((board.clientHeight || 340) - 16) / rows)) - 2;
     const cellSize = Math.min(72, overview ? Math.max(12, fit) : Math.max(NEAR, fit));
-    $('fl-zoom').hidden = fit >= NEAR;
+    $('fl-zoom').hidden = fit >= NEAR || choosing;
     $('fl-zoom').textContent = overview ? 'Nah ran' : 'Übersicht';
     const where = (x, y) => `grid-column:${x - minX + 1};grid-row:${y - minY + 1}`;
     const map = $('fl-map');
@@ -257,8 +262,7 @@
       return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${plus}</div>`;
     }).join('') + Object.keys(open).map((cell) => {
       const [x, y] = cell.split(',').map(Number);
-      const mine = cell === target && figure !== null ? pawn(stand(spots.find((spot) => spot[0] === figure)[2]), app.seatColor(game.currentSeatId), 'new') : '';
-      const ghost = cell === target ? tile(chosen, 'ghost', mine) : '';
+      const ghost = cell === target ? tile(chosen, 'ghost') : '';
       return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="Hier anlegen">${ghost}</button>`;
     }).join('');
     // Nach einem Zug das neue Plättchen in den Blick holen (nicht bei jedem Drehen – wer scrollt, behält seinen Ausschnitt)
@@ -272,48 +276,82 @@
       }
     }
 
+    // Figurenwahl: Ausschnitt der Landschaft um das abgelegte Plättchen, groß über der Landschaft.
+    // Die freien Stellen sind Knöpfe direkt auf dem Bild; die Nachbarn bleiben angeschnitten sichtbar.
+    const zoom = $('fl-zoomed');
+    zoom.hidden = !choosing;
+    board.inert = choosing;
+    if (choosing) {
+      const [tx, ty] = target.split(',').map(Number);
+      const codeAt = new Map(game.board.map(([x, y, code]) => [`${x},${y}`, code]));
+      const size = Math.round(Math.min(board.clientWidth, board.clientHeight) * 0.56);
+      const marks = spots.map((spot) => {
+        // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
+        const [x, y] = spot[2] < 0 ? [50, 50] : spin(50, 19, spot[2]);
+        const label = `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
+        return `<button type="button" class="fl-spot" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
+          aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
+      }).join('');
+      let cells = '';
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const key = `${tx + dx},${ty + dy}`;
+          cells += !dx && !dy ? `<div class="fl-zcell main" id="fl-big">${tile(chosen)}${marks}</div>`
+            : `<div class="fl-zcell">${codeAt.has(key) ? tile(codeAt.get(key), '', figureAt.get(key) ?? '') : ''}</div>`;
+        }
+      }
+      // Heranzoomen: Start ist das Zielfeld in der Landschaft (Lage und Größe), Ende die Mitte des Rahmens
+      let from = '--dx:0px;--dy:0px;--k:1;';
+      const cellEl = map.querySelector('.fl-cell.target');
+      if (zoomIn && cellEl) {
+        const a = cellEl.getBoundingClientRect();
+        const b = board.getBoundingClientRect();
+        from = `--dx:${Math.round(a.left + a.width / 2 - b.left - b.width / 2)}px;--dy:${Math.round(a.top + a.height / 2 - b.top - b.height / 2)}px;--k:${(a.width / size).toFixed(3)};`;
+      }
+      const html = `<div class="fl-zgrid in" style="--z:${size}px;--c:${app.seatColor(game.currentSeatId)};${from}">${cells}</div>
+        <p class="fl-zask" aria-hidden="true">Wohin mit der Figur?</p>`;
+      // Nur neu aufbauen, wenn sich etwas geändert hat – sonst finge das Heranzoomen von vorn an
+      const key = JSON.stringify([target, chosen, spots, size, game.board.length, game.figures.length]);
+      if (zoomIn || zoom.dataset.key !== key) zoom.innerHTML = html;
+      zoom.dataset.key = key;
+      zoomIn = false;
+    } else {
+      zoom.innerHTML = '';
+      zoom.dataset.key = '';
+    }
+
     if (!hand || over) {
       $('fl-hand').innerHTML = '';
       return;
     }
     const codes = game.hands[hand.id];
     const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
-    const set = figure === null ? null : spots.find((spot) => spot[0] === figure);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
-      : set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)} – nochmal antippen nimmt sie weg.`
-      : target !== null ? (spots.length ? 'Figur setzen? Tippe im großen Plättchen auf einen Punkt – oder lege ohne.'
+      : choosing ? 'Figur setzen? Tippe oben auf einen Punkt – oder lege ohne Figur.'
+      : target !== null ? (spots.length ? 'Nach dem Legen kannst du eine Figur setzen.'
         : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
       : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
       : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
-    // Großansicht des gewählten Plättchens: Die freien Stellen für eine Figur sind Knöpfe direkt auf dem Bild
-    const big = turned(codes[act ? selected : 0], act ? turns[selected] : 0);
-    const marks = spots.map((spot) => {
-      const on = spot[0] === figure;
-      // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
-      const [x, y] = spot[2] < 0 ? [50, 50] : spin(50, 19, spot[2]);
-      const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
-      return `<button type="button" class="fl-spot ${on ? 'on' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
-        aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
-    }).join('');
+    const armed = Date.now() >= armedAt;
     // Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben
-    const own = pawnRow(hand.id, act && set !== null && hand.id === game.currentSeatId);
+    const own = pawnRow(hand.id);
     const others = game.seats.filter((seat) => seat.id !== hand.id).map((seat) => {
       const row = pawnRow(seat.id);
       return `<span class="fl-res" data-seat="${seat.id}" role="img" style="--c:${app.seatColor(seat.id)}" title="${esc(seat.name)}: ${row.label}"
         aria-label="${esc(seat.name)}: ${row.label}">${app.avatar(seat, 'sm')}${row.icons}</span>`;
     }).join('');
+    const free = act && !choosing;
     $('fl-hand').innerHTML = `
-      <div class="fl-turn ${act ? '' : 'waiting'}">
-        <div class="fl-big ${marks ? 'ask' : ''}" id="fl-big" style="--c:${app.seatColor(hand.id)}">${tile(big)}${marks}</div>
-        <div class="fl-side">
-          <div class="fl-tiles">
-            ${codes.map((code, i) => `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''}" data-pick="${i}" ${act ? '' : 'disabled'}
-              aria-label="Plättchen ${i + 1}${act && i === selected ? ' (gewählt – antippen dreht)' : ''}">${tile(turned(code, act ? turns[i] : 0))}</button>`).join('')}
-          </div>
-          <button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
-          <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>${figure === null ? 'Legen' : 'Legen mit Figur'}</button>
-        </div>
+      <div class="fl-tiles ${free ? '' : 'waiting'}">
+        ${codes.map((code, i) => `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''}" data-pick="${i}" ${free ? '' : 'disabled'}
+          aria-label="Plättchen ${i + 1}${free && i === selected ? ' (gewählt – antippen dreht)' : ''}">${tile(turned(code, act ? turns[i] : 0))}</button>`).join('')}
+      </div>
+      <div class="fl-buttons">
+        ${choosing ? `<button class="btn" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
+        <button class="btn primary" id="fl-nofigure" ${armed ? '' : 'disabled'}>Ohne Figur</button>`
+        : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
+        <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>Legen</button>`}
       </div>
       <div class="fl-reserve">
         <span class="fl-res own" data-seat="${hand.id}" style="--c:${app.seatColor(hand.id)}">
@@ -330,22 +368,36 @@
     draw();
   }
 
+  /** Schickt den Zug: gewähltes Plättchen aufs Zielfeld, mit Figur auf der Stelle `figure` oder ohne (null). */
+  function send(figure) {
+    // nicht doppelt schicken, falls zweimal getippt wird, bevor die Antwort da ist
+    if (Date.now() < sentAt + 1000) return;
+    sentAt = Date.now();
+    app.move('place', { tile: selected, rotation: turns[selected], cell: target, figure });
+  }
+
+  /** Figurenwahl verlassen: Das Plättchen ist wieder in der Hand, Feld und Drehung lassen sich ändern. */
+  function back() {
+    choosing = false;
+    draw();
+    $('fl-place')?.focus();
+  }
+
   function bind(root) {
     root.addEventListener('click', (event) => {
       if (!game) return;
+      if (choosing) {
+        // Ein Tipp auf eine Stelle setzt die Figur und beendet den Zug
+        const mark = event.target.closest('.fl-spot');
+        if (mark) return send(Number(mark.dataset.spot));
+        if (event.target.closest('#fl-nofigure')) return send(null);
+        if (event.target.closest('#fl-back')) back();
+        return;
+      }
       const cell = event.target.closest('.fl-cell.ok');
       if (cell) {
         target = cell.dataset.cell;
         return draw();
-      }
-      const mark = event.target.closest('.fl-spot');
-      if (mark) {
-        // Antippen setzt die Figur, nochmal antippen nimmt sie wieder weg
-        const group = Number(mark.dataset.spot);
-        figure = figure === group ? null : group;
-        draw();
-        // neu gezeichnet – der Fokus bleibt auf derselben Stelle (Tastatur, Screenreader)
-        return root.querySelector(`.fl-spot[data-spot="${group}"]`)?.focus();
       }
       const pick = event.target.closest('.fl-pick');
       if (pick) {
@@ -360,8 +412,20 @@
         return draw();
       }
       if (event.target.closest('#fl-place') && target !== null) {
-        app.move('place', { tile: selected, rotation: turns[selected], cell: target, figure });
+        // Nichts frei für eine Figur: gleich legen. Sonst erst groß zeigen und fragen
+        if (!options()[target]?.length) return send(null);
+        choosing = true;
+        zoomIn = true;
+        armedAt = Date.now() + ARM_MS;
+        setTimeout(() => game && choosing && document.body.contains($('fl-map')) && draw(), ARM_MS + 20);
+        draw();
+        root.querySelector('.fl-spot')?.focus();
       }
+    });
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !choosing) return;
+      event.preventDefault();
+      back();
     });
   }
 
@@ -394,7 +458,8 @@
         selected = 0;
         turns = [0, 0, 0];
         target = null;
-        figure = null;
+        choosing = false;
+        sentAt = 0;
       }
       if (seq !== lastSeq) {
         if (seq !== null && lastSeq !== undefined) freshUntil = Date.now() + 1300;
@@ -416,6 +481,7 @@
       overview = false;
       lastSeq = null;
       target = null;
+      choosing = false;
       finishAt = 0;
     },
   });
