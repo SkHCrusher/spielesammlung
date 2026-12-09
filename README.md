@@ -116,21 +116,22 @@ Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an ein
   An einem Gerät wird das Feld vor jedem Wechsel verdeckt.
 - Ist der Gegner nicht verbunden, wartet das Spiel; die Spielleitung kann es beenden.
 
-### Flickenland
+### Rostland
 
-Eigenes Legespiel für 1–6 Personen in allen Spielarten.
+Eigenes Legespiel für 1–6 Personen in allen Spielarten – eine Steampunk-Landschaft, die Plättchen
+sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 
-- Plättchen mit vier Kanten (Wiese, Burg, Weg), manche mit Turm oder Kloster; drei auf der Hand.
+- Plättchen mit vier Kanten (Ödland, Stadt, Pfad), manche mit Uhrturm oder Ruine; drei auf der Hand.
 - Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen. Die Landschaft
   wächst frei in alle Richtungen.
-- Danach darf eine der fünf eigenen Figuren auf das gelegte Plättchen (Burg, Weg, Wiese, Kloster),
+- Danach darf eine der fünf eigenen Figuren auf das gelegte Plättchen (Stadt, Pfad, Ödland, Ruine),
   wenn in dem Gebiet noch keine steht.
-- An einer Kreuzung (drei oder vier Wege) endet jeder Weg; Wege und Burgen teilen die Wiese in einzelne
+- An einer Kreuzung (drei oder vier Pfade) endet jeder Pfad; Pfade und Städte teilen das Ödland in einzelne
   Flächen, die jede für sich besetzt werden.
-- Sofort gewertet: geschlossener Weg 1 Punkt je Plättchen; geschlossene Burg 2 je Plättchen und 2 je
-  Turm; rundum umbautes Kloster 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
-- Schlusswertung: Weg 1 je Plättchen, offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn,
-  Wiese 1 je zwei Plättchen.
+- Sofort gewertet: geschlossener Pfad 1 Punkt je Plättchen; geschlossene Stadt 2 je Plättchen und 2 je
+  Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
+- Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
+  Ödland 1 je zwei Plättchen.
 - Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12 oder 16 Plättchen je Person.
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.
@@ -183,7 +184,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
-- `src/games/flickenland/` – Flickenland: Plättchen, Gebiete, Wertung, Computer-Gegner.
+- `src/games/flickenland/` – Rostland (hieß zuerst „Flickenland“, daher die Ordner- und Adressnamen): Plättchen, Gebiete, Wertung, Computer-Gegner.
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)
 

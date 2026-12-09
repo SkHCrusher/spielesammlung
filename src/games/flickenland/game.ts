@@ -1,7 +1,9 @@
-// Flickenland: Legespiel. Reihum wird ein Plättchen an die gemeinsame Landschaft angelegt – alle
+// Rostland (hieß zuerst „Flickenland“): Legespiel. Reihum wird ein Plättchen an die gemeinsame Landschaft angelegt – alle
 // berührenden Kanten müssen passen; die Landschaft wächst frei in alle Richtungen. Danach darf eine
 // Figur auf Burg, Weg, Wiese oder Kloster des Plättchens gesetzt werden. Geschlossene Burgen, Wege
 // und umbaute Klöster werden sofort gewertet, alles andere am Schluss.
+// Auf dem Tisch heißt das Gelände anders (Steampunk-Optik): Wiese = Ödland, Burg = Stadt, Weg = Pfad,
+// Kloster = Ruine, Turm = Uhrturm – die Namen hier im Code sind die alten geblieben.
 
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 

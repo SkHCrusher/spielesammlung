@@ -1,24 +1,24 @@
 /* global Sammlung */
-// Spielmodul „Flickenland“: zeichnet Landschaft und Hand und schickt das gelegte Plättchen.
+// Spielmodul „Rostland“ (im Code: flickenland): zeichnet Landschaft und Hand und schickt das gelegte Plättchen.
 // Welche Felder erlaubt sind und was sie bringen, rechnet der Server (game.options).
 
 (() => {
   const RULES = `
     <ul>
-      <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
-      <li><b>Plättchen:</b> Jede Kante zeigt <b>Wiese</b>, <b>Burg</b> oder einen <b>Weg</b>. Du hast immer drei auf der Hand.
-        Bäume, Teiche und Blumen sind nur Verzierung.</li>
+      <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft aus Dampf und Messing – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
+      <li><b>Plättchen:</b> Jede Kante zeigt <b>Ödland</b>, <b>Stadt</b> oder einen <b>Pfad</b>. Du hast immer drei auf der Hand.
+        Dürre Bäume, Felsen, Schrott und Öllachen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
-      <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
-        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
-      <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Weg – du setzt auf einen der Wege, nicht auf die Kreuzung.</li>
-      <li><b>Wiese:</b> Wege und Burgen teilen die Wiese. Jede Wiesenfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Weg.</li>
-      <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
-      <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
+      <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
+        ins Ödland oder in die Ruine: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+      <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
+      <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
+      <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.</li>
+      <li><b>Ruine:</b> Ist sie rundum von acht Plättchen umgeben, bringt sie <b>9 Punkte</b>.</li>
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
-      <li><b>Am Schluss</b> zählt auch Unfertiges: Wege 1 Punkt je Plättchen, offene Burgen nur 1 Punkt je Plättchen und Turm,
-        Klöster 1 Punkt für sich und jedes Plättchen drumherum, Wiesen 1 Punkt je zwei Plättchen.</li>
+      <li><b>Am Schluss</b> zählt auch Unfertiges: Pfade 1 Punkt je Plättchen, offene Städte nur 1 Punkt je Plättchen und Uhrturm,
+        Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland 1 Punkt je zwei Plättchen.</li>
       <li><b>Nichts passt?</b> Dann wird deine Hand automatisch getauscht.</li>
       <li><b>Ende:</b> Wenn alle ihre Plättchen gelegt haben.</li>
     </ul>`;
@@ -36,11 +36,11 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const NAMES = ['Wiese', 'Burg', 'Weg', 'Kloster'];
+  const NAMES = ['Ödland', 'Stadt', 'Pfad', 'Ruine'];
   /** Wohin die Figur kommt bzw. wo sie steht – je Gelände. */
-  const ONTO = ['auf die Wiese', 'in die Burg', 'auf den Weg', 'ins Kloster'];
-  const AT = ['auf der Wiese', 'in der Burg', 'auf dem Weg', 'im Kloster'];
-  const FROM = ['von der Wiese', 'aus der Burg', 'vom Weg', 'aus dem Kloster'];
+  const ONTO = ['ins Ödland', 'in die Stadt', 'auf den Pfad', 'in die Ruine'];
+  const AT = ['im Ödland', 'in der Stadt', 'auf dem Pfad', 'in der Ruine'];
+  const FROM = ['aus dem Ödland', 'aus der Stadt', 'vom Pfad', 'aus der Ruine'];
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
@@ -56,7 +56,7 @@
   let choosing = false;
   /** Die Figurenwahl wurde gerade geöffnet: einmal heranzoomen */
   let zoomIn = false;
-  /** Vorläufig gesetzte Figur (Kantengruppe, -1 = Kloster) oder null = ohne Figur; gilt erst mit dem Bestätigen. */
+  /** Vorläufig gesetzte Figur (Kantengruppe, -1 = Ruine) oder null = ohne Figur; gilt erst mit dem Bestätigen. */
   let figure = null;
   /** Hinweis nach einem Dreh-Versuch, wenn das Plättchen nur so herum passt (Text) – sonst null */
   let oneWay = null;
@@ -79,18 +79,98 @@
 
   /** Punkt aus der Sicht der oberen Kante auf die Kante `side` drehen (0 oben, 1 rechts, 2 unten, 3 links). */
   const spin = (x, y, side) => [[x, y], [100 - y, x], [100 - x, 100 - y], [y, 100 - x]][side];
-  const tree = ([x, y]) => `<circle class="tree" cx="${x}" cy="${y}" r="7"/><circle class="tree-hi" cx="${x - 2}" cy="${y - 2.5}" r="2.8"/>`;
-  const pond = ([x, y]) => `<ellipse class="pond" cx="${x}" cy="${y}" rx="10" ry="6.5"/><path class="wave" d="M${x - 5},${y} q2.5,-3 5,0 t5,0"/>`;
-  const flowers = ([x, y]) => [[-5, 2], [1, -4], [6, 3]].map(([dx, dy], n) => `<circle class="bloom b${n}" cx="${x + dx}" cy="${y + dy}" r="2.2"/>`).join('');
-  const house = ([x, y], k = 1) => `<rect class="wall" x="${x - 6 * k}" y="${y - 2 * k}" width="${12 * k}" height="${8 * k}"/>`
-    + `<path class="roof" d="M${x - 8.5 * k},${y - 1.5 * k} L${x},${y - 9.5 * k} L${x + 8.5 * k},${y - 1.5 * k}Z"/>`;
-  const tower = ([x, y]) => `<path class="stone" d="M${x - 8},${y + 10} V${y - 9} h4 v3.5 h4 v-3.5 h4 v3.5 h4 V${y + 10}Z"/>`
-    + `<rect class="gate" x="${x - 2.5}" y="${y + 2}" width="5" height="8" rx="2.5"/>`
-    + `<path class="pole" d="M${x},${y - 9} V${y - 22}"/><path class="banner" d="M${x},${y - 22} l11,3.5 l-11,3.5Z"/>`;
-  const cloister = ([x, y]) => `<rect class="wall" x="${x - 17}" y="${y - 4}" width="24" height="17"/>`
-    + `<path class="abbey" d="M${x - 20},${y - 3} L${x - 5},${y - 15} L${x + 10},${y - 3}Z"/>`
-    + `<rect class="wall" x="${x + 5}" y="${y - 14}" width="12" height="27"/><path class="abbey" d="M${x + 3},${y - 13} L${x + 11},${y - 25} L${x + 19},${y - 13}Z"/>`
-    + `<path class="pole" d="M${x + 11},${y - 25} v-7 m-3,2.5 h6"/><rect class="gate" x="${x - 8}" y="${y + 4}" width="6" height="9" rx="3"/>`;
+  // ---- Bildteile der Plättchen: gezeichnet wie ein alter Stich – Tuschelinien, Schraffur, wenige Druckfarben ----
+  /** Muster und Verläufe, die alle Plättchen teilen – einmal im Dokument. */
+  const DEFS = `<svg class="fl-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+    <pattern id="fl-sand" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+      <path d="M0,2 H4.5 M3.5,6.5 H9" fill="none" stroke="#8a5f2c" stroke-width=".7" stroke-linecap="round" opacity=".38"/></pattern>
+    <pattern id="fl-brick" width="14" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0,.5 H14 M0,5.5 H14 M3.5,.5 V5.5 M10.5,5.5 V10.5" fill="none" stroke="#5a2417" stroke-width=".8" opacity=".38"/></pattern>
+    <pattern id="fl-grain" width="17" height="13" patternUnits="userSpaceOnUse">
+      <path d="M2,3 h.1 M9,1.5 h.1 M13.5,6 h.1 M5.5,8.5 h.1 M11,11 h.1 M15.5,11.5 h.1 M1,11.5 h.1" fill="none" stroke="#2a1c12" stroke-width="1" stroke-linecap="round" opacity=".3"/>
+      <path d="M7,5 h.1 M15,2.5 h.1 M3,6.5 h.1" fill="none" stroke="#fff6dc" stroke-width="1.1" stroke-linecap="round" opacity=".45"/></pattern>
+    <radialGradient id="fl-age" cx="50%" cy="46%" r="72%">
+      <stop offset="55%" stop-color="#3a2010" stop-opacity="0"/><stop offset="100%" stop-color="#3a2010" stop-opacity=".3"/></radialGradient>
+  </defs></svg>`;
+  if (!document.querySelector('.fl-defs')) document.body.insertAdjacentHTML('beforeend', DEFS);
+
+  /** Zahnrad: Zähne als gestrichelter Ring, davor die Scheibe mit Nabe. */
+  const cog = ([x, y], r, extra = '') => {
+    const ring = r + 1.2;
+    const dash = (Math.PI * 2 * ring) / Math.max(6, Math.round(r * 1.2)) / 2;
+    return `<g class="cog ${extra}"><circle class="cog-out" cx="${x}" cy="${y}" r="${ring}" stroke-dasharray="${(dash * 1.2).toFixed(2)} ${(dash * 0.8).toFixed(2)}" stroke-dashoffset="${(dash * 0.1).toFixed(2)}"/>`
+      + `<circle class="cog-teeth" cx="${x}" cy="${y}" r="${ring}" stroke-dasharray="${dash.toFixed(2)} ${dash.toFixed(2)}"/>`
+      + `<circle class="cog-body" cx="${x}" cy="${y}" r="${r}"/><circle class="cog-ring" cx="${x}" cy="${y}" r="${(r * 0.55).toFixed(1)}"/><circle class="cog-hub" cx="${x}" cy="${y}" r="${(r * 0.2).toFixed(1)}"/></g>`;
+  };
+  // Ödland: dürrer Baum, Felsbrocken, Schrott-Zahnrad, Öllache, Risse im Boden
+  const snag = ([x, y]) => `<ellipse class="shade" cx="${x + 1}" cy="${y + 7.5}" rx="6" ry="1.8"/>`
+    + `<path class="snag" d="M${x},${y + 7.5} V${y - 2} l-1.5,-6 M${x},${y + 2} l-5.5,-5.5 l-.5,-3.5 M${x - 3},${y - 1} l-3.5,.5 M${x},${y - .5} l5.5,-4.5 l.5,-3.5 M${x + 3.5},${y - 3.5} l3.5,0"/>`;
+  const rocks = ([x, y]) => `<ellipse class="shade" cx="${x + 1}" cy="${y + 5.5}" rx="10" ry="2.2"/>`
+    + `<path class="rock" d="M${x - 9},${y + 5} l2.5,-7.5 l5.5,-3 l4.5,4 l1.5,6.5Z"/><path class="rock" d="M${x + 2},${y + 5.5} l1.5,-4.5 l4,-1 l2.5,5.5Z"/>`
+    + `<path class="ink-thin" d="M${x - 5},${y + 2} l2.5,-4 M${x - 2.5},${y + 3} l2.5,-5 M${x + 5.5},${y + 3.5} l1.5,-2"/>`;
+  const scrap = ([x, y], r = 5.6) => `<ellipse class="shade" cx="${x + 1.5}" cy="${y + r + .5}" rx="${r * 1.6}" ry="2.4"/>${cog([x, y], r)}`
+    + `<path class="sandfill" d="M${x - r * 1.8},${y + r + 3.5} q${r * .7},-6 ${r * 1.6},-3.5 q${r * .9},-3 ${r * 2},3.5Z"/>`;
+  const oil = ([x, y], k = 1) => `<path class="oil" d="M${x - 10 * k},${y + k} q${-1 * k},${-6 * k} ${7 * k},${-6 * k} q${4 * k},${-3 * k} ${8 * k},${k} q${7 * k},${k} ${5 * k},${6 * k} q${-3 * k},${5 * k} ${-10 * k},${3.5 * k} q${-9 * k},${2 * k} ${-10 * k},${-5.5 * k}Z"/>`
+    + `<path class="sheen" d="M${x - 5 * k},${y - k} q${3 * k},${-2.5 * k} ${7 * k},${-1.5 * k} M${x + 1.5 * k},${y + 3 * k} q${3 * k},${k} ${5 * k},${-1 * k}"/>`;
+  const cracks = ([x, y]) => `<path class="crack" d="M${x - 9},${y - 3} l5,3.5 l3.5,-4 l5,2.5 l4,-2 M${x - 4},${y + .5} l-1.5,6 l-3,2.5 M${x - .5},${y - 3.5} l2,-5.5 M${x + 4.5},${y - 1} l1.5,5"/>`;
+  // Stadt: bunt gemischte Bauten – Giebelhaus, Kuppel, Kesselturm, Werkhalle, Funkenturm, Luftschiff-Anleger – und der Uhrturm
+  const smoke = (x, y, k = 1) => `<circle class="smoke" cx="${x}" cy="${y}" r="${2.4 * k}"/><circle class="smoke" cx="${x + 2.6 * k}" cy="${y - 3.4 * k}" r="${1.7 * k}"/>`;
+  /** Giebelhaus mit Kupferdach und rauchendem Schlot. */
+  const cottage = ([x, y], k = 1) => smoke(x + 6 * k, y - 13.5 * k, k)
+    + `<rect class="flue" x="${x + 2.6 * k}" y="${y - 10.5 * k}" width="${3.2 * k}" height="${6.5 * k}"/>`
+    + `<rect class="wall" x="${x - 6 * k}" y="${y - 2 * k}" width="${12 * k}" height="${8 * k}"/>`
+    + `<path class="roof" d="M${x - 8.5 * k},${y - 1.5 * k} L${x},${y - 9.5 * k} L${x + 8.5 * k},${y - 1.5 * k}Z"/>`
+    + `<path class="ink-thin" d="M${x - 5 * k},${y - 3 * k} L${x - .5 * k},${y - 7.2 * k} M${x - 2 * k},${y - 2.2 * k} L${x + 1.5 * k},${y - 5.6 * k}"/>`
+    + `<rect class="lit" x="${x - 3.6 * k}" y="${y + .6 * k}" width="${2.6 * k}" height="${3 * k}"/><rect class="gate" x="${x + 1.2 * k}" y="${y + 1.2 * k}" width="${2.8 * k}" height="${4.8 * k}"/>`;
+  /** Kuppelbau mit Bullauge und Funkmast. */
+  const dome = ([x, y]) => `<path class="pole" d="M${x},${y - 8} v-5.5"/><circle class="spark" cx="${x}" cy="${y - 14.5}" r="1.7"/>`
+    + `<rect class="wall" x="${x - 6.5}" y="${y - 1.5}" width="13" height="7.5"/>`
+    + `<path class="roof" d="M${x - 7.5},${y - 1.5} A7.5,7.5 0 0 1 ${x + 7.5},${y - 1.5}Z"/>`
+    + `<path class="ink-thin" d="M${x - 3.2},${y - 1.8} Q${x - 3.4},${y - 6.5} ${x},${y - 8.6} M${x + 3.2},${y - 1.8} Q${x + 3.4},${y - 6.5} ${x},${y - 8.6}"/>`
+    + `<circle class="lit" cx="${x - 2.6}" cy="${y + 2.2}" r="1.9"/><rect class="gate" x="${x + 1.6}" y="${y + 1.3}" width="2.8" height="4.7" rx="1.4"/>`;
+  /** Kesselturm: Messingtank mit Nietbändern und Dampfrohr. */
+  const boiler = ([x, y]) => smoke(x + 8.6, y - 9.5, 0.9)
+    + `<path class="pipe" d="M${x + 4},${y + 3} h4.6 v-10"/><path class="pipe-in" d="M${x + 4},${y + 3} h4.6 v-10"/>`
+    + `<path class="tank" d="M${x - 4.8},${y + 6} V${y - 8} a4.8,4.8 0 0 1 9.6,0 V${y + 6}Z"/>`
+    + `<path class="ink-thin" d="M${x - 4.8},${y - 6} h9.6 M${x - 4.8},${y + 1.5} h9.6 M${x + 2.6},${y - 11} V${y + 5.5}"/>`
+    + `<circle class="lit" cx="${x - .6}" cy="${y - 2.3}" r="1.9"/>`;
+  /** Werkhalle mit Sägezahndach und Schlot. */
+  const works = ([x, y]) => smoke(x + 6.6, y - 14, 0.9)
+    + `<rect class="flue" x="${x + 4.6}" y="${y - 11.5}" width="3" height="9"/>`
+    + `<rect class="wall" x="${x - 8}" y="${y - 1.5}" width="16" height="7.5"/>`
+    + `<path class="roof" d="M${x - 8},${y - 1.5} v-4.6 l5.3,4.6 v-4.6 l5.3,4.6 v-4.6 l5.4,4.6Z"/>`
+    + `<rect class="lit" x="${x - 6.2}" y="${y + .6}" width="2.4" height="2.6"/><rect class="lit" x="${x - 2.6}" y="${y + .6}" width="2.4" height="2.6"/><rect class="gate" x="${x + 2.2}" y="${y + .8}" width="3.6" height="5.2"/>`;
+  /** Funkenturm: schlanker Mast mit Messingringen und leuchtender Kugel. */
+  const spire = ([x, y]) => `<path class="ink-thin" d="M${x - 4.6},${y - 15.5} l1.8,1 M${x + 4.6},${y - 15.5} l-1.8,1 M${x},${y - 18.6} v1.6"/>`
+    + `<path class="stone" d="M${x - 3.8},${y + 6} L${x - 1.6},${y - 9} h3.2 L${x + 3.8},${y + 6}Z"/>`
+    + `<ellipse class="ring" cx="${x}" cy="${y + 1.6}" rx="5.4" ry="1.5"/><ellipse class="ring" cx="${x}" cy="${y - 3.6}" rx="4.4" ry="1.3"/>`
+    + `<path class="pole" d="M${x},${y - 9} v-2.6"/><circle class="spark" cx="${x}" cy="${y - 13.4}" r="2.4"/>`;
+  /** Luftschiff-Anleger: kleines Haus, darüber ein vertäutes Luftschiff. */
+  const dock = ([x, y]) => `<path class="ink-thin" d="M${x - 2},${y - 8.5} L${x - 1},${y - 2.5} M${x + 2.5},${y - 8.5} L${x + 1},${y - 2.5}"/>`
+    + `<path class="balloon" d="M${x + 6.5},${y - 12} l3,-2.4 v4.8Z"/><ellipse class="balloon" cx="${x}" cy="${y - 12}" rx="7.4" ry="3.5"/>`
+    + `<path class="ink-thin" d="M${x - 3},${y - 15.2} Q${x - 4.4},${y - 12} ${x - 3},${y - 8.8} M${x + 2},${y - 15.4} Q${x + 3.6},${y - 12} ${x + 2},${y - 8.6}"/>`
+    + `<rect class="gate" x="${x - 2}" y="${y - 8.6}" width="4" height="1.7"/>`
+    + `<rect class="wall" x="${x - 5}" y="${y}" width="10" height="6"/><path class="roof" d="M${x - 6.5},${y + .3} L${x},${y - 4} L${x + 6.5},${y + .3}Z"/>`
+    + `<rect class="lit" x="${x - 3}" y="${y + 2}" width="2.2" height="2.4"/><rect class="gate" x="${x + .8}" y="${y + 2}" width="2.4" height="4"/>`;
+  /** Alle Bauten zur Auswahl – das Luftschiff etwas tiefer, damit es am Plättchenrand nicht abgeschnitten wird. */
+  const HOUSES = [cottage, dome, boiler, works, spire, ([x, y]) => dock([x, y + 2]), dome, boiler];
+  const tower = ([x, y]) => `<ellipse class="shade" cx="${x + 2}" cy="${y + 10}" rx="11" ry="2.6"/>`
+    + `<path class="stone" d="M${x - 7},${y + 10} V${y - 10} H${x + 7} V${y + 10}Z"/><path class="ink-thin" d="M${x + 3.5},${y - 9} V${y + 9} M${x + 5.2},${y - 9} V${y + 9}"/>`
+    + `<path class="stone" d="M${x - 9},${y - 9.5} h18 v-3 h-18Z"/><path class="roof" d="M${x - 8},${y - 12.5} L${x},${y - 24} L${x + 8},${y - 12.5}Z"/>`
+    + `<path class="pole" d="M${x},${y - 24} v-6"/><path class="banner" d="M${x},${y - 30} l8,2.2 l-8,2.2Z"/>`
+    + `<circle class="dial" cx="${x}" cy="${y - 2.5}" r="4.6"/><path class="hands" d="M${x},${y - 2.5} v-3 M${x},${y - 2.5} l2.2,1.2"/>`
+    + `<rect class="gate" x="${x - 2.2}" y="${y + 4.5}" width="4.4" height="5.5" rx="2.2"/>`;
+  // Ruine: geborstene Säulen mit Bogenrest, ein halb versunkenes Zahnrad, Trümmer
+  const ruin = ([x, y]) => `<ellipse class="shade" cx="${x}" cy="${y + 12.5}" rx="23" ry="4.2"/>${cog([x + 11, y - 2], 8.2, 'old')}`
+    + `<path class="arch-rim" d="M${x - 14.5},${y - 11} Q${x - 14.5},${y - 24} ${x - 2},${y - 22}"/><path class="arch" d="M${x - 14.5},${y - 11} Q${x - 14.5},${y - 24} ${x - 2},${y - 22}"/>`
+    + `<path class="stone" d="M${x - 19},${y + 12.5} V${y - 10} l2.5,-3 l2,2.5 l2.5,-3.5 l2,2 V${y + 12.5}Z"/>`
+    + `<path class="stone" d="M${x - 6},${y + 12.5} V${y - 24} l3,2.5 l1.5,-4.5 l3.5,3.5 V${y + 12.5}Z"/>`
+    + `<path class="ink-thin" d="M${x - 16},${y - 7} V${y + 11} M${x - 13},${y - 8} V${y + 11} M${x - 3.2},${y - 20} V${y + 11} M${x - .6},${y - 21} V${y + 11} M${x - 19},${y + 7} h9 M${x - 6},${y + 6} h8"/>`
+    + `<path class="moss" d="M${x - 19},${y - 9} l2.5,-4 l2,2.5 l2.5,-3.5 l2,2 v3.5 q-4.5,-3 -9,1Z M${x - 6},${y - 22.5} l3,1 l1.5,-4.5 l3.5,3.5 v3.5 q-4,-3 -8,0Z"/>`
+    + `<path class="stone" d="M${x + 3},${y + 12.5} v-6.5 q0,-1.5 1.5,-1.5 h12 q1.5,0 1.5,1.5 v6.5Z"/><path class="ink-thin" d="M${x + 7},${y + 5} v7 M${x + 14},${y + 5} v7"/>`
+    + `<path class="rock" d="M${x - 11},${y + 13} l1.5,-3.5 l3.5,-.5 l1.5,4Z M${x + 18},${y + 13.5} l1,-3 l3,.5 l.5,2.5Z"/>`;
+  /** Ende eines Pfades und Kreuzung: eine Messingscheibe mit Nieten. */
+  const hub = ([x, y], r) => `<circle class="plaza" cx="${x}" cy="${y}" r="${r}"/><circle class="plaza-in" cx="${x}" cy="${y}" r="${(r * 0.58).toFixed(1)}"/><circle class="cog-hub" cx="${x}" cy="${y}" r="${(r * 0.2).toFixed(1)}"/>`;
   /** Spielfigur in der Farbe ihres Platzes. */
   const pawn = ([x, y], color, extra = '') => `<g class="pawn ${extra}" style="--c:${color}"><path d="M${x - 9},${y + 11} Q${x - 9},${y - 1} ${x - 3.5},${y - 3} `
     + `A6.5,6.5 0 1 1 ${x + 3.5},${y - 3} Q${x + 9},${y - 1} ${x + 9},${y + 11}Z"/></g>`;
@@ -98,12 +178,12 @@
   const pawnIcon = (extra = '') => `<svg class="fl-pawn ${extra}" viewBox="0 -6 24 30" aria-hidden="true"><path d="M3,22 Q3,10 8.5,8 A6.5,6.5 0 1 1 15.5,8 Q21,10 21,22Z"/></svg>`;
   /**
    * Wo eine Figur auf dem Plättchen steht – mitten auf ihrem Gelände.
-   * `kind`: 0 Wiese, 1 Burg, 2 Weg, 3 Kloster; `at`: Kanten (Weg, Burg) bzw. halbe Kanten (Wiese, im
+   * `kind`: 0 Ödland, 1 Stadt, 2 Pfad, 3 Ruine; `at`: Kanten (Pfad, Stadt) bzw. halbe Kanten (Ödland, im
    * Uhrzeigersinn ab oben links).
    */
   function stand(kind, at, code) {
     const edges = [...(code || '0000').slice(0, 4)].map(Number);
-    const cloister = code?.[5] === 'K';
+    const ruined = code?.[5] === 'K';
     /** Erste von zwei Kanten über Eck (im Uhrzeigersinn). */
     const corner = (a, b) => ((a + 1) % 4 === b ? a : b);
     if (kind === 3) return [50, 52];
@@ -117,10 +197,10 @@
       // der Turm steht in der Mitte – die Figur daneben
       return code?.[5] === 'T' ? spin(50, 22, at[0]) : [50, 50];
     }
-    // Wiese: am liebsten an einer ganzen Wiesenkante, sonst in einer Ecke, sonst im schmalen Streifen
+    // Ödland: am liebsten an einer ganzen Ödlandkante, sonst in einer Ecke, sonst im schmalen Streifen
     const has = (slot) => at.includes((slot + 8) % 8);
     const full = [0, 1, 2, 3].filter((i) => edges[i] === 0 && has(2 * i) && has(2 * i + 1));
-    if (full.length === 4) return cloister ? [20, 80] : [50, 50];
+    if (full.length === 4) return ruined ? [20, 80] : [50, 50];
     if (full.length === 2 && (full[1] - full[0]) % 2 === 1) return spin(80, 20, corner(full[0], full[1]));
     if (full.length) return spin(50, 17, full.find((i) => full.includes((i + 1) % 4) && full.includes((i + 3) % 4)) ?? full[0]);
     const nook = [0, 1, 2, 3].find((i) => has(2 * i + 1) && has(2 * i + 2));
@@ -144,9 +224,9 @@
   function picture(code, over = '') {
     const edges = [...code.slice(0, 4)].map(Number);
     const center = Number(code[4]);
-    let out = '<rect class="t0" width="100" height="100"/>';
+    let out = '<rect class="t0" width="100" height="100"/><rect width="100" height="100" fill="url(#fl-sand)"/>';
 
-    // Burg: von jeder Burgkante wölbt sich die Mauer ins Plättchen; über Eck und durch die Mitte verbunden
+    // Stadt: von jeder Stadtkante wölbt sich die Mauer ins Plättchen; über Eck und durch die Mitte verbunden
     const castle = [0, 1, 2, 3].filter((i) => edges[i] === 1);
     if (castle.length) {
       const deep = center === 1;
@@ -160,10 +240,10 @@
         if (deep) shapes += '<circle cx="50" cy="50" r="24"/>';
       }
       // erst die Mauer (dicker Rand), darüber die Fläche – so bleibt nur der äußere Umriss als Mauer stehen
-      out += `<g class="rampart">${shapes}</g><g class="t1">${shapes}</g>`;
+      out += `<g class="rampart">${shapes}</g><g class="plate">${shapes}</g><g class="seam">${shapes}</g><g class="t1-edge">${shapes}</g><g class="t1">${shapes}</g><g fill="url(#fl-brick)">${shapes}</g>`;
     }
 
-    // Wege: von der Kantenmitte zur Mitte; über Eck als Bogen; sonst endet der Weg auf einem Platz
+    // Pfade: von der Kantenmitte zur Mitte; über Eck als Bogen; sonst endet der Pfad auf einer Scheibe
     const roads = [0, 1, 2, 3].filter((i) => edges[i] === 2);
     let road = '';
     let ends = '';
@@ -181,41 +261,46 @@
     if (roads.length === 2 && (roads[1] - roads[0]) % 2 === 1) bend(roads[0] === 0 && roads[1] === 3 ? 3 : roads[0]);
     else if (center === 2) {
       for (const i of roads) line(i, 50);
-      if (roads.length > 2) ends += '<circle class="plaza" cx="50" cy="50" r="9"/>';
+      if (roads.length > 2) ends += hub([50, 50], 9.5);
     } else {
       for (const i of roads) {
         if (edges[(i + 1) % 4] === 2) bend(i);
         else if (edges[(i + 3) % 4] !== 2) {
           line(i, code[5] === 'K' ? 40 : 30);
-          if (center === 0 && code[5] !== 'K') ends += `<circle class="plaza" cx="${spin(50, 31, i)[0]}" cy="${spin(50, 31, i)[1]}" r="7"/>`;
+          if (center === 0 && code[5] !== 'K') ends += hub(spin(50, 31, i), 7);
         }
       }
     }
-    if (road) out += `<path class="road-rim" d="${road}"/><path class="road" d="${road}"/>${ends}`;
+    if (road) out += `<path class="road-rim" d="${road}"/><path class="road" d="${road}"/><path class="road-tie" d="${road}"/>${ends}`;
 
-    // Häuser und Turm in der Burg
-    for (const i of castle) out += house(spin(34, 15, i)) + house(spin(66, 14, i));
-    if (code[5] === 'T') out += tower([50, 54]);
-
-    // Verzierung der Wiese: in den Ecken zwischen zwei Wiesenkanten, je Plättchen immer gleich
+    // Häuser und Uhrturm in der Stadt
+    // Verzierung im Ödland: in den Ecken zwischen zwei Ödlandkanten, je Plättchen immer gleich
     const turnsOf = [0, 1, 2, 3].map((n) => [0, 1, 2, 3].map((i) => edges[(i + n) % 4]).join(''));
     const base = Math.min(...turnsOf.map(Number));
     const shift = turnsOf.findIndex((t) => Number(t) === base);
+    // Bauten der Stadt: je Plättchen immer dieselben, egal wie es gedreht ist
+    for (const i of castle) {
+      const pick = hash(`${base}:h${(i - shift + 4) % 4}`);
+      out += HOUSES[pick % HOUSES.length](spin(34, 15, i)) + HOUSES[(pick >> 3) % HOUSES.length](spin(66, 14, i));
+    }
+    if (code[5] === 'T') out += tower([50, 54]);
     for (let i = 0; i < 4; i++) {
       if (edges[i] !== 0 || edges[(i + 3) % 4] !== 0) continue;
       const roll = hash(`${base}:${(i - shift + 4) % 4}`) % 10;
       const spot = spin(15, 15, i);
-      out += roll < 3 ? tree(spot) : roll < 5 ? tree(spin(11, 17, i)) + tree(spin(22, 11, i)) : roll === 5 ? pond(spot) : roll === 6 ? flowers(spot) : '';
+      out += roll < 2 ? snag(spot) : roll < 4 ? rocks(spot) : roll === 4 ? scrap(spot) : roll === 5 ? oil(spot, 0.8) : roll < 8 ? cracks(spot) : '';
     }
-    if (code[5] === 'K') out += cloister([50, 52]);
-    else if (center === 0 && !roads.length && castle.length < 2) out += hash(`${base}:m`) % 2 ? pond([50, 54]) : tree([44, 52]) + tree([57, 56]) + tree([50, 44]);
+    if (code[5] === 'K') out += ruin([50, 52]);
+    else if (center === 0 && !roads.length && castle.length < 2) out += [() => oil([50, 53], 1.25), () => rocks([45, 56]) + snag([58, 47]), () => cracks([50, 46]) + scrap([50, 54], 8)][hash(`${base}:m`) % 3]();
+    // Druckbild: gealterter Rand und Papierkorn – ohne Rahmenlinie, damit Stadt und Pfad über die Kanten durchlaufen
+    out += '<rect width="100" height="100" fill="url(#fl-age)"/><rect width="100" height="100" fill="url(#fl-grain)"/>';
     return `<svg class="fl-svg" viewBox="0 0 100 100" aria-hidden="true">${out}${over}</svg>`;
   }
 
   /** `style` z. B. für die Dreh-Animation (siehe whirl). */
   function tile(code, extra = '', over = '', style = '') {
     const label = `Oben ${NAMES[code[0]]}, rechts ${NAMES[code[1]]}, unten ${NAMES[code[2]]}, links ${NAMES[code[3]]}`
-      + (code[5] === 'K' ? ', mit Kloster' : code[5] === 'T' ? ', mit Turm' : '');
+      + (code[5] === 'K' ? ', mit Ruine' : code[5] === 'T' ? ', mit Uhrturm' : '');
     return `<span class="fl-tile ${extra}" role="img" aria-label="${label}" data-code="${code}"${style ? ` style="${style}"` : ''}>${picture(code, over)}</span>`;
   }
 
@@ -230,7 +315,7 @@
 
   /** „3 Punkte“ */
   const pts = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`;
-  /** Wertungen als Text: „Anna +6 (Burg)“ */
+  /** Wertungen als Text: „Anna +6 (Stadt)“ */
   const gainsText = (gains) => gains.map((g) => `${esc(app.seatName(g.seatId))} +${g.points} (${NAMES[g.kind]})`).join(', ');
   /** Zusatz für eine Stelle, wenn es das Gelände auf dem Plättchen mehrfach gibt: „ (oben)“. */
   function sideNote(spot, all, code) {
@@ -573,14 +658,16 @@
 
   Sammlung.registerGame({
     id: 'flickenland',
-    title: 'Flickenland',
-    art: `<span class="fl-art">${['02202-', '11001T', '00000K', '00210-'].map((code) => `<i>${picture(code)}</i>`).join('')}</span>`,
+    title: 'Rostland',
+    // Titelbild: vier passende Plättchen (Stadt mit Uhrturm, Ruine, Pfad) und ein Zahnrad obenauf
+    art: `<span class="fl-art">${['01101T', '00010K', '12000-', '00020-'].map((code) => `<i>${picture(code)}</i>`).join('')}`
+      + `<svg class="fl-svg fl-art-cog" viewBox="-13 -13 26 26" aria-hidden="true">${cog([0, 0], 9)}</svg></span>`,
     rules: RULES,
     unit: 'Punkte',
     soloHint: 'Du allein – wie viele Punkte holst du aus der Landschaft?',
     modeTexts: {
       alone: { text: 'Du allein auf Punktejagd – in aller Ruhe.' },
-      solo: { text: 'Du gegen Computer-Gegner, die dir Burgen und Wege streitig machen.' },
+      solo: { text: 'Du gegen Computer-Gegner, die dir Städte und Pfade streitig machen.' },
     },
 
     mount(root, appRef) {

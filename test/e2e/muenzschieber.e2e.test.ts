@@ -196,9 +196,9 @@ describe('Münzschieber im Browser', () => {
     await startGame(page);
     await page.locator('[data-drop]:not([disabled])').waitFor();
     await page.click('[data-drop]');
-    await page.locator('#ms-layout[data-busy]').waitFor();
-    await page.waitForTimeout(900);
-    assert.equal(await page.locator('#ms-layout[data-busy] [data-drop][disabled]').count(), 1);
+    // Solange Münzen rollen, ist der Knopf gesperrt (in einem Blick geprüft – eine kurze Bahn ist schnell ausgerollt)
+    await page.locator('#ms-layout[data-busy] [data-drop][disabled]').waitFor();
+    assert.equal(await page.locator('#ms-layout[data-busy] [data-drop]:not([disabled])').count(), 0);
     assert.deepEqual(page.errors, []);
   });
 

@@ -64,8 +64,8 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   flickenland: {
     id: 'flickenland',
-    title: 'Flickenland',
-    tagline: 'Plättchen für Plättchen wächst die Landschaft – wer legt die größten Wälder, Seen und Dörfer?',
+    title: 'Rostland',
+    tagline: 'Plättchen für Plättchen wächst eine Welt aus Dampf und Messing – wer baut die größten Städte und die längsten Pfade?',
     players: { min: 1, max: 6 },
     duration: '10–25 Min.',
     modes: MODES,
