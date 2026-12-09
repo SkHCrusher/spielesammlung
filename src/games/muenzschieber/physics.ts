@@ -56,6 +56,8 @@ export interface Coin {
   vx: number;
   vy: number;
   gold: boolean;
+  /** Münze mit Bildchen (z. B. „🚀“): fällt sie vorne, gibt es eine kleine Überraschung. */
+  emoji?: string;
   /** Lage: 0 = auf der Fläche, 1 und 2 = auf anderen Münzen. */
   z?: number;
   /** Liegt oben auf dem Schieber (noch nicht auf der Fläche). */
@@ -190,7 +192,17 @@ function climbers(layer: Coin[], above: Coin[], face: number): [Coin, Coin][] {
  * Balken werden abgestreift, der Schieber fährt danach mindestens einmal ganz vor. `coins` wird
  * verändert: gefallene Münzen werden entfernt. Mit `record` entsteht die Aufzeichnung für die Wiedergabe.
  */
-export function simulate(coins: Coin[], record = false, start = 0): { falls: Fall[]; recording?: Recording } {
+/**
+ * Kraftschub: Ein ganzer Hub des Schiebers reicht um den Faktor `boost` weiter. Er beginnt und endet
+ * ganz hinten (dort steht der Schieber mit und ohne Schub gleich – kein Sprung): Schritte [von, bis].
+ */
+export function boostWindow(start: number): { from: number; to: number } {
+  const first = Math.round((((start % PERIOD) + PERIOD) % PERIOD) / STEP);
+  const from = Math.ceil(first / HUB) * HUB;
+  return { from: (from - first) * STEP, to: (from - first + HUB) * STEP };
+}
+
+export function simulate(coins: Coin[], record = false, start = 0, boost = 1): { falls: Fall[]; recording?: Recording } {
   for (const c of coins) c.z ??= 0;
   const first = Math.round((((start % PERIOD) + PERIOD) % PERIOD) / STEP);
   const every = Math.round(1 / (FPS * STEP)); // 120 / 15 = 8 Schritte je Bild
@@ -198,6 +210,12 @@ export function simulate(coins: Coin[], record = false, start = 0): { falls: Fal
   const whole = (end: number) => first + Math.ceil((end - first) / every) * every;
   // Frühestes Ende; kippelt oder rutscht dann noch etwas, läuft es weiter (höchstens zwei Hübe länger)
   let earliest = whole(coins.some((c) => c.onBar) ? first + 3 * HUB : endAfter(first));
+  // Kraftschub: genau ein Hub (von hinten bis wieder hinten) reicht weiter
+  const boostFrom = Math.ceil(first / HUB) * HUB;
+  const reachAt = (step: number) => (boost !== 1 && step >= boostFrom && step <= boostFrom + HUB ? boost : 1);
+  const faceAt = (step: number) => PUSHER_BACK + (pusherAt(step * STEP) - PUSHER_BACK) * reachAt(step);
+  /** Mit Kraftschub läuft die Rechnung mindestens, bis der starke Hub vorbei ist. */
+  const minEnd = boost !== 1 ? whole(boostFrom + HUB + Math.round(SETTLE / STEP)) : 0;
   const bar = new Map<number, number>(coins.filter((c) => c.onBar).map((c) => [c.id, 0]));
   const ids = coins.map((c) => c.id);
   const gold = coins.filter((c) => c.gold).map((c) => c.id);
@@ -228,13 +246,13 @@ export function simulate(coins: Coin[], record = false, start = 0): { falls: Fal
 
   for (let s = 1; ; s++) {
     const t = (first + s) * STEP;
-    const face = pusherAt(t);
-    const push = pusherSpeed(t);
+    const face = faceAt(first + s);
+    const push = pusherSpeed(t) * reachAt(first + s);
     const frame = Math.ceil(s / every);
     // Oben auf dem Balken: fährt mit, der Abstreifer hält sie hinten fest. Ist der Balken unter ihr
     // weggefahren, liegt sie auf der Fläche.
     if (coins.some((c) => c.onBar)) {
-      const moved = face - pusherAt(t - STEP);
+      const moved = face - faceAt(first + s - 1);
       for (const c of coins) {
         if (!c.onBar) continue;
         c.y = Math.max(DROP_Y, c.y + moved);
@@ -252,7 +270,7 @@ export function simulate(coins: Coin[], record = false, start = 0): { falls: Fal
     if (calm && nearest >= face + COIN_R) {
       if (s % every !== 0) continue;
       if (record) snapshot();
-      if (first + s >= earliest && (atRest(coins) || first + s >= earliest + 2 * HUB)) break;
+      if (first + s >= Math.max(earliest, minEnd) && (atRest(coins) || first + s >= Math.max(earliest, minEnd) + 2 * HUB)) break;
       continue;
     }
     let changed = false;
@@ -399,7 +417,7 @@ export function simulate(coins: Coin[], record = false, start = 0): { falls: Fal
     if (calm) nearest = coins.reduce((m, c) => (c.onBar ? m : Math.min(m, c.y)), Infinity);
     if (s % every !== 0) continue;
     if (record) snapshot();
-    if (first + s >= earliest && (atRest(coins) || first + s >= earliest + 2 * HUB)) break;
+    if (first + s >= Math.max(earliest, minEnd) && (atRest(coins) || first + s >= Math.max(earliest, minEnd) + 2 * HUB)) break;
   }
   for (const c of coins) {
     c.vx = 0;
