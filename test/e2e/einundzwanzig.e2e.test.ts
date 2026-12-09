@@ -395,6 +395,72 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Seitenwette: in der Lobby erlauben, beim Setzen dazulegen, Treffer steht am Platz und im Ergebnis', async () => {
+    const shot = process.env.SHOT;
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    // Lobby: drei Schalter, alle erlaubt – „Geber platzt“ aus und wieder an
+    const toggle = (name: string) => page.locator('#lobby-settings .toggles button', { hasText: name });
+    assert.equal(await page.locator('#lobby-settings .toggles button.on').count(), 3);
+    await toggle('Geber platzt').click();
+    await page.locator('#lobby-settings .toggles button:not(.on)', { hasText: 'Geber platzt' }).waitFor();
+    assert.equal(await toggle('Geber platzt').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('#lobby-settings .toggles button.on').count(), 2);
+    if (shot) await page.screenshot({ path: `${shot}/sw-lobby.png` });
+    await startGame(page);
+    await page.locator('.ez-side-row').waitFor();
+    assert.match(await page.getAttribute('.ez-side-row', 'data-kind') ?? '', /^(pair|trio)$/, 'nur erlaubte Wetten');
+    const game = (await serverRoom(page)).game as EinundzwanzigGame;
+    game.setSide('pair');
+    await page.reload();
+    await page.locator('.ez-side-row[data-kind="pair"]').waitFor();
+    assert.match(await page.textContent('.ez-side-row') ?? '', /Paarwette/);
+    assert.equal(await page.textContent('#ez-side'), '0 €');
+    assert.equal(await page.locator('[data-side="-1"]').isDisabled(), true);
+    await page.click('[data-side="1"]');
+    await page.click('[data-side="1"]');
+    assert.equal(await page.textContent('#ez-side'), '2 €');
+    await noHorizontalOverflow(page);
+    if (shot) await page.screenshot({ path: `${shot}/sw-bet.png` });
+    await stack(page, ['8♠', '10♦', '8♥', '7♣']); // Tobias 8+8 (gemischtes Paar), Geber 17
+    await page.click('[data-bet]');
+    await page.locator('.ez-actions').waitFor();
+    // 6:1 auf 2 € – gleich ausgezahlt: 75 − 5 − 2 + 14
+    await page.locator('.ez-sideline.win', { hasText: 'Gemischtes Paar' }).waitFor();
+    assert.match(await page.textContent('.ez-sideline') ?? '', /Paarwette.*\+12 €/);
+    assert.match(await page.textContent('.ez-turn-head') ?? '', /82 €/);
+    if (shot) await page.screenshot({ path: `${shot}/sw-play.png` });
+    await page.click('[data-move="stand"]');
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 7 €' }).waitFor(); // Hand −5, Seitenwette +12
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Seitenwette: höchstens der Einsatz; ohne erlaubte Wetten gibt es keine Zeile', async () => {
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-side-row').waitFor();
+    await page.click('[data-clear]');
+    await page.click('[data-add="2"]');
+    await page.click('[data-add="1"]'); // Einsatz 3 €
+    for (let i = 0; i < 3; i++) await page.click('[data-side="1"]');
+    assert.equal(await page.textContent('#ez-side'), '3 €');
+    assert.equal(await page.locator('[data-side="1"]').isDisabled(), true, 'nicht über den Einsatz');
+    await page.click('[data-clear]');
+    assert.equal(await page.textContent('#ez-side'), '0 €', 'ohne Einsatz keine Seitenwette');
+
+    const other = await phone();
+    await createRoom(other, 'Anna', 'alone', 'einundzwanzig');
+    for (const name of ['Paarwette', 'Dreierwette', 'Geber platzt']) {
+      await other.locator('#lobby-settings .toggles button.on', { hasText: name }).click();
+      await other.locator('#lobby-settings .toggles button:not(.on)', { hasText: name }).waitFor();
+    }
+    await startGame(other);
+    await other.locator('.ez-betbar').waitFor();
+    assert.equal(await other.locator('.ez-side-row').count(), 0);
+    assert.deepEqual([...page.errors, ...other.errors], []);
+  });
+
   test('letzte Runde: erst Geber und Ergebnis am Tisch, dann die Siegerehrung', async () => {
     const page = await phone();
     await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');

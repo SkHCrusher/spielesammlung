@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { handValue, isBlackjack, freshShoe, type Card } from '../src/games/einundzwanzig/cards.js';
 import { EinundzwanzigGame, MIN_BET, START_CHIPS } from '../src/games/einundzwanzig/game.js';
+import { bustOutcome, pairOutcome, trioOutcome, type SideKind } from '../src/games/einundzwanzig/side.js';
 import { advise, botBet } from '../src/games/einundzwanzig/strategy.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b']);
@@ -447,7 +448,7 @@ describe('Einundzwanzig: Spielstand', () => {
     next(game);
     const s = save(game)!;
     assert.deepEqual(s, afterResult);
-    assert.deepEqual({ ...s.data, shoe: s.data.shoe.length }, { v: 1, rounds: 20, round: 2, chips: [79.5], rebuys: [0], shoe: 312 });
+    assert.deepEqual({ ...s.data, shoe: s.data.shoe.length }, { v: 1, rounds: 20, round: 2, chips: [79.5], rebuys: [0], shoe: 312, sides: ['pair', 'trio', 'bust'] });
 
     const { game: again, ok } = restored(s.data);
     assert.equal(ok, true);
@@ -802,5 +803,143 @@ describe('Einundzwanzig: Kartenschlitten', () => {
       left = now;
     }
     assert.ok(reshuffles >= 1, 'im Lauf des Spiels wird neu gemischt');
+  });
+});
+
+describe('Seitenwetten', () => {
+  /** Eine Person, Seitenwette festgelegt, Karten gestapelt, Einsatz 10 € + Seitenwette. */
+  function sideRound(kind: SideKind, cards: string[], side: number, game = startedGame(['Anna'])) {
+    game.setSide(kind);
+    game.stackShoe(cards);
+    assert.equal(game.move('bet', { seatId: seatId(game), amount: 10, side }), null);
+    return game;
+  }
+  const me = (game: EinundzwanzigGame) => view(game).players[seatId(game)];
+
+  test('Quoten: Paarwette', () => {
+    assert.equal(pairOutcome(['8♠', '8♥']).odds, 6);
+    assert.equal(pairOutcome(['8♠', '8♣']).odds, 12);
+    assert.equal(pairOutcome(['8♠', '8♠']).odds, 25);
+    assert.equal(pairOutcome(['10♠', 'K♠']).odds, 0, '10 und König sind kein Paar');
+  });
+
+  test('Quoten: Dreierwette mit der offenen Geberkarte', () => {
+    assert.equal(trioOutcome(['2♠', '9♠'], 'K♠').odds, 5);
+    assert.equal(trioOutcome(['4♠', '6♥'], '5♦').odds, 10);
+    assert.equal(trioOutcome(['A♠', '3♥'], '2♦').odds, 10, 'Ass unten');
+    assert.equal(trioOutcome(['A♠', 'K♥'], 'Q♦').odds, 10, 'Ass oben');
+    assert.equal(trioOutcome(['K♠', '2♥'], 'A♦').odds, 0, 'nicht ums Eck');
+    assert.equal(trioOutcome(['7♠', '7♥'], '7♦').odds, 30);
+    assert.equal(trioOutcome(['4♠', '6♠'], '5♠').odds, 40);
+    assert.equal(trioOutcome(['7♠', '7♠'], '7♠').odds, 100);
+    assert.equal(trioOutcome(['7♠', '7♥'], '9♦').odds, 0);
+  });
+
+  test('Quoten: Geber platzt – mehr Karten, mehr Geld', () => {
+    assert.equal(bustOutcome(['10♠', '6♥', '9♦'], 25).odds, 2);
+    assert.equal(bustOutcome(['5♠', '6♥', '2♦', '10♣'], 23).odds, 2);
+    assert.equal(bustOutcome(['2♠', '3♥', '4♦', '5♣', '10♣'], 24).odds, 4);
+    assert.equal(bustOutcome(['2♠', '2♥', '2♦', '3♣', '4♣', '10♣'], 23).odds, 12);
+    assert.equal(bustOutcome(['10♠', '9♥'], 19).odds, 0);
+  });
+
+  test('jede Runde wird zufällig eine der erlaubten Seitenwetten angeboten', () => {
+    // „aus drei“ fragt zuerst das Mischen (letzter Tausch), danach die Auswahl der Wette: erst 2, dann 0
+    const picks = [0, 2, 0];
+    let calls = 0;
+    const game = new EinundzwanzigGame((min, max) => (max === 3 ? picks[calls++ % 3] : min));
+    game.addSeat('dev-a', 'Anna');
+    game.start();
+    assert.deepEqual(view(game).sideBet, { kind: 'bust', name: 'Geber platzt' });
+    game.stackShoe(['10♠', '9♥', '8♦', '10♣']);
+    game.move('bet', { seatId: seatId(game), amount: 5 });
+    game.move('stand', {});
+    runDealer(game);
+    next(game);
+    assert.equal(view(game).sideBet?.kind, 'pair');
+    assert.equal(view(game).players[seatId(game)].side, 0, 'neue Runde, neue Wette');
+  });
+
+  test('Lobby: nur erlaubte Seitenwetten kommen dran; alle aus → keine', () => {
+    const one = new EinundzwanzigGame(first);
+    one.addSeat('dev-a', 'Anna');
+    assert.equal(one.setSetting('side_pair', 0), null);
+    assert.equal(one.setSetting('side_bust', 0), null);
+    one.start();
+    assert.equal(view(one).sideBet?.kind, 'trio');
+
+    const none = new EinundzwanzigGame(first);
+    none.addSeat('dev-a', 'Anna');
+    for (const id of ['side_pair', 'side_trio', 'side_bust']) none.setSetting(id, 0);
+    none.start();
+    assert.equal(view(none).sideBet, null);
+    assert.match(none.move('bet', { seatId: seatId(none), amount: 10, side: 2 }) ?? '', /keine Seitenwette/);
+    assert.equal(none.move('bet', { seatId: seatId(none), amount: 10 }), null);
+  });
+
+  test('Paarwette: Treffer wird gleich nach dem Austeilen ausgezahlt und zählt zum Rundenergebnis', () => {
+    const game = sideRound('pair', ['8♠', '10♦', '8♥', '7♣', '10♥'], 2); // Anna 8+8, Geber 17
+    assert.deepEqual(me(game).sideResult, { label: 'Gemischtes Paar', payout: 14 });
+    assert.equal(me(game).chips, START_CHIPS - 12 + 14);
+    game.move('stand', {});
+    runDealer(game);
+    assert.equal(me(game).lastNet, -10 + 12, 'Hand verloren, Seitenwette 6:1');
+    assert.equal(me(game).chips, START_CHIPS + 2);
+  });
+
+  test('Paarwette verloren: der Einsatz darauf ist weg', () => {
+    const game = sideRound('pair', ['10♠', '10♦', '9♥', '7♣'], 3); // Anna 19, Geber 17
+    assert.deepEqual(me(game).sideResult, { label: '', payout: 0 });
+    game.move('stand', {});
+    runDealer(game);
+    assert.equal(me(game).lastNet, 10 - 3);
+    assert.equal(me(game).chips, START_CHIPS + 7);
+  });
+
+  test('Dreierwette zahlt auch, wenn der Geber Blackjack hat', () => {
+    const game = sideRound('trio', ['J♠', 'K♦', 'Q♥', 'A♣'], 1); // Bube-Dame + König des Gebers = Straße
+    assert.equal(view(game).stage, 'result');
+    assert.deepEqual(me(game).sideResult, { label: 'Straße', payout: 11 });
+    assert.equal(me(game).lastNet, -10 + 10);
+    assert.equal(me(game).chips, START_CHIPS);
+  });
+
+  test('Geber platzt: entscheidet sich am Ende – der Geber zieht dafür auch, wenn alle überkauft sind', () => {
+    const game = sideRound('bust', ['10♠', '10♦', '6♥', '6♣', 'K♥', '9♠'], 2); // Anna 16, Geber 16
+    assert.equal(me(game).sideResult, null, 'noch offen');
+    game.move('hit', {}); // König → 26, überkauft
+    runDealer(game); // Geber zieht 9 → 25
+    assert.equal(view(game).dealer.bust, true);
+    assert.deepEqual(me(game).sideResult, { label: 'Geber platzt mit 3 Karten', payout: 6 });
+    assert.equal(me(game).lastNet, -10 + 4);
+    assert.equal(me(game).chips, START_CHIPS - 6);
+  });
+
+  test('Geber platzt nicht: Wette verloren', () => {
+    const game = sideRound('bust', ['10♠', '10♦', '9♥', '7♣'], 2);
+    game.move('stand', {});
+    runDealer(game);
+    assert.deepEqual(me(game).sideResult, { label: '', payout: 0 });
+    assert.equal(me(game).lastNet, 10 - 2);
+  });
+
+  test('Grenzen: ganze Euro, höchstens der Einsatz, nicht mehr als das Guthaben', () => {
+    const game = startedGame(['Anna']);
+    game.setSide('pair');
+    const id = seatId(game);
+    assert.match(game.move('bet', { seatId: id, amount: 10, side: 11 }) ?? '', /höchstens so hoch/);
+    assert.match(game.move('bet', { seatId: id, amount: 10, side: 1.5 }) ?? '', /ganzen Euro/);
+    assert.match(game.move('bet', { seatId: id, amount: 10, side: -1 }) ?? '', /ganzen Euro/);
+    assert.match(game.move('bet', { seatId: id, amount: 40, side: 40 }) ?? '', /So viel Geld/);
+    assert.equal(view(game).players[id].chips, START_CHIPS, 'nichts abgezogen');
+  });
+
+  test('Computer wetten nicht nebenbei; Spiel beenden gibt Einsatz und Seitenwette zurück', () => {
+    const game = startedGame(['Anna', 'Ben'], { rounds: 0 });
+    game.setSide('pair');
+    assert.equal(game.move('bet', { seatId: seatId(game), amount: 10, side: 5 }), null);
+    assert.equal(view(game).players[seatId(game)].chips, START_CHIPS - 15);
+    assert.equal(game.end(), null);
+    assert.equal(view(game).players[seatId(game)].chips, START_CHIPS);
   });
 });

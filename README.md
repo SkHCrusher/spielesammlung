@@ -38,6 +38,9 @@ Mindesteinsatz 3 € (Einsätze in ganzen Euro, Chips zu 1/2/5/10 €).
 - Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2 (bei 3 € also 4,50 €).
 - Spieldauer stellt die Spielleitung in der Lobby ein: 5/10/20 Runden oder offen (Spielleitung beendet).
   Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.
+- Seitenwetten (in der Lobby einzeln erlaubt, jede Runde wird zufällig eine angeboten; höchstens so hoch wie der
+  Einsatz): Paarwette (6:1 / 12:1 / 25:1), Dreierwette mit der offenen Geberkarte (5:1 bis 100:1), Geber platzt
+  (2:1, mit 5 Karten 4:1, ab 6 Karten 12:1).
 - Computer-Mitspieler und ★ Tipp nach der Grundstrategie.
 
 ### Münzschieber
