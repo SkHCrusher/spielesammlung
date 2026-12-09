@@ -8,11 +8,11 @@
       <li><b>Dein Zug:</b> Wirf nacheinander <b>drei Münzen</b> ein. Tippe oder wische über den Automaten, um die Einwurfstelle zu wählen, dann „Einwerfen“.</li>
       <li>Hinten fährt der <b>Schieber</b> ständig vor und zurück und drückt die Münzen nach vorne. Was vorne über die Kante fällt, gehört dir.</li>
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
-      <li><b>Alleine spielen:</b> Du wirfst einfach eine Münze nach der anderen ein (eine Runde der Spieldauer sind drei Einwürfe). Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
+      <li><b>Alleine spielen:</b> Endlos-Modus – keine Runden, kein Gewinnen oder Verlieren. Du wirfst eine Münze nach der anderen ein; sind alle weg, holst du dir neue 20. Schluss ist, wenn du „Spiel beenden“ wählst. Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
       <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
-      <li><b>Spielende:</b> nach der eingestellten Rundenzahl. Wer keine Münzen mehr hat, setzt aus.</li>
+      <li><b>Spielende</b> (mit mehreren): nach der eingestellten Rundenzahl. Wer keine Münzen mehr hat, setzt aus.</li>
     </ul>`;
 
   const TEMPLATE = `
@@ -454,6 +454,14 @@
     // Alleine gibt es keine Züge zu je drei Münzen – einfach eine nach der anderen
     const pips = game.seats.length === 1 ? ''
       : Array.from({ length: game.perTurn }, (_, i) => `<i class="${i < game.perTurn - left ? 'used' : ''}"></i>`).join('');
+    // Endlos-Modus: Münzen alle (und die letzte ist ausgerollt) → neuer Vorrat
+    if (game.endless && room.game.phase === 'playing' && app.canAct() && game.players[seat.id].coins <= 0) {
+      el.innerHTML = playing || queue.length
+        ? '<p class="ms-wait">Letzte Münze rollt …</p>'
+        : `<div class="ms-turn"><p class="ms-wait">Deine Münzen sind alle.</p>
+          <button class="btn primary big" type="button" data-refill>Neue ${game.startCoins} Münzen holen</button></div>`;
+      return;
+    }
     if (canDrop()) {
       if (!tipShown) {
         tipShown = true;
@@ -477,11 +485,9 @@
   function drawFoot() {
     const parts = [];
     if (room.game.phase === 'playing') {
-      if (game.seats.length === 1) {
-        // Alleine zählen die Einwürfe durch (eine „Runde“ der Spieldauer sind drei Einwürfe)
-        const n = (game.round - 1) * game.perTurn + (game.perTurn - game.dropsLeft) + 1;
-        const all = game.rounds * game.perTurn;
-        parts.push(all > 0 ? `Einwurf ${Math.min(n, all)} von ${all}` : `Einwurf ${n} · Spieldauer offen`);
+      if (game.endless) {
+        const me = game.players[game.currentSeatId];
+        parts.push(`Endlos · ${me?.won ?? 0} gewonnen`);
       } else {
         parts.push(game.rounds > 0 ? `Runde ${Math.min(game.round, game.rounds)} von ${game.rounds}` : `Runde ${game.round} · Spieldauer offen`);
       }
@@ -524,6 +530,7 @@
       const target = e.target.closest('button');
       if (!target || target.disabled) return;
       if (target.hasAttribute('data-drop')) return dropCoin();
+      if (target.hasAttribute('data-refill')) return app.move('refill', {});
       if (target.dataset.nudge) {
         const b = game.board;
         const x = currentAim() + Number(target.dataset.nudge) * 0.05;
@@ -559,6 +566,8 @@
     art: '<span class="ms-art"><i></i><i class="g"></i><i></i></span>',
     rules: RULES,
     unit: 'Münzen',
+    // Alleine ist Endlos-Modus: die Rundenzahl spielt keine Rolle
+    hideSettings: (state) => state.mode === 'alone',
     soloHint: 'Du allein am Automaten.',
     modeTexts: {
       alone: {
@@ -606,7 +615,8 @@
 
     rankingDetail(seatId, state) {
       const won = state.game.players[seatId]?.won ?? 0;
-      return `${won} gewonnen`;
+      const refills = state.game.players[seatId]?.refills ?? 0;
+      return `${won} gewonnen${refills ? ` · ${refills}× neue Münzen` : ''}`;
     },
 
     reset() {
