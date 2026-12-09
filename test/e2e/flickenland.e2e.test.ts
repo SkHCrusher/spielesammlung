@@ -26,9 +26,9 @@ const figs = async (page: Page, name: string) => [
 /** Der eigene Vorrat neben der Hand als Text. */
 const reserve = (page: Page) => page.locator('.fl-res.own .fl-res-text');
 
-/** Startplättchen und Hände vorgeben (vor dem Start). Ohne Vorgabe sind im Test alle Plättchen Ödland. */
+/** Startplättchen und Hände vorgeben (vor dem Start). Danach kommen im Test lauter Ödland-Plättchen. */
 async function stack(page: Page, ...codes: string[]) {
-  ((await serverRoom(page)).game as FlickenlandGame).stackTiles(...codes);
+  ((await serverRoom(page)).game as FlickenlandGame).stackTiles(...codes, ...Array<string>(80).fill('0000'));
 }
 
 async function noHorizontalOverflow(page: Page) {
@@ -378,6 +378,36 @@ describe('Rostland im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('fester Stapel: die Anzeige zählt herunter, am Ende wird die Hand kleiner', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    await page.click('[data-setting="plaettchen"][data-value="8"]');
+    await page.locator('#lobby-settings .on', { hasText: '8' }).waitFor();
+    await startGame(page);
+    // 1 Start + 8 Plättchen, davon liegt eines und drei sind auf der Hand
+    const chip = page.locator('#fl-stack');
+    assert.equal(await chip.locator('b').textContent(), '5');
+    assert.match(await chip.getAttribute('aria-label') ?? '', /^Stapel: noch 5 Plättchen – \d mit Stadt, \d mit Pfad, \d mit Ruine$/);
+    const game = (await serverRoom(page)).game as FlickenlandGame;
+    const left = () => game.view(new Set()).turnsLeft[game.seats[0].id];
+    for (let turn = 0; turn < 5 && left() > 3; turn++) {
+      const before = left();
+      await placeAnywhere(page);
+      await page.waitForFunction((n) => !document.querySelector('#fl-zoomed:not([hidden])') && Number(document.querySelector('.fl-player small')?.textContent?.replace('×', '')) < n, before);
+    }
+    if (left() === 3) {
+      // Der Stapel ist leer – jetzt schrumpft die Hand mit jedem Zug
+      assert.equal(await chip.locator('b').textContent(), '0');
+      assert.equal(await chip.locator('small').textContent(), 'leer');
+      assert.equal(await page.locator('.fl-pick').count(), 3);
+      await placeAnywhere(page);
+      await page.locator('.fl-pick').nth(2).waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.fl-pick').count(), 2);
+    }
+    await noHorizontalOverflow(page);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('nichts hängt: passendes Plättchen ist vorgewählt, Drehen überspringt Unpassendes, Hinweis ist sichtbar', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'alone', 'flickenland');
@@ -448,6 +478,7 @@ describe('Rostland im Browser', () => {
   test('gegen den Computer: er legt nach mir, dann bin ich wieder dran', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'solo', 'flickenland');
+    await stack(page);
     await startGame(page);
     await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
     // Ohne Figur legen: Feld antippen, „Legen“, „Ohne Figur legen“

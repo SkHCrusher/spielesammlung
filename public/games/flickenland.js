@@ -6,7 +6,7 @@
   const RULES = `
     <ul>
       <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft aus Dampf und Messing – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
-      <li><b>Plättchen:</b> Jede Kante zeigt <b>Ödland</b>, <b>Stadt</b> oder einen <b>Pfad</b>. Du hast immer drei auf der Hand.
+      <li><b>Plättchen:</b> Jede Kante zeigt <b>Ödland</b>, <b>Stadt</b> oder einen <b>Pfad</b>. Du hast drei auf der Hand und ziehst nach jedem Zug eines nach.
         Dürre Bäume, Felsen, Schrott und Öllachen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
@@ -22,7 +22,10 @@
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
       <li><b>Am Schluss</b> zählt auch Unfertiges: Pfade 1 Punkt je Plättchen, offene Städte nur 1 Punkt je Plättchen und Uhrturm,
         Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland 1 Punkt je zwei Plättchen.</li>
-      <li><b>Nichts passt?</b> Dann wird deine Hand automatisch getauscht.</li>
+      <li><b>Stapel:</b> Gespielt wird mit einem festen Satz von 72 Plättchen. Für die Partie wird daraus ein Stapel gemischt – ein Plättchen
+        für den Start und für jede Person so viele, wie sie legt. Oben siehst du, wie viele noch kommen und wie viele davon Stadt, Pfad oder Ruine zeigen.
+        Ist der Stapel leer, wird deine Hand kleiner.</li>
+      <li><b>Nichts passt?</b> Dann geht deine Hand zurück in den Stapel, er wird gemischt und du ziehst neu.</li>
       <li><b>Ende:</b> Wenn alle ihre Plättchen gelegt haben.</li>
     </ul>`;
 
@@ -339,6 +342,14 @@
     return { free, placed, extra, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt${extra ? `, ${extra} zugewandert` : ''}` };
   }
 
+  /** Der Stapel: wie viele Plättchen noch kommen – und wie viele davon Stadt, Pfad oder Ruine zeigen. */
+  function stackChip() {
+    const { total, town, path, ruin } = game.stack;
+    const parts = total ? `Stadt ${town} · Pfad ${path} · Ruine ${ruin}` : 'leer';
+    return `<div class="fl-player fl-stack" id="fl-stack" role="img" aria-label="Stapel: ${total === 1 ? 'noch 1 Plättchen' : `noch ${total} Plättchen`}${total ? ` – ${town} mit Stadt, ${path} mit Pfad, ${ruin} mit Ruine` : ''}">
+      <i class="fl-stack-icon" aria-hidden="true"></i><span>Stapel</span> <b>${total}</b><small>${parts}</small></div>`;
+  }
+
   function draw() {
     if (!game?.board.length) return;
     const over = game.phase === 'finished';
@@ -367,7 +378,7 @@
         <b>${game.scores[seat.id]}</b>
         <small title="Plättchen übrig">${game.turnsLeft[seat.id]}×</small>
         <span class="fl-figs" role="img" title="${pawnRow(seat.id).label}" aria-label="${pawnRow(seat.id).label}">${pawnRow(seat.id).icons}</span>
-      </div>`).join('');
+      </div>`).join('') + stackChip();
 
     let status = '';
     if (move) {
