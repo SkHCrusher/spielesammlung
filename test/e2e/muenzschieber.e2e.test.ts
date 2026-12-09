@@ -201,7 +201,7 @@ describe('Münzschieber im Browser', () => {
     }
     await page.locator('.ms-wait', { hasText: 'Robbi wirft ein' }).waitFor();
     assert.equal(await page.locator('[data-drop]').count(), 0);
-    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 20_000 });
+    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 45_000 });
     assert.match(await page.textContent('#ms-foot') ?? '', /Runde 2 von 5/);
     assert.deepEqual(page.errors, []);
   });

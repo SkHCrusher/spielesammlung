@@ -66,7 +66,7 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
   Einwurf).
 - Langsame Verbindung: Die eigene Münze liegt sofort an der Einwurfstelle. Bleibt die Antwort aus, wird der Einwurf
   still wiederholt (der Server erkennt an `seq`, ob der erste Versuch schon ankam – doppelt fällt nichts). Kommt ein
-  Einwurf mehr als 0,4 s verspätet an, beginnt die Wiedergabe trotzdem vorne: um ganze Schieber-Hübe versetzt, damit
+  Einwurf mehr als 0,8 s verspätet an, beginnt die Wiedergabe trotzdem vorne: um ganze Schieber-Hübe versetzt, damit
   weder Münzen noch Schieber springen.
 - Der Schieber läuft ununterbrochen (Uhr auf dem Server, der Client läuft synchron mit). Steht er beim
   Einwurf vorne, landet die Münze auf dem Balken, fährt mit und wird beim Zurückfahren vom Abstreifer

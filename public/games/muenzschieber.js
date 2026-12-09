@@ -448,7 +448,8 @@
     // beim Einwurf, nichts springt. Bis dahin (höchstens ein Hub) liegt die Münze an der Einwurfstelle.
     const periodMs = game.board.period * 1000;
     const late = displayNow() - drop.at;
-    // (bis zu 0,4 s Verspätung sind normal – so lange rechnet der Server schon mal; die werden übersprungen)
+    // (bis zu 0,8 s Verspätung werden übersprungen – so lange braucht ein ausgelasteter Server schon mal zum
+    // Rechnen, und am Anfang liegt die Münze ohnehin nur da)
     // Die Anzeige-Uhr um diese Hübe zurückstellen (sieht man nicht) – sie holt danach zügig wieder auf.
     shown -= Math.ceil((late - LATE_OK) / periodMs) * periodMs;
     const before = new Set(known);
@@ -746,7 +747,7 @@
   }
 
   /** So spät (ms) darf ein Einwurf ankommen, ohne dass die Wiedergabe um einen Hub verschoben wird. */
-  const LATE_OK = 400;
+  const LATE_OK = 800;
   /** So viel schneller läuft die Anzeige, solange sie der Serverzeit hinterherhängt. */
   const CATCH_UP = 1.4;
 
