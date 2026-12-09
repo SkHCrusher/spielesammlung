@@ -112,6 +112,9 @@ window.Sammlung = (() => {
         socket.timeout(8000).emit(event, payload, (err, response) => {
           if (err) {
             app.toast('Keine Antwort vom Server – bitte nochmal versuchen.', 'error');
+            // Die Leitung ist vermutlich tot, ohne dass es schon bemerkt wurde (Funkloch, Server neu
+            // gestartet): neu verbinden – dabei kommt auch der aktuelle Stand wieder.
+            if (socket.connected) socket.disconnect().connect();
             return resolve(false);
           }
           if (!response.ok) app.toast(response.error, 'error');
