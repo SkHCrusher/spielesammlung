@@ -106,11 +106,6 @@
 .fl-zoomed[hidden] { display: none; }
 /* Rahmen obenauf, damit die angeschnittenen Nachbarn ihn nicht überdecken */
 .fl-zoomed::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 5px var(--theme-rim); pointer-events: none; }
-.fl-zask {
-  position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; white-space: nowrap;
-  background: rgba(17, 21, 28, .88); font-weight: 700; font-size: .9rem; pointer-events: none;
-}
-.fl-zask.set { background: var(--theme-accent); color: #11151c; }
 .fl-zgrid {
   position: absolute; left: 50%; top: 50%; margin: calc(var(--z) * -1.5) 0 0 calc(var(--z) * -1.5);
   display: grid; grid-template-columns: repeat(3, var(--z)); grid-template-rows: repeat(3, var(--z));
@@ -134,17 +129,34 @@
 .fl-spot.on { border: 0; background: var(--theme-accent); box-shadow: 0 0 0 3px #11151c, 0 0 0 6px #fff, 0 6px 14px rgba(0, 0, 0, .5); animation: none; }
 .fl-spot.on .fl-pawn { width: 78%; height: 90%; margin-top: -8%; }
 .fl-spot.on .fl-pawn path { fill: var(--c); stroke: #11151c; stroke-width: 2.5; }
-/* Drehen in der Figurenwahl: eigener kleiner Knopf an der Ecke, weit weg von den Stellen */
-.fl-zturn {
-  position: absolute; left: 100%; top: 0; transform: translate(-50%, -50%); width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
-  display: grid; place-items: center; appearance: none; -webkit-tap-highlight-color: transparent; font: inherit; font-size: 1.25rem; font-weight: 800; line-height: 1;
+/* Runde Knöpfe an den Ecken der großen Kachel, weit weg von den Stellen: oben rechts drehen, unten rechts bestätigen */
+.fl-corner {
+  position: absolute; left: 100%; transform: translate(-50%, -50%); width: 44px; height: 44px; padding: 0; border-radius: 50%; cursor: pointer; z-index: 2;
+  display: grid; place-items: center; appearance: none; -webkit-tap-highlight-color: transparent; font: inherit; font-size: 1.3rem; font-weight: 800; line-height: 1;
   color: #11151c; background: var(--theme-accent); border: 2px solid #11151c; box-shadow: 0 4px 10px rgba(0, 0, 0, .5);
 }
-.fl-zturn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.fl-corner:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.fl-corner:disabled { opacity: .5; cursor: default; }
+.fl-zturn { top: 0; }
+/* Häkchen: ohne Figur schlicht dunkel, mit Figur kräftig und mit kleiner Figur in Platzfarbe */
+.fl-confirm { top: 100%; color: #fff; background: #1c222c; border-color: #fff; }
+.fl-check { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.fl-confirm.with { color: #11151c; background: var(--theme-accent); border-color: #11151c; box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .55); }
+.fl-cbadge {
+  position: absolute; left: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; box-shadow: 0 0 0 2px #11151c;
+}
+.fl-cbadge .fl-pawn { width: 13px; height: 16px; }
+.fl-cbadge .fl-pawn path { stroke: #11151c; stroke-width: 2; }
+/* Drehen: Das Plättchen dreht sich im Uhrzeigersinn aus der alten Lage herein; die Stellen erscheinen erst danach */
+.fl-tile.spin { animation: fl-spin .24s cubic-bezier(.3, .7, .3, 1); }
+@keyframes fl-spin { from { transform: rotate(var(--spin)); } }
+.fl-zcell.turning .fl-spot { animation: fl-hide var(--left) step-end, fl-pulse 1.6s ease-in-out var(--left) infinite; }
+@keyframes fl-hide { from { opacity: 0; } }
 .fl-spot:active { background: rgba(17, 21, 28, .75); }
 .fl-spot:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 2px; animation: none; }
 @keyframes fl-pulse { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); } }
-@media (prefers-reduced-motion: reduce) { .fl-spot, .fl-zgrid.in { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fl-spot, .fl-zgrid.in, .fl-tile.spin, .fl-zcell.turning .fl-spot { animation: none; } }
 
 /* Hand */
 .fl-hand { display: grid; gap: 10px; justify-items: center; }
@@ -167,10 +179,13 @@
 .fl-buttons .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
 /* Bestätigen: ohne Figur schlicht, mit Figur als Hauptknopf mit Figur in Platzfarbe */
 .fl-buttons .fl-back { flex: 0 0 auto; padding-inline: 16px; }
-.fl-confirm { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
-.fl-confirm:not(.with) { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
-.fl-confirm .fl-pawn { width: 18px; height: 22px; }
-.fl-confirm .fl-pawn path { stroke: #11151c; stroke-width: 2; }
+/* Neben „Zurück“: der Stand der Figurenwahl (kein Knopf) */
+.fl-zask {
+  flex: 1 1 0; min-width: 0; margin: 0; padding: 4px 12px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-weight: 700; text-align: center; line-height: 1.2; text-wrap: balance; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+.fl-zask.set { color: var(--text, #fff); box-shadow: inset 0 0 0 2px var(--theme-accent); background: rgba(246, 208, 106, .12); }
+.fl-zask .fl-pawn { width: 16px; height: 20px; }
 
 /* Figuren-Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben */
 .fl-reserve { display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: center; align-items: center; max-width: 100%; }
