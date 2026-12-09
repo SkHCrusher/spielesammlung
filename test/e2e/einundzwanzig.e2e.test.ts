@@ -344,6 +344,57 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('online: wer mitten in der Hand offline ist, für den spielt niemand – nach einer Weile nur „Hand halten“', async () => {
+    const anna = await phone();
+    await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
+    const ben = await phone(devices['Pixel 7']);
+    await ben.goto(anna.url());
+    await ben.fill('#invite-name', 'Ben');
+    await ben.press('#invite-name', 'Enter');
+    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await anna.click('#start');
+    await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
+    await ben.click('[data-bet]');
+    await anna.locator('.ez-spot', { hasText: 'Ben' }).locator('.ez-tag.set').waitFor();
+    await stack(anna, ['10♠', '5♥', '9♦', '7♣', '9♥', '8♠', 'K♦']); // Anna 17, Ben 14, Geber 9+8
+    await anna.click('[data-bet]');
+    await anna.locator('.ez-actions').waitFor();
+    await ben.context().close();
+    await anna.click('[data-move="stand"]');
+    // Ben ist dran, aber offline: Anna bekommt keine Zugknöpfe für ihn
+    await anna.locator('.ez-wait', { hasText: 'Ben ist am Zug … (offline)' }).waitFor();
+    assert.equal(await anna.locator('.ez-actions').count(), 0);
+    assert.equal(await anna.locator('.ez-away').count(), 0, 'erst nach einer Weile');
+    const hold = anna.locator('.ez-away', { hasText: 'Ben ist offline – Hand halten' });
+    await hold.waitFor({ timeout: 20000 });
+    await hold.click();
+    await anna.locator('.ez-resultbar').waitFor({ timeout: 10000 });
+    assert.equal(await spot(anna, 'Ben').locator('.ez-card').count(), 2, 'Ben hat keine Karte mehr bekommen');
+    assert.deepEqual(anna.errors, []);
+  });
+
+  test('alleine und pleite: neue 75 € holen und weiterspielen', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    await stack(page, ['10♠', '10♥', '6♦', '10♣', 'K♦']);
+    await page.click('[data-all]');
+    await page.click('[data-bet]');
+    await page.click('[data-move="hit"]'); // 16 + König: überkauft, alles weg
+    await page.locator('.ez-resultbar').waitFor();
+    await page.click('[data-next]:not([disabled])');
+    const rebuy = page.locator('[data-rebuy]');
+    await rebuy.waitFor();
+    assert.match(await rebuy.textContent() ?? '', /Neue 75 € holen/);
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'das Spiel ist nicht vorbei');
+    await rebuy.click();
+    await page.locator('.ez-betbar').waitFor();
+    assert.match(await spot(page, 'Anna').locator('.ez-chips').textContent() ?? '', /75 €/);
+    assert.match(await page.textContent('.ez-banner') ?? '', /Runde 2/);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Geber-Blackjack: Ergebnis bleibt stehen; erst „Nächste Runde“ räumt ab – nichts sieht nach laufender Hand aus', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');

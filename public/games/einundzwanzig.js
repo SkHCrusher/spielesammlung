@@ -21,7 +21,8 @@
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
       <li><b>Versicherung:</b> Zeigt der Geber ein Ass, darfst du dich für den halben Einsatz versichern. Hat er Blackjack, zahlt die Versicherung 2:1 – sonst ist sie weg und die Runde läuft normal weiter.</li>
-      <li><b>Offline:</b> Für jemanden, der gerade nicht verbunden ist, kann niemand setzen oder versichern – die anderen können die Person nur eine Runde aussetzen lassen.</li>
+      <li><b>Offline:</b> Für jemanden, der gerade nicht verbunden ist, kann niemand setzen, versichern oder Karten ziehen – die anderen können die Person nur eine Runde aussetzen lassen und, wenn sie mitten in der Hand fehlt, nach kurzer Wartezeit ihre Hand halten.</li>
+      <li><b>Alleine und pleite?</b> Dann holst du dir neue 75 € und spielst am selben Stand weiter – es wird mitgezählt.</li>
       <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben kurz liegen, dann geht es von selbst weiter – oder sofort mit „Nächste Runde“. „Anhalten“ lässt das Ergebnis stehen.</li>
       <li><b>Verlauf:</b> „Verlauf“ beim Geber blendet ein, was er in den letzten Runden hatte.</li>
       <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
@@ -76,6 +77,11 @@
   /** Nach einem Zug sind die Zugknöpfe kurz gesperrt – ein Doppeltipp zieht sonst eine Karte zu viel. */
   let moveLockUntil = 0;
   let moveTimer = null;
+  /** Seit wann der Platz, der dran ist, offline ist – erst nach einer Weile dürfen andere seine Hand halten. */
+  let awayKey = null;
+  let awaySince = 0;
+  let awayTimer = null;
+  const AWAY_MS = 15000;
   const MOVE_LOCK_MS = 700;
   let sending = false; // ein Einsatz ist unterwegs
   let scrollToSpot = null;
@@ -336,6 +342,13 @@
     }
     if (game.stage === 'betting') {
       const seat = bettingSeat();
+      // Alleine und pleite: neues Startgeld statt Spielende
+      const broke = game.seats.length === 1 && own(game.seats[0]) && game.players[game.seats[0].id].broke ? game.seats[0] : null;
+      if (broke) {
+        el.innerHTML = `<div class="ez-waitbar"><p class="ez-wait">Dein Geld ist weg.</p>
+          <button class="btn primary big" type="button" data-rebuy="${broke.id}">Neue ${euro(game.startChips)} holen</button></div>`;
+        return;
+      }
       if (!seat) {
         el.innerHTML = waitHtml('data-sitout', 'aussetzen lassen');
         return;
@@ -373,7 +386,7 @@
         </div></div>`;
       return;
     }
-    if (game.stage === 'turns' && game.active && app.canAct()) {
+    if (game.stage === 'turns' && game.active && own(app.seat(game.active.seatId))) {
       const seat = app.seat(game.active.seatId);
       const stake = game.players[seat.id].hands.reduce((sum, h) => sum + h.bet, 0);
       const locked = performance.now() < moveLockUntil;
@@ -390,7 +403,18 @@
       return;
     }
     const who = game.active ? app.seatName(game.active.seatId) : 'Der Geber';
-    el.innerHTML = `<p class="ez-wait">${esc(who)} ist am Zug …</p>`;
+    // Wer dran ist, ist offline: Niemand spielt für ihn – nach einer Weile dürfen die anderen nur seine Hand halten
+    const seat = game.stage === 'turns' && game.active ? app.seat(game.active.seatId) : null;
+    const away = seat && !seat.bot && !seat.ownerConnected ? `${seat.id}:${game.active.hand}` : null;
+    clearTimeout(awayTimer);
+    if (away !== awayKey) {
+      awayKey = away;
+      awaySince = performance.now();
+    }
+    const waited = away ? performance.now() - awaySince : 0;
+    if (away && waited < AWAY_MS) awayTimer = setTimeout(() => { if (game) drawControls(); }, AWAY_MS - waited + 20);
+    el.innerHTML = `<div class="ez-waitbar"><p class="ez-wait">${esc(who)} ist am Zug …${away ? ' (offline)' : ''}</p>
+      ${away && waited >= AWAY_MS ? `<button class="btn ghost ez-away" type="button" data-move="stand">${esc(who)} ist offline – Hand halten</button>` : ''}</div>`;
   }
 
   function drawFoot() {
@@ -444,7 +468,7 @@
 
     // Dieses Gerät ist neu dran → eigenen Platz in den Blick holen (nach dem Zeichnen)
     const active = game.active?.seatId ?? null;
-    if (active && active !== lastActive && app.canAct()) {
+    if (active && active !== lastActive && own(app.seat(active))) {
       scrollToSpot = active;
       if (room.mode === 'online' && lastActive !== null) navigator.vibrate?.(60);
     }
@@ -491,6 +515,7 @@
         showHistory = !showHistory;
         return draw();
       }
+      if (target.dataset.rebuy) return app.move('rebuy', { seatId: target.dataset.rebuy });
       if (target.dataset.sitout) return app.move('sitout', { seatId: target.dataset.sitout });
       if (target.dataset.noins) return app.move('insure', { seatId: target.dataset.noins, take: false });
       if (target.dataset.insure) return app.move('insure', { seatId: target.dataset.insure, take: target.dataset.take === '1' });
@@ -563,7 +588,8 @@
 
     rankingDetail(seatId, state) {
       const total = state.game.ranking.find((r) => r.seatId === seatId)?.total ?? 0;
-      return `${signed(total - state.game.startChips)} seit Start`;
+      const rebuys = state.game.players[seatId]?.rebuys ?? 0;
+      return `${signed(total - state.game.startChips * (1 + rebuys))} seit Start${rebuys ? ` · ${rebuys}× neues Startgeld` : ''}`;
     },
 
     reset() {
@@ -576,6 +602,8 @@
       nextReadyAt = 0;
       autoNextAt = null;
       moveLockUntil = 0;
+      awayKey = null;
+      clearTimeout(awayTimer);
       clearTimeout(moveTimer);
       clearTimeout(nextTimer);
       sending = false;

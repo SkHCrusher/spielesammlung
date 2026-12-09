@@ -447,7 +447,7 @@ describe('Einundzwanzig: Spielstand', () => {
     next(game);
     const s = save(game)!;
     assert.deepEqual(s, afterResult);
-    assert.deepEqual({ ...s.data, shoe: s.data.shoe.length }, { v: 1, rounds: 20, round: 2, chips: [79.5], shoe: 312 });
+    assert.deepEqual({ ...s.data, shoe: s.data.shoe.length }, { v: 1, rounds: 20, round: 2, chips: [79.5], rebuys: [0], shoe: 312 });
 
     const { game: again, ok } = restored(s.data);
     assert.equal(ok, true);
@@ -509,7 +509,12 @@ describe('Einundzwanzig: Spielstand', () => {
 
     game = startedGame(['Anna'], { rounds: 0 });
     dealOne(game, ['10♠', '7♥', '9♦', 'K♣'], 73);
-    assert.equal(save(game), null, 'mit 2 € Rest kann man nicht mehr setzen');
+    assert.deepEqual(save(game)!.data.chips, [2], 'alleine geht es auch mit 2 € Rest weiter – es gibt neues Startgeld');
+    const two = startedGame(['Anna', 'Ben'], { rounds: 0 });
+    two.stackShoe(['10♠', '10♥', '7♥', '9♦', '9♥', 'K♣']);
+    assert.equal(bet(two, 0, 73), null);
+    assert.equal(bet(two, 1, 73), null);
+    assert.equal(save(two), null, 'zu mehreren: mit 2 € Rest kann niemand mehr setzen');
   });
 
   test('der Schlitten merkt sich die gespielten Karten; die Reihenfolge wird beim Laden neu gemischt', () => {
@@ -551,10 +556,11 @@ describe('Einundzwanzig: Spielstand', () => {
     assert.equal(bad((d) => { d.v = 2; }), false);
     assert.equal(bad(() => {}, ['Anna', 'Ben']), false, 'andere Platzzahl');
     assert.equal(bad(() => {}, []), false);
-    for (const chips of [[-5], [1e9], ['75'], [75.25], [Number.NaN], [null], [2], [], [75, 75], 75]) {
+    for (const chips of [[-5], [1e9], ['75'], [75.25], [Number.NaN], [null], [], [75, 75], 75]) {
       assert.equal(bad((d) => { d.chips = chips; }), false, `Geld ${JSON.stringify(chips)}`);
     }
     assert.equal(bad((d) => { d.chips = [79.5]; }), true, 'halbe Euro vom Blackjack sind in Ordnung');
+    assert.equal(bad((d) => { d.chips = [2]; }), true, 'alleine: pleite ist in Ordnung, es gibt neues Startgeld');
     for (const round of [0, -1, 1.5, 11, '2', null, 1e9]) assert.equal(bad((d) => { d.round = round; }), false, `Runde ${round}`);
     for (const rounds of [7, -1, '10', null]) assert.equal(bad((d) => { d.rounds = rounds; }), false, `Spieldauer ${rounds}`);
     assert.equal(bad((d) => { d.rounds = 0; d.round = 500; }), true, 'offene Spieldauer');
@@ -679,6 +685,50 @@ describe('Einundzwanzig: Aufgeben, Versicherung, Aussetzen', () => {
     assert.equal(chips(game, 1), START_CHIPS + 9, 'beim Abrechnen nicht noch einmal');
     assert.equal(v.players[seatId(game, 1)].lastNet, 9);
     assert.equal(chips(game, 0), START_CHIPS + 5);
+  });
+
+  test('alleine und pleite: neues Startgeld holen statt Spielende – gezählt und im Spielstand gemerkt', () => {
+    const game = startedGame(['Anna'], { rounds: 0 });
+    assert.match(game.move('rebuy', { seatId: seatId(game) }) ?? '', /noch Geld/);
+    dealOne(game, ['10♠', '10♥', '6♦', '10♣', 'K♦'], START_CHIPS); // alles gesetzt, 16 + König = überkauft
+    assert.equal(game.move('hit', {}), null);
+    runDealer(game);
+    let v = view(game);
+    assert.equal(v.phase, 'playing', 'nicht vorbei');
+    assert.equal(v.players[seatId(game)].chips, 0);
+    assert.equal(next(game), null);
+    v = view(game);
+    assert.equal(v.players[seatId(game)].broke, true);
+    assert.deepEqual(v.waitingFor, []);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'rebuy', seatId: seatId(game) }), false);
+    assert.equal(game.move('rebuy', { seatId: seatId(game) }), null);
+    v = view(game);
+    assert.equal(v.players[seatId(game)].chips, START_CHIPS);
+    assert.equal(v.players[seatId(game)].rebuys, 1);
+    assert.deepEqual(v.waitingFor, [seatId(game)]);
+    const saved = game.snapshot()!.data as { rebuys: number[] };
+    assert.deepEqual(saved.rebuys, [1]);
+    const again = new EinundzwanzigGame(first);
+    again.addSeat('dev-a', 'Anna');
+    assert.equal(again.restore(saved), true);
+    assert.equal(again.view(ONLINE).players[again.seats[0].id].rebuys, 1);
+    // zu mehreren gibt es das nicht
+    const two = startedGame(['Anna', 'Ben']);
+    assert.match(two.move('rebuy', { seatId: seatId(two) }) ?? '', /nur beim Alleinespielen/);
+  });
+
+  test('offline: andere dürfen die Hand nur halten – nicht ziehen, verdoppeln, teilen oder aufgeben', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.stackShoe(['8♠', '9♠', '7♥', '8♦', '9♦', 'K♣']);
+    assert.equal(bet(game, 0, 5), null);
+    assert.equal(bet(game, 1, 5), null);
+    const alone = new Set(['dev-b']);
+    for (const type of ['hit', 'double', 'split', 'surrender']) {
+      assert.equal(game.canControl('dev-b', alone, { type }), false, type);
+      assert.equal(game.canControl('dev-a', ONLINE, { type }), true, type);
+    }
+    assert.equal(game.canControl('dev-b', alone, { type: 'stand' }), true);
+    assert.equal(game.canControl('dev-b', ONLINE, { type: 'stand' }), false, 'solange Anna da ist, spielt nur sie');
   });
 
   test('Geber-Historie: was der Geber in den letzten Runden hatte', () => {
