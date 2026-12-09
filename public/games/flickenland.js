@@ -8,9 +8,9 @@
       <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
       <li><b>Plättchen:</b> Jede Kante zeigt <b>Wiese</b>, <b>Burg</b> oder einen <b>Weg</b>. Du hast immer drei auf der Hand.
         Bäume, Teiche und Blumen sind nur Verzierung.</li>
-      <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
+      <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
-        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle oder wähle „Ohne Figur“. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit „Mit Figur legen“ oder „Ohne Figur legen“. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
       <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
       <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
       <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
@@ -39,6 +39,8 @@
   const SIDES = ['oben', 'rechts', 'unten', 'links'];
   /** Wohin die Figur kommt bzw. wo sie steht – je Gelände. */
   const ONTO = ['auf die Wiese', 'in die Burg', 'auf den Weg', 'ins Kloster'];
+  const AT = ['auf der Wiese', 'in der Burg', 'auf dem Weg', 'im Kloster'];
+  const FROM = ['von der Wiese', 'aus der Burg', 'vom Weg', 'aus dem Kloster'];
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
@@ -54,7 +56,11 @@
   let choosing = false;
   /** Die Figurenwahl wurde gerade geöffnet: einmal heranzoomen */
   let zoomIn = false;
-  /** Ab wann „Ohne Figur“/„Zurück“ reagieren – ein Doppeltipp auf „Legen“ soll nicht gleich weiterschalten. */
+  /** Vorläufig gesetzte Figur (Kantengruppe, -1 = Kloster) oder null = ohne Figur; gilt erst mit dem Bestätigen. */
+  let figure = null;
+  /** Hinweis nach einem Dreh-Versuch, wenn das Plättchen nur so herum passt (Text) – sonst null */
+  let oneWay = null;
+  /** Ab wann Bestätigen/„Zurück“ reagieren – ein Doppeltipp auf „Legen“ soll nicht gleich weiterschalten. */
   let armedAt = 0;
   const ARM_MS = 300;
   let sentAt = 0;
@@ -194,12 +200,12 @@
     return twice ? ` (${spot[2] < 0 ? 'Mitte' : SIDES[spot[2]]})` : '';
   }
 
-  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss. */
-  function pawnRow(seatId) {
+  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = eine ist für diesen Zug vorgemerkt. */
+  function pawnRow(seatId, going = false) {
     const free = game.figuresLeft[seatId];
     const placed = game.figures.filter((f) => f[2] === seatId).length;
     let out = '';
-    for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : 'free');
+    for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : going && i === free - 1 ? 'free going' : 'free');
     return { free, placed, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt` };
   }
 
@@ -210,7 +216,10 @@
     const open = options();
     if (target !== null && !(target in open)) target = null;
     const spots = target === null ? [] : open[target];
-    if (!spots.length) choosing = false;
+    if (target === null) choosing = false;
+    if (!choosing || !spots.some((spot) => spot[0] === figure)) figure = null;
+    const set = figure === null ? null : spots.find((spot) => spot[0] === figure);
+    const canTurn = target !== null && nextFit() !== null;
     const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
@@ -263,7 +272,8 @@
     }).join('') + Object.keys(open).map((cell) => {
       const [x, y] = cell.split(',').map(Number);
       const ghost = cell === target ? tile(chosen, 'ghost') : '';
-      return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="Hier anlegen">${ghost}</button>`;
+      const label = cell !== target ? 'Hier anlegen' : canTurn ? 'Plättchen liegt hier – antippen dreht es' : 'Plättchen liegt hier';
+      return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="${label}">${ghost}</button>`;
     }).join('');
     // Nach einem Zug das neue Plättchen in den Blick holen (nicht bei jedem Drehen – wer scrollt, behält seinen Ausschnitt)
     const key = `${turnKey}:${overview}`;
@@ -284,14 +294,16 @@
     if (choosing) {
       const [tx, ty] = target.split(',').map(Number);
       const codeAt = new Map(game.board.map(([x, y, code]) => [`${x},${y}`, code]));
-      const size = Math.round(Math.min(board.clientWidth, board.clientHeight) * 0.56);
+      const size = Math.round(Math.min(board.clientWidth * 0.56, board.clientHeight * 0.62));
       const marks = spots.map((spot) => {
+        const on = spot === set;
         // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
         const [x, y] = spot[2] < 0 ? [50, 50] : spin(50, 19, spot[2]);
-        const label = `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
-        return `<button type="button" class="fl-spot" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
-          aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
-      }).join('');
+        const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
+        return `<button type="button" class="fl-spot ${on ? 'on' : set ? 'off' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
+          aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
+      }).join('') + (canTurn ? '<button type="button" class="fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '');
+      const title = set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei';
       let cells = '';
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -309,9 +321,9 @@
         from = `--dx:${Math.round(a.left + a.width / 2 - b.left - b.width / 2)}px;--dy:${Math.round(a.top + a.height / 2 - b.top - b.height / 2)}px;--k:${(a.width / size).toFixed(3)};`;
       }
       const html = `<div class="fl-zgrid in" style="--z:${size}px;--c:${app.seatColor(game.currentSeatId)};${from}">${cells}</div>
-        <p class="fl-zask" aria-hidden="true">Wohin mit der Figur?</p>`;
+        <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask">${title}</p>`;
       // Nur neu aufbauen, wenn sich etwas geändert hat – sonst finge das Heranzoomen von vorn an
-      const key = JSON.stringify([target, chosen, spots, size, game.board.length, game.figures.length]);
+      const key = JSON.stringify([target, chosen, spots, figure, canTurn, size, game.board.length, game.figures.length]);
       if (zoomIn || zoom.dataset.key !== key) zoom.innerHTML = html;
       zoom.dataset.key = key;
       zoomIn = false;
@@ -327,15 +339,17 @@
     const codes = game.hands[hand.id];
     const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
-      : choosing ? 'Figur setzen? Tippe oben auf einen Punkt – oder lege ohne Figur.'
-      : target !== null ? (spots.length ? 'Nach dem Legen kannst du eine Figur setzen.'
+      : oneWay ? oneWay
+      : set ? 'Passt so? Dann „Mit Figur legen“. Nochmal antippen nimmt die Figur weg.'
+      : choosing ? (spots.length ? 'Tippe oben auf eine Stelle, um eine Figur zu setzen – oder lege ohne.' : 'Hier ist kein Platz für eine Figur frei.')
+      : target !== null ? (canTurn ? 'Antippen dreht das Plättchen. ' : '') + (spots.length ? 'Nach „Legen“ kannst du eine Figur setzen.'
         : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
       : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
       : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
     const armed = Date.now() >= armedAt;
     // Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben
-    const own = pawnRow(hand.id);
+    const own = pawnRow(hand.id, set !== null && hand.id === game.currentSeatId);
     const others = game.seats.filter((seat) => seat.id !== hand.id).map((seat) => {
       const row = pawnRow(seat.id);
       return `<span class="fl-res" data-seat="${seat.id}" role="img" style="--c:${app.seatColor(seat.id)}" title="${esc(seat.name)}: ${row.label}"
@@ -344,32 +358,82 @@
     const free = act && !choosing;
     $('fl-hand').innerHTML = `
       <div class="fl-tiles ${free ? '' : 'waiting'}">
-        ${codes.map((code, i) => `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''}" data-pick="${i}" ${free ? '' : 'disabled'}
-          aria-label="Plättchen ${i + 1}${free && i === selected ? ' (gewählt – antippen dreht)' : ''}">${tile(turned(code, act ? turns[i] : 0))}</button>`).join('')}
+        ${codes.map((code, i) => {
+          const dead = act && fitTurn(i, 0) === null;
+          return `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''} ${dead ? 'dead' : ''}" data-pick="${i}" ${free ? '' : 'disabled'}
+            aria-label="Plättchen ${i + 1}${dead ? ' – passt gerade nirgends' : ''}${free && i === selected && !dead ? ' (gewählt – antippen dreht)' : ''}">${
+            tile(turned(code, act ? turns[i] : 0))}${dead ? '<span class="fl-dead" aria-hidden="true" title="Passt gerade nirgends">✕</span>' : ''}</button>`;
+        }).join('')}
       </div>
       <div class="fl-buttons">
-        ${choosing ? `<button class="btn" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
-        <button class="btn primary" id="fl-nofigure" ${armed ? '' : 'disabled'}>Ohne Figur</button>`
+        ${choosing ? `<button class="btn fl-back" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
+        <button class="btn fl-confirm ${set ? 'primary with' : ''}" id="fl-confirm" style="--c:${app.seatColor(game.currentSeatId)}" ${armed ? '' : 'disabled'}>${
+          set ? `${pawnIcon()}Mit Figur legen` : 'Ohne Figur legen'}</button>`
         : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
         <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>Legen</button>`}
       </div>
+      <p class="hint fl-hint">${hint}</p>
       <div class="fl-reserve">
         <span class="fl-res own" data-seat="${hand.id}" style="--c:${app.seatColor(hand.id)}">
           <span class="fl-res-icons" role="img" aria-label="${app.sharedDevice() ? esc(hand.name) : 'Deine Figuren'}: ${own.label}">${own.icons}</span>
           <span class="fl-res-text" aria-hidden="true"><b>${own.free} frei</b> · ${own.placed} gesetzt</span>
         </span>
         ${others}
-      </div>
-      <p class="hint fl-hint">${hint}</p>`;
+      </div>`;
   }
 
+  /** Erste Drehung ab `from`, in der Handplättchen `index` irgendwo passt – oder null, wenn es nirgends passt. */
+  function fitTurn(index, from) {
+    for (let n = 0; n < 4; n++) {
+      const turn = (from + n) % 4;
+      if (Object.keys(game.options?.[index]?.[turn] ?? {}).length) return turn;
+    }
+    return null;
+  }
+
+  /** Zugbeginn: das erste Plättchen wählen, das irgendwo passt – alle gleich so gedreht, dass sie passen. */
+  function preselect() {
+    turns = [0, 1, 2].map((i) => fitTurn(i, 0) ?? 0);
+    selected = Math.max(0, [0, 1, 2].findIndex((i) => fitTurn(i, 0) !== null));
+  }
+
+  /** Dreht das gewählte Handplättchen weiter; Drehungen, die nirgends passen, werden übersprungen. */
   function rotate() {
-    turns[selected] = (turns[selected] + 1) % 4;
+    const code = game.hands[game.currentSeatId]?.[selected] ?? '';
+    const now = turns[selected];
+    if (fitTurn(selected, 0) === null) turns[selected] = (now + 1) % 4;
+    else {
+      const next = [1, 2, 3].map((n) => (now + n) % 4).find((turn) => fitTurn(selected, turn) === turn && turned(code, turn) !== turned(code, now));
+      if (next === undefined) oneWay = 'Das Plättchen passt nur so herum.';
+      else turns[selected] = next;
+    }
     draw();
   }
 
-  /** Schickt den Zug: gewähltes Plättchen aufs Zielfeld, mit Figur auf der Stelle `figure` oder ohne (null). */
-  function send(figure) {
+  /** Nächste Drehung, mit der das gewählte Plättchen auf das Zielfeld passt und anders aussieht – oder null. */
+  function nextFit() {
+    const code = game.hands[game.currentSeatId]?.[selected];
+    if (!code || target === null) return null;
+    for (let n = 1; n < 4; n++) {
+      const turn = (turns[selected] + n) % 4;
+      if (target in (game.options?.[selected]?.[turn] ?? {}) && turned(code, turn) !== turned(code, turns[selected])) return turn;
+    }
+    return null;
+  }
+
+  /** Dreht das abgelegte Plättchen auf seinem Feld weiter; Drehungen, die dort nicht passen, werden übersprungen. */
+  function rotateInPlace() {
+    const turn = nextFit();
+    oneWay = turn === null ? 'Hier passt das Plättchen nur so herum.' : null;
+    if (turn !== null) {
+      turns[selected] = turn;
+      figure = null;
+    }
+    draw();
+  }
+
+  /** Schickt den Zug: gewähltes Plättchen aufs Zielfeld, mit der vorgemerkten Figur oder ohne (null). */
+  function send() {
     // nicht doppelt schicken, falls zweimal getippt wird, bevor die Antwort da ist
     if (Date.now() < sentAt + 1000) return;
     sentAt = Date.now();
@@ -386,16 +450,32 @@
   function bind(root) {
     root.addEventListener('click', (event) => {
       if (!game) return;
+      oneWay = null;
       if (choosing) {
-        // Ein Tipp auf eine Stelle setzt die Figur und beendet den Zug
+        // Ein Tipp auf eine Stelle setzt die Figur nur vorläufig: andere Stelle = versetzen, dieselbe = wegnehmen
         const mark = event.target.closest('.fl-spot');
-        if (mark) return send(Number(mark.dataset.spot));
-        if (event.target.closest('#fl-nofigure')) return send(null);
+        if (mark) {
+          const group = Number(mark.dataset.spot);
+          figure = figure === group ? null : group;
+          draw();
+          // neu gezeichnet – der Fokus bleibt auf derselben Stelle (Tastatur, Screenreader)
+          return root.querySelector(`.fl-spot[data-spot="${group}"]`)?.focus();
+        }
+        if (event.target.closest('#fl-zturn')) {
+          rotateInPlace();
+          return ($('fl-zturn') ?? root.querySelector('.fl-spot') ?? $('fl-confirm'))?.focus();
+        }
+        if (event.target.closest('#fl-confirm')) return send();
         if (event.target.closest('#fl-back')) back();
         return;
       }
       const cell = event.target.closest('.fl-cell.ok');
       if (cell) {
+        // Das abgelegte Plättchen antippen dreht es an Ort und Stelle
+        if (cell.dataset.cell === target) {
+          rotateInPlace();
+          return root.querySelector('.fl-cell.target')?.focus();
+        }
         target = cell.dataset.cell;
         return draw();
       }
@@ -404,6 +484,8 @@
         const index = Number(pick.dataset.pick);
         if (index === selected) return rotate();
         selected = index;
+        // steht es so, dass es nirgends passt, gleich in eine passende Drehung bringen
+        turns[index] = fitTurn(index, turns[index]) ?? turns[index];
         return draw();
       }
       if (event.target.closest('#fl-rotate')) return rotate();
@@ -413,7 +495,7 @@
       }
       if (event.target.closest('#fl-place') && target !== null) {
         // Nichts frei für eine Figur: gleich legen. Sonst erst groß zeigen und fragen
-        if (!options()[target]?.length) return send(null);
+        if (!options()[target]?.length) return send();
         choosing = true;
         zoomIn = true;
         armedAt = Date.now() + ARM_MS;
@@ -459,7 +541,10 @@
         turns = [0, 0, 0];
         target = null;
         choosing = false;
+        figure = null;
+        oneWay = null;
         sentAt = 0;
+        if (myTurn()) preselect();
       }
       if (seq !== lastSeq) {
         if (seq !== null && lastSeq !== undefined) freshUntil = Date.now() + 1300;

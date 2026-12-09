@@ -15,6 +15,9 @@ const BELOW = '0,1';
 const spot = (page: Page, name: string) => page.locator(`#fl-zoomed .fl-spot[data-kind="${name}"]`);
 const spotLabels = (page: Page) => page.locator('#fl-zoomed .fl-spot').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
 const zoomed = (page: Page) => page.locator('#fl-zoomed:not([hidden])');
+/** Bild (Kanten, Mitte, Zusatz) eines Handplättchens bzw. der Vorschau auf einem Feld, so wie es gerade gedreht ist. */
+const pickCode = (page: Page, index: number) => page.locator(`.fl-pick[data-pick="${index}"] .fl-tile`).getAttribute('data-code');
+const ghostCode = (page: Page, where: string) => cell(page, where).locator('.fl-tile.ghost').getAttribute('data-code');
 /** Figuren in der Spielerleiste: [frei, gesetzt] */
 const figs = async (page: Page, name: string) => [
   await player(page, name).locator('.fl-figs .fl-pawn.free').count(),
@@ -36,9 +39,9 @@ async function noHorizontalOverflow(page: Page) {
 /** Legt das gewählte Plättchen auf das erste leuchtende Feld – ohne Figur, falls danach gefragt wird. */
 async function placeAnywhere(page: Page) {
   await page.locator('.fl-cell.ok').first().click();
-  const ask = (await page.locator('.fl-hint').textContent())?.includes('Nach dem Legen');
   await page.click('#fl-place');
-  if (ask) await page.click('#fl-nofigure');
+  // Die Figurenwahl erscheint sofort (oder gar nicht, wenn keine Stelle frei ist)
+  if (await page.locator('#fl-confirm').count()) await page.click('#fl-confirm');
 }
 
 describe('Flickenland im Browser', () => {
@@ -74,7 +77,21 @@ describe('Flickenland im Browser', () => {
     // So herum passt die Burg nicht unter den Start, wohl aber links und oben (Wiese an Wiese)
     assert.equal(await cell(page, BELOW).and(page.locator('.ok')).count(), 0);
     assert.equal(await page.locator('.fl-cell.ok').count(), 2);
-    // Das Wege-Plättchen passt nirgends
+    // Das abgelegte Plättchen antippen dreht es an Ort und Stelle; was dort nicht passt (Burg nach rechts), wird übersprungen
+    await cell(page, '-1,0').click();
+    assert.equal(await ghostCode(page, '-1,0'), '00010-');
+    assert.match(await page.textContent('.fl-hint') ?? '', /Antippen dreht das Plättchen/);
+    assert.match(await cell(page, '-1,0').getAttribute('aria-label') ?? '', /antippen dreht es/);
+    await cell(page, '-1,0').click();
+    assert.equal(await ghostCode(page, '-1,0'), '10000-');
+    await cell(page, '-1,0').click();
+    assert.equal(await ghostCode(page, '-1,0'), '00100-');
+    await cell(page, '-1,0').click();
+    assert.equal(await ghostCode(page, '-1,0'), '00010-');
+    assert.equal(await page.locator('.fl-cell.full').count(), 1, 'Drehen legt nichts');
+    // Das Wege-Plättchen passt nirgends: gekennzeichnet, antippen zeigt den Hinweis
+    assert.equal(await page.locator('.fl-pick.dead').getAttribute('data-pick'), '1');
+    assert.match(await page.getAttribute('.fl-pick[data-pick="1"]', 'aria-label') ?? '', /passt gerade nirgends/);
     await page.click('.fl-pick[data-pick="1"]');
     assert.equal(await page.locator('.fl-cell.ok').count(), 0);
     assert.match(await page.textContent('.fl-hint') ?? '', /passt gerade nirgends/);
@@ -84,6 +101,10 @@ describe('Flickenland im Browser', () => {
     await cell(page, BELOW).and(page.locator('.ok')).waitFor();
     await cell(page, BELOW).click();
     await cell(page, BELOW).locator('.fl-tile.ghost').waitFor();
+    // Unter dem Start passt es nur so herum: Antippen dreht nicht, sondern sagt das
+    await cell(page, BELOW).click();
+    assert.equal(await ghostCode(page, BELOW), '10000-');
+    assert.match(await page.textContent('.fl-hint') ?? '', /Hier passt das Plättchen nur so herum/);
     // „Legen“ schickt noch nichts: Die Landschaft zeigt das Plättchen groß mit den freien Stellen – Burg oder Wiese
     assert.equal(await page.textContent('#fl-place'), 'Legen');
     await page.click('#fl-place');
@@ -92,11 +113,14 @@ describe('Flickenland im Browser', () => {
     assert.equal(await page.locator('#fl-big .fl-tile').getAttribute('data-code'), '10000-');
     assert.deepEqual(await spotLabels(page), ['Figur in die Burg', 'Figur auf die Wiese']);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Figur in die Burg');
+    assert.equal(await page.locator('#fl-zturn').count(), 0, 'hier passt keine andere Drehung');
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
-    // Hand und „Drehen“ sind solange gesperrt; an ihrer Stelle stehen „Zurück“ und „Ohne Figur“
+    // Hand und „Drehen“ sind solange gesperrt; an ihrer Stelle stehen „Zurück“ und das Bestätigen – ohne Figur schlicht
     assert.equal(await page.locator('.fl-pick:not([disabled])').count(), 0);
     assert.equal(await page.locator('#fl-rotate, #fl-place').count(), 0);
-    assert.deepEqual(await page.locator('.fl-buttons .btn').allTextContents(), ['Zurück', 'Ohne Figur']);
+    assert.deepEqual((await page.locator('.fl-buttons .btn').allTextContents()).map((text) => text.trim()), ['Zurück', 'Ohne Figur legen']);
+    assert.equal(await page.locator('#fl-confirm.primary').count(), 0);
+    assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
     // Das große Plättchen liegt im Rahmen der Landschaft, die Stellen sind groß genug zum Tippen, nichts läuft über
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
     const frame = (await page.locator('.fl-frame').boundingBox())!;
@@ -109,7 +133,29 @@ describe('Flickenland im Browser', () => {
         && box.y + box.height <= big.y + big.height, JSON.stringify(box));
     }
     await noHorizontalOverflow(page);
-    // Zurück (Knopf oder Escape): Das Plättchen ist wieder in der Hand und lässt sich drehen
+    // Antippen setzt die Figur nur vorläufig: Stelle, Titel, Knopf und Vorrat zeigen es – gelegt ist noch nichts
+    await spot(page, 'Wiese').click();
+    assert.equal(await spot(page, 'Wiese').getAttribute('aria-pressed'), 'true');
+    assert.equal(await spot(page, 'Wiese').getAttribute('aria-label'), 'Figur von der Wiese nehmen');
+    assert.equal(await spot(page, 'Burg').getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('.fl-spot.off').count(), 1, 'die andere Stelle tritt zurück');
+    assert.equal(await page.textContent('#fl-zask'), 'Figur steht auf der Wiese');
+    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Mit Figur legen');
+    assert.equal(await page.locator('#fl-confirm.primary .fl-pawn').count(), 1);
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 1);
+    assert.equal(await page.locator('.fl-cell.full').count(), 1);
+    // Umentscheiden: andere Stelle antippen versetzt die Figur, nochmal antippen nimmt sie weg
+    await spot(page, 'Burg').click();
+    assert.equal(await page.locator('.fl-spot.on').count(), 1);
+    assert.equal(await spot(page, 'Burg').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.textContent('#fl-zask'), 'Figur steht in der Burg');
+    await spot(page, 'Burg').click();
+    assert.equal(await page.locator('.fl-spot.on').count(), 0);
+    assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
+    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 0);
+    // Zurück (Knopf oder Escape): Das Plättchen ist wieder in der Hand und lässt sich drehen; die Figur ist verworfen
+    await spot(page, 'Wiese').click();
     await page.click('#fl-back');
     assert.equal(await zoomed(page).count(), 0);
     assert.equal(await page.locator('.fl-pick:not([disabled])').count(), 3);
@@ -117,13 +163,19 @@ describe('Flickenland im Browser', () => {
     await cell(page, BELOW).locator('.fl-tile.ghost').waitFor();
     await page.click('#fl-place');
     await zoomed(page).waitFor();
+    assert.equal(await page.locator('.fl-spot.on').count(), 0);
     await page.keyboard.press('Escape');
     assert.equal(await zoomed(page).count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'fl-place');
     assert.equal(await page.locator('.fl-cell.full').count(), 1, 'noch nichts gelegt');
-    // Mit der Tastatur: „Legen“, der Fokus steht auf der ersten Stelle (Burg), Enter setzt die Figur und legt
+    // Mit der Tastatur: „Legen“, der Fokus steht auf der ersten Stelle (Burg), Enter setzt die Figur, Bestätigen legt
     await page.keyboard.press('Enter');
     await zoomed(page).waitFor();
+    await page.keyboard.press('Enter');
+    assert.equal(await spot(page, 'Burg').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kind')), 'Burg');
+    assert.equal(await page.locator('.fl-cell.full').count(), 1);
+    await page.locator('#fl-confirm:not([disabled])').focus();
     await page.keyboard.press('Enter');
     // Burg aus zwei Plättchen geschlossen: 4 Punkte, die Figur ist wieder da
     await status(page).filter({ hasText: 'Gewertet: Anna +4 (Burg)' }).waitFor();
@@ -140,6 +192,7 @@ describe('Flickenland im Browser', () => {
     await page.locator('.fl-cell.ok').first().click();
     await page.click('#fl-place');
     await spot(page, 'Wiese').click();
+    await page.click('#fl-confirm');
     await page.locator('.fl-cell.full .pawn').waitFor();
     assert.equal(await zoomed(page).count(), 0);
     // Übersicht: eine Figur steht in der Landschaft
@@ -161,16 +214,72 @@ describe('Flickenland im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('nichts hängt: passendes Plättchen ist vorgewählt, Drehen überspringt Unpassendes, Hinweis ist sichtbar', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    // Start: Burg oben, sonst Wege – keine Wiesenkante. Hand: Wiese (passt nie), Weg nach unten (passt erst gedreht), Weg/Burg/Weg/Wiese
+    await stack(page, '1222', '0000', '0020', '2120');
+    await startGame(page);
+    await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
+    // Vorgewählt ist das erste Plättchen, das passt – gleich so gedreht, dass Felder leuchten
+    assert.equal(await page.locator('.fl-pick.sel').getAttribute('data-pick'), '1');
+    assert.match(await pickCode(page, 1) ?? '', /^0002/);
+    assert.ok(await page.locator('.fl-cell.ok').count() > 0);
+    assert.match(await page.textContent('.fl-hint') ?? '', /Tippe ein leuchtendes Feld an/);
+    // Das Wiesen-Plättchen ist als unpassend gekennzeichnet
+    assert.equal(await page.locator('.fl-pick.dead').count(), 1);
+    assert.equal(await page.locator('.fl-pick.dead .fl-dead').count(), 1);
+    assert.equal(await page.getAttribute('.fl-pick[data-pick="0"]', 'aria-label'), 'Plättchen 1 – passt gerade nirgends');
+    // Landschaft, Hand, Knöpfe und Hinweis sind am Handy ohne Scrollen zu sehen
+    const view = await page.evaluate(() => ({ y: window.scrollY, h: window.innerHeight,
+      hint: document.querySelector('.fl-hint')!.getBoundingClientRect().bottom, board: document.querySelector('#fl-board')!.getBoundingClientRect().top }));
+    assert.ok(view.y === 0 && view.board >= 0 && view.hint <= view.h, JSON.stringify(view));
+    // „Drehen“ überspringt die Drehung, die nirgends passt (Weg nach unten) – Knopf und Tipp aufs gewählte Plättchen
+    await page.click('#fl-rotate');
+    assert.match(await pickCode(page, 1) ?? '', /^2000/);
+    await page.click('.fl-pick[data-pick="1"]');
+    assert.match(await pickCode(page, 1) ?? '', /^0200/);
+    await page.click('#fl-rotate');
+    assert.match(await pickCode(page, 1) ?? '', /^0002/);
+    assert.ok(await page.locator('.fl-cell.ok').count() > 0);
+    // Das unpassende Plättchen lässt sich trotzdem antippen und sagt, was los ist
+    await page.click('.fl-pick[data-pick="0"]');
+    assert.equal(await page.locator('.fl-cell.ok').count(), 0);
+    assert.match(await page.textContent('.fl-hint') ?? '', /passt gerade nirgends – nimm ein anderes/);
+    assert.equal(await page.isDisabled('#fl-place'), true);
+    // Drittes Plättchen unter den Start: Dort passt es in zwei Drehungen – drehen geht auch in der Figurenwahl
+    await page.click('.fl-pick[data-pick="2"]');
+    await cell(page, BELOW).click();
+    assert.equal(await ghostCode(page, BELOW), await pickCode(page, 2));
+    await page.click('#fl-place');
+    await zoomed(page).waitFor();
+    const before = await page.locator('#fl-big .fl-tile').getAttribute('data-code');
+    await page.locator('#fl-zoomed .fl-spot').first().click();
+    assert.equal(await page.locator('.fl-spot.on').count(), 1);
+    await page.click('#fl-zturn');
+    const after = await page.locator('#fl-big .fl-tile').getAttribute('data-code');
+    assert.notEqual(after, before);
+    assert.equal(await page.locator('.fl-spot.on').count(), 0, 'nach dem Drehen ist die Figur wieder frei');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'fl-zturn');
+    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    await page.click('#fl-confirm');
+    await cell(page, BELOW).and(page.locator('.full')).waitFor();
+    assert.equal(await cell(page, BELOW).locator('.fl-tile').getAttribute('data-code'), after);
+    assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('gegen den Computer: er legt nach mir, dann bin ich wieder dran', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'solo', 'flickenland');
     await startGame(page);
     await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
-    // Ohne Figur legen: Feld antippen, „Legen“, „Ohne Figur“
+    // Ohne Figur legen: Feld antippen, „Legen“, „Ohne Figur legen“
     await cell(page, '1,0').click();
     await page.click('#fl-place');
     assert.deepEqual(await spotLabels(page), ['Figur auf die Wiese']);
-    await page.click('#fl-nofigure');
+    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    await page.click('#fl-confirm');
     await cell(page, '1,0').and(page.locator('.full')).waitFor();
     assert.equal(await cell(page, '1,0').locator('.pawn').count(), 0);
     await status(page).filter({ hasText: 'Robbi legt. Du bist dran.' }).waitFor();
@@ -206,6 +315,7 @@ describe('Flickenland im Browser', () => {
     await cell(anna, BELOW).click();
     await anna.click('#fl-place');
     await spot(anna, 'Wiese').click();
+    await anna.click('#fl-confirm');
     await cell(ben, BELOW).and(ben.locator('.full')).waitFor();
     await status(ben).filter({ hasText: 'Anna legt und setzt eine Figur. Du bist dran.' }).waitFor();
     await cell(ben, BELOW).locator('.pawn').waitFor();
@@ -225,6 +335,8 @@ describe('Flickenland im Browser', () => {
     // Annas Plättchen darüber ist angeschnitten mit ihrer Figur zu sehen
     assert.equal(await ben.locator('#fl-zoomed .fl-zcell:not(.main) .pawn').count(), 1);
     await spot(ben, 'Burg').click();
+    assert.equal((await ben.textContent('#fl-confirm'))?.trim(), 'Mit Figur legen');
+    await ben.click('#fl-confirm');
     await cell(anna, '0,2').locator('.pawn').waitFor();
     await cell(ben, '0,2').and(ben.locator('.full')).waitFor();
     const games = await Promise.all([anna, ben].map((p) =>
