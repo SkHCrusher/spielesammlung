@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import { cellsOf, type SchiffeGame } from '../../src/games/schiffe/game.js';
-import { addSeat, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { addSeat, browserName, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const game = async (page: Page) => (await serverRoom(page)).game as SchiffeGame;
@@ -48,10 +48,24 @@ async function mouseDrag(page: Page, from: [number, number], to: [number, number
   await page.mouse.up();
 }
 
-/** Zieht mit dem Finger (echte Touch-Ereignisse über das Chromium-Protokoll). */
+/** Zieht mit dem Finger (in Chromium echte Touch-Ereignisse über das Protokoll). */
 async function touchDrag(page: Page, from: [number, number], to: [number, number]) {
   const [sx, sy] = await middle(page, ...from);
   const [tx, ty] = await middle(page, ...to);
+  if (browserName !== 'chromium') {
+    // WebKit kennt das Protokoll nicht: dieselbe Geste als Zeiger-Ereignisse vom Typ „touch“
+    await page.evaluate(([x1, y1, x2, y2]) => {
+      const steps: [string, number, number][] = [['pointerdown', x1, y1]];
+      for (let i = 1; i <= 8; i++) steps.push(['pointermove', x1 + ((x2 - x1) * i) / 8, y1 + ((y2 - y1) * i) / 8]);
+      steps.push(['pointerup', x2, y2]);
+      for (const [type, x, y] of steps) {
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+        }));
+      }
+    }, [sx, sy, tx, ty]);
+    return;
+  }
   const cdp = await page.context().newCDPSession(page);
   const point = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y), id: 1 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(sx, sy) });
