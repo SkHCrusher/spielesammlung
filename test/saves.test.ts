@@ -226,7 +226,7 @@ describe('Spielstände: über den Server', () => {
     assert.deepEqual(resumed.game.players[resumed.game.seats[0].id].hands, []);
   });
 
-  test('Einundzwanzig: läuft die letzte Runde oder ist das Geld gesetzt, bleibt kein alter Stand liegen', async () => {
+  test('Einundzwanzig: läuft die letzte Runde, bleibt kein alter Stand liegen; alles gesetzt zählt als verloren', async () => {
     const { server, url } = await boot();
     const id = 'geraet-carla-einundzwanzig';
     const carla = await table(url, server, id, { name: 'Carla' });
@@ -234,11 +234,11 @@ describe('Spielstände: über den Server', () => {
     await carla.emit('game:start');
     await server.saves.flush();
     assert.equal((await carla.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '75 € · Runde 1');
-    // Alles gesetzt: ginge die Hand verloren, wäre Schluss → nichts zum Weiterspielen
+    // Alles gesetzt: Die begonnene Hand zählt als verloren – alleine geht es trotzdem weiter (neues Startgeld)
     carla.game.stackShoe(['10♠', '7♥', '9♦', 'K♣']);
     assert.equal((await carla.move('bet', { amount: 75 })).ok, true);
     await server.saves.flush();
-    assert.deepEqual(await carla.emit('save:info', { game: 'einundzwanzig' }), { ok: true, save: null });
+    assert.equal((await carla.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '0 € · Runde 2 (die begonnene Hand zählt als verloren)');
     // Gewonnen → es gibt wieder einen Stand
     assert.equal((await carla.move('stand')).ok, true);
     await carla.state((s) => s.game.stage === 'result');
