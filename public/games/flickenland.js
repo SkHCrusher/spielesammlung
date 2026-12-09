@@ -5,28 +5,41 @@
 (() => {
   const RULES = `
     <ul>
-      <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft – wer dabei die meisten Punkte sammelt, gewinnt.</li>
-      <li><b>Plättchen:</b> Jede Kante zeigt <b>Wiese</b>, <b>Wald</b>, <b>Wasser</b> oder <b>Dorf</b>. Du hast immer drei auf der Hand.</li>
+      <li><b>Ziel:</b> Gemeinsam wächst eine Landschaft – wer mit seinen Figuren die meisten Punkte holt, gewinnt.</li>
+      <li><b>Plättchen:</b> Jede Kante zeigt <b>Wiese</b>, <b>Burg</b> oder einen <b>Weg</b>. Du hast immer drei auf der Hand.
+        Bäume, Teiche und Blumen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
-      <li><b>Punkte:</b> Für jedes Gebiet, das dein Plättchen vergrößert, bekommst du so viele Punkte, wie es jetzt Plättchen hat.
-        <b>Dörfer zählen doppelt.</b></li>
-      <li><b>Abschließen:</b> Hat ein Gebiet danach keine offene Kante mehr, zählt es noch einmal doppelt. Der Spielfeldrand schließt ab.</li>
-      <li><b>Zusammenhang:</b> Das Gelände in der Mitte verbindet seine Kanten. Anderes Gelände hängt nur über Eck zusammen –
-        gegenüberliegende Kanten sind dann zwei getrennte Gebiete.</li>
+      <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
+        auf die Wiese oder ins Kloster. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+      <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
+      <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
+      <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
+      <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
+        bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
+      <li><b>Am Schluss</b> zählt auch Unfertiges: Wege 1 Punkt je Plättchen, offene Burgen nur 1 Punkt je Plättchen und Turm,
+        Klöster 1 Punkt für sich und jedes Plättchen drumherum, Wiesen 1 Punkt je zwei Plättchen.</li>
       <li><b>Nichts passt?</b> Dann wird deine Hand automatisch getauscht.</li>
-      <li><b>Ende:</b> Wenn alle ihre Plättchen gelegt haben oder das Feld voll ist.</li>
+      <li><b>Ende:</b> Wenn alle ihre Plättchen gelegt haben.</li>
     </ul>`;
 
   const TEMPLATE = `
     <div class="fl-layout">
       <div class="fl-players" id="fl-players"></div>
       <p class="fl-status" id="fl-status" role="status"></p>
-      <div class="fl-board" id="fl-board"></div>
+      <div class="fl-frame">
+        <div class="fl-board" id="fl-board"><div class="fl-map" id="fl-map"></div></div>
+        <button type="button" class="chip fl-zoom" id="fl-zoom" hidden></button>
+      </div>
       <div class="fl-hand" id="fl-hand"></div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const NAMES = ['Wiese', 'Wald', 'Wasser', 'Dorf'];
+  const NAMES = ['Wiese', 'Burg', 'Weg', 'Kloster'];
+  const SIDES = ['oben', 'rechts', 'unten', 'links'];
+  /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
+  const NEAR = 46;
+  let overview = false;
+  let revealKey = null;
   let app;
   let game;
   /** Auswahl für den laufenden Zug */
@@ -34,6 +47,8 @@
   let selected = 0;
   let turns = [0, 0, 0];
   let target = null;
+  /** Gewählte Stelle für die Figur (Kantengruppe, -1 = Kloster) oder null = ohne Figur */
+  let figure = null;
   let lastSeq = null;
   let freshUntil = 0;
   let finishAt = 0;
@@ -41,13 +56,112 @@
   const $ = (id) => document.getElementById(id);
   const esc = (value) => app.esc(value);
 
-  /** Dreht die Kanten eines Plättchens (fünf Ziffern: vier Kanten + Mitte) im Uhrzeigersinn. */
-  const turned = (code, n) => [0, 1, 2, 3].map((i) => code[(i - n + 8) % 4]).join('') + code[4];
+  /** Dreht die Kanten eines Plättchens (vier Kanten + Mitte + Zusatz) im Uhrzeigersinn. */
+  const turned = (code, n) => [0, 1, 2, 3].map((i) => code[(i - n + 8) % 4]).join('') + code.slice(4);
 
-  function tile(code, extra = '') {
-    const label = `Oben ${NAMES[code[0]]}, rechts ${NAMES[code[1]]}, unten ${NAMES[code[2]]}, links ${NAMES[code[3]]}`;
-    return `<span class="fl-tile ${extra}" role="img" aria-label="${label}"
-      style="--n:var(--fl-${code[0]});--e:var(--fl-${code[1]});--s:var(--fl-${code[2]});--w:var(--fl-${code[3]});--m:var(--fl-${code[4]})"><i class="t${code[4]}"></i></span>`;
+  /** Punkt aus der Sicht der oberen Kante auf die Kante `side` drehen (0 oben, 1 rechts, 2 unten, 3 links). */
+  const spin = (x, y, side) => [[x, y], [100 - y, x], [100 - x, 100 - y], [y, 100 - x]][side];
+  const tree = ([x, y]) => `<circle class="tree" cx="${x}" cy="${y}" r="7"/><circle class="tree-hi" cx="${x - 2}" cy="${y - 2.5}" r="2.8"/>`;
+  const pond = ([x, y]) => `<ellipse class="pond" cx="${x}" cy="${y}" rx="10" ry="6.5"/><path class="wave" d="M${x - 5},${y} q2.5,-3 5,0 t5,0"/>`;
+  const flowers = ([x, y]) => [[-5, 2], [1, -4], [6, 3]].map(([dx, dy], n) => `<circle class="bloom b${n}" cx="${x + dx}" cy="${y + dy}" r="2.2"/>`).join('');
+  const house = ([x, y], k = 1) => `<rect class="wall" x="${x - 6 * k}" y="${y - 2 * k}" width="${12 * k}" height="${8 * k}"/>`
+    + `<path class="roof" d="M${x - 8.5 * k},${y - 1.5 * k} L${x},${y - 9.5 * k} L${x + 8.5 * k},${y - 1.5 * k}Z"/>`;
+  const tower = ([x, y]) => `<path class="stone" d="M${x - 8},${y + 10} V${y - 9} h4 v3.5 h4 v-3.5 h4 v3.5 h4 V${y + 10}Z"/>`
+    + `<rect class="gate" x="${x - 2.5}" y="${y + 2}" width="5" height="8" rx="2.5"/>`
+    + `<path class="pole" d="M${x},${y - 9} V${y - 22}"/><path class="banner" d="M${x},${y - 22} l11,3.5 l-11,3.5Z"/>`;
+  const cloister = ([x, y]) => `<rect class="wall" x="${x - 17}" y="${y - 4}" width="24" height="17"/>`
+    + `<path class="abbey" d="M${x - 20},${y - 3} L${x - 5},${y - 15} L${x + 10},${y - 3}Z"/>`
+    + `<rect class="wall" x="${x + 5}" y="${y - 14}" width="12" height="27"/><path class="abbey" d="M${x + 3},${y - 13} L${x + 11},${y - 25} L${x + 19},${y - 13}Z"/>`
+    + `<path class="pole" d="M${x + 11},${y - 25} v-7 m-3,2.5 h6"/><rect class="gate" x="${x - 8}" y="${y + 4}" width="6" height="9" rx="3"/>`;
+  /** Spielfigur in der Farbe ihres Platzes. */
+  const pawn = ([x, y], color, extra = '') => `<g class="pawn ${extra}" style="--c:${color}"><path d="M${x - 9},${y + 11} Q${x - 9},${y - 1} ${x - 3.5},${y - 3} `
+    + `A6.5,6.5 0 1 1 ${x + 3.5},${y - 3} Q${x + 9},${y - 1} ${x + 9},${y + 11}Z"/></g>`;
+  /** Wo eine Figur auf dem Plättchen steht: Mitte (-1) oder an einer Kante. */
+  const stand = (side) => (side < 0 ? [50, 52] : spin(50, 21, side));
+
+  /** Kleine Zufallszahl aus einem Text – dieselbe Verzierung für dasselbe Plättchen, egal wie es gedreht ist. */
+  function hash(text) {
+    let h = 7;
+    for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    return h;
+  }
+
+  /** Zeichnet ein Plättchen (vier Kanten + Mitte + Zusatz) als kleines Landschaftsbild; `over` kommt obendrauf. */
+  function picture(code, over = '') {
+    const edges = [...code.slice(0, 4)].map(Number);
+    const center = Number(code[4]);
+    let out = '<rect class="t0" width="100" height="100"/>';
+
+    // Burg: von jeder Burgkante wölbt sich die Mauer ins Plättchen; über Eck und durch die Mitte verbunden
+    const castle = [0, 1, 2, 3].filter((i) => edges[i] === 1);
+    if (castle.length) {
+      const deep = center === 1;
+      let shapes = '';
+      if (castle.length === 4) shapes = '<rect x="-6" y="-6" width="112" height="112"/>';
+      else {
+        for (const i of castle) {
+          shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L100,-6 L100,0 Q50,${deep ? 108 : 66} 0,0Z"/>`;
+          if (edges[(i + 1) % 4] === 1) shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L106,-6 L106,100 L100,100 Q${deep ? '38,62' : '58,42'} 0,0Z"/>`;
+        }
+        if (deep) shapes += '<circle cx="50" cy="50" r="24"/>';
+      }
+      // erst die Mauer (dicker Rand), darüber die Fläche – so bleibt nur der äußere Umriss als Mauer stehen
+      out += `<g class="rampart">${shapes}</g><g class="t1">${shapes}</g>`;
+    }
+
+    // Wege: von der Kantenmitte zur Mitte; über Eck als Bogen; sonst endet der Weg auf einem Platz
+    const roads = [0, 1, 2, 3].filter((i) => edges[i] === 2);
+    let road = '';
+    let ends = '';
+    const line = (i, to) => {
+      const [x1, y1] = spin(50, 0, i);
+      const [x2, y2] = spin(50, to, i);
+      road += `M${x1},${y1} L${x2},${y2}`;
+    };
+    const bend = (i) => {
+      const [x1, y1] = spin(50, 0, i);
+      const [x2, y2] = spin(100, 50, i);
+      const [cx, cy] = spin(54, 46, i);
+      road += `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+    };
+    if (roads.length === 2 && (roads[1] - roads[0]) % 2 === 1) bend(roads[0] === 0 && roads[1] === 3 ? 3 : roads[0]);
+    else if (center === 2) {
+      for (const i of roads) line(i, 50);
+      if (roads.length > 2) ends += '<circle class="plaza" cx="50" cy="50" r="9"/>';
+    } else {
+      for (const i of roads) {
+        if (edges[(i + 1) % 4] === 2) bend(i);
+        else if (edges[(i + 3) % 4] !== 2) {
+          line(i, code[5] === 'K' ? 40 : 30);
+          if (center === 0 && code[5] !== 'K') ends += `<circle class="plaza" cx="${spin(50, 31, i)[0]}" cy="${spin(50, 31, i)[1]}" r="7"/>`;
+        }
+      }
+    }
+    if (road) out += `<path class="road-rim" d="${road}"/><path class="road" d="${road}"/>${ends}`;
+
+    // Häuser und Turm in der Burg
+    for (const i of castle) out += house(spin(34, 15, i)) + house(spin(66, 14, i));
+    if (code[5] === 'T') out += tower([50, 54]);
+
+    // Verzierung der Wiese: in den Ecken zwischen zwei Wiesenkanten, je Plättchen immer gleich
+    const turnsOf = [0, 1, 2, 3].map((n) => [0, 1, 2, 3].map((i) => edges[(i + n) % 4]).join(''));
+    const base = Math.min(...turnsOf.map(Number));
+    const shift = turnsOf.findIndex((t) => Number(t) === base);
+    for (let i = 0; i < 4; i++) {
+      if (edges[i] !== 0 || edges[(i + 3) % 4] !== 0) continue;
+      const roll = hash(`${base}:${(i - shift + 4) % 4}`) % 10;
+      const spot = spin(15, 15, i);
+      out += roll < 3 ? tree(spot) : roll < 5 ? tree(spin(11, 17, i)) + tree(spin(22, 11, i)) : roll === 5 ? pond(spot) : roll === 6 ? flowers(spot) : '';
+    }
+    if (code[5] === 'K') out += cloister([50, 52]);
+    else if (center === 0 && !roads.length && castle.length < 2) out += hash(`${base}:m`) % 2 ? pond([50, 54]) : tree([44, 52]) + tree([57, 56]) + tree([50, 44]);
+    return `<svg class="fl-svg" viewBox="0 0 100 100" aria-hidden="true">${out}${over}</svg>`;
+  }
+
+  function tile(code, extra = '', over = '') {
+    const label = `Oben ${NAMES[code[0]]}, rechts ${NAMES[code[1]]}, unten ${NAMES[code[2]]}, links ${NAMES[code[3]]}`
+      + (code[5] === 'K' ? ', mit Kloster' : code[5] === 'T' ? ', mit Turm' : '');
+    return `<span class="fl-tile ${extra}" role="img" aria-label="${label}" data-code="${code}">${picture(code, over)}</span>`;
   }
 
   /** Wessen Hand dieses Gerät zeigt: wer dran ist (falls er hier sitzt), sonst der eigene Platz. */
@@ -59,49 +173,89 @@
   const myTurn = () => game.phase === 'playing' && app.canAct();
   const options = () => (myTurn() ? game.options?.[selected]?.[turns[selected]] ?? {} : {});
 
+  /** „3 Punkte“ */
+  const pts = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`;
+  /** Wertungen als Text: „Anna +6 (Burg)“ */
+  const gainsText = (gains) => gains.map((g) => `${esc(app.seatName(g.seatId))} +${g.points} (${NAMES[g.kind]})`).join(', ');
+  /** Beschriftung einer Stelle für die Figur; die Kante steht nur dabei, wenn es das Gelände mehrfach gibt. */
+  function spotLabel(spot, all) {
+    const twice = all.filter((other) => other[1] === spot[1]).length > 1;
+    return NAMES[spot[1]] + (twice && spot[2] >= 0 ? ` ${SIDES[spot[2]]}` : '');
+  }
+
   function draw() {
     if (!game?.board.length) return;
     const over = game.phase === 'finished';
     const act = myTurn();
     const open = options();
     if (target !== null && !(target in open)) target = null;
+    const spots = target === null ? [] : open[target];
+    if (figure !== null && !spots.some((spot) => spot[0] === figure)) figure = null;
+    const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
     const fresh = move && Date.now() < freshUntil ? move.cell : null;
 
     $('fl-players').innerHTML = game.seats.map((seat) => `
-      <div class="fl-player ${seat.id === game.currentSeatId ? 'on' : ''}" data-seat="${seat.id}">
+      <div class="fl-player ${seat.id === game.currentSeatId ? 'on' : ''}" data-seat="${seat.id}" style="--c:${app.seatColor(seat.id)}">
         ${app.avatar(seat, 'sm')}<span class="fl-pname">${esc(seat.name)}</span>
-        <b>${game.scores[seat.id]}</b><small title="Plättchen übrig">${game.turnsLeft[seat.id]}×</small>
+        <b>${game.scores[seat.id]}</b>
+        <small title="Plättchen übrig">${game.turnsLeft[seat.id]}×</small>
+        <small class="fl-figs" title="Figuren frei" aria-label="${game.figuresLeft[seat.id]} Figuren frei">${'<i></i>'.repeat(game.figuresLeft[seat.id])}</small>
       </div>`).join('');
 
     let status = '';
     if (move) {
       const who = esc(app.seatName(move.seatId));
       status = move.cell === null ? `${who} setzt aus – nichts passte. `
-        : `${who}: +${move.points} ${move.points === 1 ? 'Punkt' : 'Punkte'}${move.closed ? ' – Gebiet abgeschlossen!' : ''} · `;
+        : move.gains.length ? `Gewertet: ${gainsText(move.gains)} · `
+        : `${who} legt${move.figure ? ' und setzt eine Figur' : ''}. `;
     }
-    if (over) status = 'Die Landschaft ist fertig.';
+    if (over) status = game.finale.length ? `Schlusswertung: ${gainsText(game.finale)}` : 'Die Landschaft ist fertig.';
     else if (act) status += app.sharedDevice() ? `${esc(app.seatName(game.currentSeatId))} ist dran.` : 'Du bist dran.';
     else status += `${esc(app.seatName(game.currentSeatId))} ist dran.`;
     $('fl-status').innerHTML = status;
 
     const chosen = act && hand ? turned(game.hands[hand.id][selected], turns[selected]) : null;
-    $('fl-board').style.setProperty('--size', game.size);
-    $('fl-board').innerHTML = game.board.map((code, cell) => {
-      const x = cell % game.size;
-      const y = Math.floor(cell / game.size);
-      const place = `${'ABCDEFGHI'[x]}${y + 1}`;
-      if (code) {
-        const plus = cell === fresh ? `<em class="fl-plus">+${move.points}</em>` : '';
-        return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}">${tile(code)}${plus}</div>`;
-      }
-      if (cell in open) {
-        const ghost = cell === target ? tile(chosen, 'ghost') : '';
-        return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" aria-label="${place}: hier anlegen">${ghost}</button>`;
-      }
-      return `<div class="fl-cell" data-cell="${cell}"></div>`;
+    // Ausschnitt: alle Plättchen plus ein Feld Rand ringsum
+    const xs = game.board.map((t) => t[0]);
+    const ys = game.board.map((t) => t[1]);
+    const minX = Math.min(...xs) - 1;
+    const minY = Math.min(...ys) - 1;
+    const cols = Math.max(...xs) + 1 - minX + 1;
+    const rows = Math.max(...ys) + 1 - minY + 1;
+    const board = $('fl-board');
+    const room = (board.clientWidth || 340) - 16;
+    const fit = Math.floor(Math.min(room / cols, ((board.clientHeight || 340) - 16) / rows)) - 2;
+    const cellSize = Math.min(72, overview ? Math.max(12, fit) : Math.max(NEAR, fit));
+    $('fl-zoom').hidden = fit >= NEAR;
+    $('fl-zoom').textContent = overview ? 'Nah ran' : 'Übersicht';
+    const where = (x, y) => `grid-column:${x - minX + 1};grid-row:${y - minY + 1}`;
+    const map = $('fl-map');
+    map.style.setProperty('--cell', `${cellSize}px`);
+    map.style.gridTemplateColumns = `repeat(${cols}, var(--cell))`;
+    map.style.gridTemplateRows = `repeat(${rows}, var(--cell))`;
+    map.innerHTML = game.board.map(([x, y, code]) => {
+      const cell = `${x},${y}`;
+      const sum = cell === fresh ? move.gains.reduce((total, g) => total + g.points, 0) : 0;
+      const plus = sum ? `<em class="fl-plus">+${sum}</em>` : '';
+      return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${plus}</div>`;
+    }).join('') + Object.keys(open).map((cell) => {
+      const [x, y] = cell.split(',').map(Number);
+      const mine = cell === target && figure !== null ? pawn(stand(spots.find((spot) => spot[0] === figure)[2]), app.seatColor(game.currentSeatId), 'new') : '';
+      const ghost = cell === target ? tile(chosen, 'ghost', mine) : '';
+      return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="Hier anlegen">${ghost}</button>`;
     }).join('');
+    // Nach einem Zug das neue Plättchen in den Blick holen (nicht bei jedem Drehen – wer scrollt, behält seinen Ausschnitt)
+    const key = `${turnKey}:${overview}`;
+    if (key !== revealKey) {
+      revealKey = key;
+      const focus = map.querySelector('.fl-cell.fresh') ?? map.querySelector('.fl-cell.ok') ?? map.querySelector('.fl-cell.full');
+      if (focus) {
+        board.scrollLeft = map.offsetLeft + focus.offsetLeft + focus.offsetWidth / 2 - board.clientWidth / 2;
+        board.scrollTop = map.offsetTop + focus.offsetTop + focus.offsetHeight / 2 - board.clientHeight / 2;
+      }
+    }
 
     if (!hand || over) {
       $('fl-hand').innerHTML = '';
@@ -110,7 +264,7 @@
     const codes = game.hands[hand.id];
     const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
-      : target !== null ? ''
+      : target !== null ? (spots.length ? '' : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
       : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
       : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
@@ -121,8 +275,12 @@
       </div>
       <div class="fl-buttons">
         <button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
-        <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>${target === null ? 'Legen' : `Legen · +${open[target]}`}</button>
+        <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>${figure === null ? 'Legen' : 'Legen mit Figur'}</button>
       </div>
+      ${spots.length ? `<div class="fl-spots" role="group" aria-label="Figur setzen">
+        <button type="button" class="chip ${figure === null ? 'on' : ''}" data-spot="">Ohne Figur</button>
+        ${spots.map((spot) => `<button type="button" class="chip ${figure === spot[0] ? 'on' : ''}" data-spot="${spot[0]}">${spotLabel(spot, spots)}</button>`).join('')}
+      </div>` : ''}
       <p class="hint fl-hint">${hint}</p>`;
   }
 
@@ -136,7 +294,12 @@
       if (!game) return;
       const cell = event.target.closest('.fl-cell.ok');
       if (cell) {
-        target = Number(cell.dataset.cell);
+        target = cell.dataset.cell;
+        return draw();
+      }
+      const chip = event.target.closest('[data-spot]');
+      if (chip) {
+        figure = chip.dataset.spot === '' ? null : Number(chip.dataset.spot);
         return draw();
       }
       const pick = event.target.closest('.fl-pick');
@@ -147,8 +310,12 @@
         return draw();
       }
       if (event.target.closest('#fl-rotate')) return rotate();
+      if (event.target.closest('#fl-zoom')) {
+        overview = !overview;
+        return draw();
+      }
       if (event.target.closest('#fl-place') && target !== null) {
-        app.move('place', { tile: selected, rotation: turns[selected], cell: target });
+        app.move('place', { tile: selected, rotation: turns[selected], cell: target, figure });
       }
     });
   }
@@ -156,19 +323,20 @@
   Sammlung.registerGame({
     id: 'flickenland',
     title: 'Flickenland',
-    art: '<span class="fl-art"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></span>',
+    art: `<span class="fl-art">${['02202-', '11001T', '00000K', '00210-'].map((code) => `<i>${picture(code)}</i>`).join('')}</span>`,
     rules: RULES,
     unit: 'Punkte',
     soloHint: 'Du allein – wie viele Punkte holst du aus der Landschaft?',
     modeTexts: {
       alone: { text: 'Du allein auf Punktejagd – in aller Ruhe.' },
-      solo: { text: 'Du gegen Computer-Gegner, die jeden Punkt mitnehmen.' },
+      solo: { text: 'Du gegen Computer-Gegner, die dir Burgen und Wege streitig machen.' },
     },
 
     mount(root, appRef) {
       app = appRef;
       root.innerHTML = TEMPLATE;
       bind(root);
+      window.addEventListener('resize', () => game && document.body.contains($('fl-map')) && draw());
     },
 
     render(state, appRef) {
@@ -181,6 +349,7 @@
         selected = 0;
         turns = [0, 0, 0];
         target = null;
+        figure = null;
       }
       if (seq !== lastSeq) {
         if (seq !== null && lastSeq !== undefined) freshUntil = Date.now() + 1300;
@@ -198,6 +367,8 @@
     reset() {
       game = null;
       turnKey = null;
+      revealKey = null;
+      overview = false;
       lastSeq = null;
       target = null;
       finishAt = 0;

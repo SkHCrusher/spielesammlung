@@ -1,4 +1,4 @@
-// Browser-Tests für „Flickenland“: Plättchen wählen, drehen, anlegen, Punkte, Computer, Ergebnis.
+// Browser-Tests für „Flickenland“: Plättchen wählen, drehen, anlegen, Figuren, Wertung, Computer, Ergebnis.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -7,11 +7,11 @@ import type { FlickenlandGame } from '../../src/games/flickenland/game.js';
 import { addSeat, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
-const cell = (page: Page, index: number) => page.locator(`.fl-cell[data-cell="${index}"]`);
+const cell = (page: Page, where: string) => page.locator(`.fl-cell[data-cell="${where}"]`);
 const status = (page: Page) => page.locator('#fl-status');
 const player = (page: Page, name: string) => page.locator('.fl-player', { hasText: name });
-const CENTER = 40;
-const BELOW = 49;
+const BELOW = '0,1';
+const spot = (page: Page, name: string) => page.locator('.fl-spots .chip', { hasText: name });
 
 /** Startplättchen und Hände vorgeben (vor dem Start). Ohne Vorgabe sind im Test alle Plättchen Wiese. */
 async function stack(page: Page, ...codes: string[]) {
@@ -30,7 +30,7 @@ async function placeAnywhere(page: Page) {
 }
 
 describe('Flickenland im Browser', () => {
-  test('alleine: wählen, drehen, anlegen – Punkte und Ergebnis', async () => {
+  test('alleine: wählen, drehen, anlegen, Figur setzen – Wertung und Ergebnis', async () => {
     const page = await phone();
     await page.goto(env.url);
     await page.click('#shelf .box[data-game="flickenland"]');
@@ -40,50 +40,67 @@ describe('Flickenland im Browser', () => {
     assert.equal(await page.textContent('#lobby-settings .on'), '12');
     await page.click('[data-setting="plaettchen"][data-value="8"]');
     await page.locator('#lobby-settings .on', { hasText: '8' }).waitFor();
-    // Start: Wiese mit Dorf unten. Hand: Dorf-Abschluss (zeigt erst nach links), Wald, Wiese
-    await stack(page, '0030', '0003', '1111', '0000');
+    // Start: Wiese mit Burg unten. Hand: Burg-Abschluss (zeigt erst nach links), nur Wege, Wiese
+    await stack(page, '0010', '0001', '2222', '0000');
     await startGame(page);
 
     await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
     assert.equal(await page.locator('.fl-pick').count(), 3);
     assert.equal(await page.isDisabled('#fl-place'), true);
+    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 5);
     await noHorizontalOverflow(page);
-    // Das Brett ist quadratisch und passt in die Breite
+    // Die Landschaft passt in die Breite
     const board = await page.locator('#fl-board').boundingBox();
-    assert.ok(board && Math.abs(board.width - board.height) < 2 && board.width <= 390, JSON.stringify(board));
+    assert.ok(board && board.width <= 390 && board.height >= 240 && board.height <= board.width, JSON.stringify(board));
 
-    // So herum passt das Dorf nicht unter den Start, wohl aber links und oben (Wiese an Wiese)
+    // So herum passt die Burg nicht unter den Start, wohl aber links und oben (Wiese an Wiese)
     assert.equal(await cell(page, BELOW).and(page.locator('.ok')).count(), 0);
     assert.equal(await page.locator('.fl-cell.ok').count(), 2);
-    // Wald passt nirgends
+    // Das Wege-Plättchen passt nirgends
     await page.click('.fl-pick[data-pick="1"]');
     assert.equal(await page.locator('.fl-cell.ok').count(), 0);
     assert.match(await page.textContent('.fl-hint') ?? '', /passt gerade nirgends/);
-    // Zurück zum Dorf: einmal drehen (antippen des gewählten Plättchens) → Dorf zeigt nach oben
+    // Zurück zur Burg: einmal drehen (antippen des gewählten Plättchens) → Burg zeigt nach oben
     await page.click('.fl-pick[data-pick="0"]');
     await page.click('.fl-pick[data-pick="0"]');
     await cell(page, BELOW).and(page.locator('.ok')).waitFor();
     await cell(page, BELOW).click();
     await cell(page, BELOW).locator('.fl-tile.ghost').waitFor();
-    assert.equal(await page.textContent('#fl-place'), 'Legen · +8');
+    // Figur: ohne, in die Burg oder auf die Wiese
+    assert.deepEqual(await page.locator('.fl-spots .chip').allTextContents(), ['Ohne Figur', 'Burg', 'Wiese']);
+    assert.equal(await page.textContent('#fl-place'), 'Legen');
+    await spot(page, 'Burg').click();
+    await cell(page, BELOW).locator('.pawn.new').waitFor();
+    assert.equal(await page.textContent('#fl-place'), 'Legen mit Figur');
     await page.click('#fl-place');
-    await status(page).filter({ hasText: 'Anna: +8 Punkte – Gebiet abgeschlossen!' }).waitFor();
+    // Burg aus zwei Plättchen geschlossen: 4 Punkte, die Figur ist wieder da
+    await status(page).filter({ hasText: 'Gewertet: Anna +4 (Burg)' }).waitFor();
     await cell(page, BELOW).and(page.locator('.full')).waitFor();
-    assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
-    assert.equal(await player(page, 'Anna').locator('small').textContent(), '7×');
+    assert.equal(await player(page, 'Anna').locator('b').textContent(), '4');
+    assert.equal(await player(page, 'Anna').locator('small').first().textContent(), '7×');
+    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 5);
+    assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
     // Der Server hat das gedrehte Plättchen gespeichert
     const game = (await serverRoom(page)).game as FlickenlandGame;
-    assert.equal(game.view(new Set()).board[BELOW], '30000');
+    assert.deepEqual(game.view(new Set()).board[1], [0, 1, '10000-']);
 
-    // Rest der Partie: Hand wird getauscht, wenn nichts passt; am Ende das Ergebnis
-    for (let i = 0; i < 7; i++) {
-      await page.locator('.fl-cell.ok').first().waitFor();
-      await placeAnywhere(page);
-      await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 3);
+    // Nächstes Plättchen mit Figur auf die Wiese: sie bleibt bis zum Schluss stehen
+    await page.locator('.fl-cell.ok').first().click();
+    await spot(page, 'Wiese').click();
+    await page.click('#fl-place');
+    await page.locator('.fl-cell.full .pawn').waitFor();
+    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 4);
+    // Rest der Partie; die Wiese ist jetzt besetzt, es gibt nichts mehr zu setzen
+    for (let i = 0; i < 6; i++) {
+      await page.locator('.fl-cell.ok').first().click();
+      assert.equal(await page.locator('.fl-spots').count(), 0);
+      await page.click('#fl-place');
+      await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 4);
     }
+    // Schlusswertung: Wiese aus neun Plättchen → 4 Punkte, zusammen 8
     await page.locator('#finish-dialog[open]').waitFor();
-    assert.match(await page.textContent('#winner-line') ?? '', /Punkte!/);
+    assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
     assert.deepEqual(page.errors, []);
   });
 
@@ -92,19 +109,16 @@ describe('Flickenland im Browser', () => {
     await createRoom(page, 'Anna', 'solo', 'flickenland');
     await startGame(page);
     await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
-    await cell(page, CENTER + 1).click();
-    assert.equal(await page.textContent('#fl-place'), 'Legen · +2');
+    await cell(page, '1,0').click();
     await page.click('#fl-place');
-    // Der Computer nimmt die meisten Punkte: drei Wiesen
-    await status(page).filter({ hasText: 'Robbi: +3 Punkte · Du bist dran.' }).waitFor();
+    await status(page).filter({ hasText: 'Robbi legt. Du bist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-cell.full').count(), 3);
-    assert.equal(await player(page, 'Robbi').locator('b').textContent(), '3');
     assert.equal(await page.locator('.fl-player.on .fl-pname').textContent(), 'Anna');
     await noHorizontalOverflow(page);
     assert.deepEqual(page.errors, []);
   });
 
-  test('online: nur wer dran ist, kann legen; alle sehen dieselbe Landschaft', async () => {
+  test('online: nur wer dran ist, kann legen; alle sehen Landschaft und Figuren', async () => {
     const anna = await phone();
     const ben = await phone(devices['Pixel 7']);
     await createRoom(anna, 'Anna', 'online', 'flickenland');
@@ -124,20 +138,27 @@ describe('Flickenland im Browser', () => {
     assert.equal(await ben.isDisabled('#fl-rotate'), true);
 
     await cell(anna, BELOW).click();
+    await spot(anna, 'Wiese').click();
     await anna.click('#fl-place');
     await cell(ben, BELOW).and(ben.locator('.full')).waitFor();
-    await status(ben).filter({ hasText: 'Anna: +2 Punkte · Du bist dran.' }).waitFor();
+    await status(ben).filter({ hasText: 'Anna legt und setzt eine Figur. Du bist dran.' }).waitFor();
+    await cell(ben, BELOW).locator('.pawn').waitFor();
     await status(anna).filter({ hasText: 'Ben ist dran.' }).waitFor();
     assert.equal(await anna.locator('.fl-cell.ok').count(), 0);
 
-    // Ben legt sein Wald-Plättchen (Wiese oben) unter Annas
-    await cell(ben, BELOW + 9).click();
+    // Ben legt sein Burg-Plättchen (Wiese oben) unter Annas: Die Wiese gehört schon Anna, frei ist nur die Burg
+    await cell(ben, '0,2').click();
+    assert.deepEqual(await ben.locator('.fl-spots .chip').allTextContents(), ['Ohne Figur', 'Burg']);
+    await spot(ben, 'Burg').click();
     await ben.click('#fl-place');
-    await cell(anna, BELOW + 9).and(anna.locator('.full')).waitFor();
-    const boards = await Promise.all([anna, ben].map((p) =>
-      p.evaluate(() => (window as unknown as { Sammlung: { room: { game: { board: unknown[] } } } }).Sammlung.room.game.board)));
-    assert.deepEqual(boards[0], boards[1]);
-    assert.equal(boards[0][BELOW + 9], '01111');
+    await cell(anna, '0,2').locator('.pawn').waitFor();
+    await cell(ben, '0,2').and(ben.locator('.full')).waitFor();
+    const games = await Promise.all([anna, ben].map((p) =>
+      p.evaluate(() => (window as unknown as { Sammlung: { room: { game: { board: unknown[]; figures: unknown[] } } } }).Sammlung.room.game)));
+    assert.deepEqual(games[0].board, games[1].board);
+    assert.deepEqual(games[0].board[2], [0, 2, '01111-']);
+    assert.equal(games[0].figures.length, 2);
+    assert.deepEqual(games[0].figures, games[1].figures);
     assert.deepEqual(anna.errors, []);
     assert.deepEqual(ben.errors, []);
   });
@@ -149,10 +170,10 @@ describe('Flickenland im Browser', () => {
     await stack(page, '0000', '0000', '0000', '0000', '0111', '0111', '0111');
     await startGame(page);
     await status(page).filter({ hasText: 'Anna ist dran.' }).waitFor();
-    assert.equal(await page.locator('.fl-pick .fl-tile[style*="--e:var(--fl-1)"]').count(), 0, 'Annas Hand: nur Wiese');
+    assert.equal(await page.locator('.fl-pick .fl-tile[data-code="00000-"]').count(), 3, 'Annas Hand: nur Wiese');
     await placeAnywhere(page);
     await status(page).filter({ hasText: 'Ben ist dran.' }).waitFor();
-    assert.equal(await page.locator('.fl-pick .fl-tile[style*="--e:var(--fl-1)"]').count(), 3, 'Bens Hand: Wald');
+    assert.equal(await page.locator('.fl-pick .fl-tile[data-code="01111-"]').count(), 3, 'Bens Hand: Burg');
     await noHorizontalOverflow(page);
     const board = await page.locator('#fl-board').boundingBox();
     assert.ok(board && board.width <= 561 && board.y + board.height < 800, JSON.stringify(board));

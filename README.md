@@ -82,13 +82,18 @@ Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an ein
 
 Eigenes Legespiel für 1–6 Personen in allen Spielarten.
 
-- Plättchen mit vier Kanten (Wiese, Wald, Wasser, Dorf); jede Person hat drei auf der Hand.
-- Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen (Feld 9 × 9).
-- Punkte: je vergrößertem Gebiet dessen Größe in Plättchen; Dörfer doppelt, abgeschlossene Gebiete
-  noch einmal doppelt. Der Spielfeldrand schließt ab.
+- Plättchen mit vier Kanten (Wiese, Burg, Weg), manche mit Turm oder Kloster; drei auf der Hand.
+- Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen. Die Landschaft
+  wächst frei in alle Richtungen.
+- Danach darf eine der fünf eigenen Figuren auf das gelegte Plättchen (Burg, Weg, Wiese, Kloster),
+  wenn in dem Gebiet noch keine steht.
+- Sofort gewertet: geschlossener Weg 1 Punkt je Plättchen; geschlossene Burg 2 je Plättchen und 2 je
+  Turm; rundum umbautes Kloster 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
+- Schlusswertung: Weg 1 je Plättchen, offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn,
+  Wiese 1 je zwei Plättchen.
 - Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12 oder 16 Plättchen je Person.
-- Der Server liefert für die Person am Zug alle erlaubten Felder samt Punkten (`options`); der
-  Client rechnet keine Regeln.
+- Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
+  (`options`); der Client rechnet keine Regeln.
 
 ## Entwickeln
     npm install
