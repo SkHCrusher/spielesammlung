@@ -98,6 +98,8 @@ export function layoutTests(title: string, deviceNames: readonly string[]) {
       assert.deepEqual(outerGlow, [], 'äußerer Schein in der Spielerleiste wird abgeschnitten');
 
       await roll(page, [6, 6, 6, 2, 3]);
+      // Die Würfel landen mit einer kurzen Animation – erst danach stimmen Größe und Lage (Safari ist da langsamer)
+      await page.waitForFunction(() => [...document.querySelectorAll('#dice .die')].every((el) => el.getAnimations().length === 0));
       await noHorizontalOverflow(page, 'Spiel');
       const dieSize = await page.$eval('#dice .die', (el) => el.getBoundingClientRect().width);
       assert.ok(dieSize >= 44, `Würfel zu klein zum Antippen (${dieSize}px)`);
