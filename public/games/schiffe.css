@@ -19,7 +19,7 @@
   transform: rotate(-5deg);
 }
 .sv-art i { position: absolute; display: block; }
-.sv-art .ship { left: 24px; top: 25px; width: 84px; height: 16px; border-radius: 9px; background: linear-gradient(#dfe6ee, #8d9bab); box-shadow: 0 2px 4px rgba(0, 0, 0, .4); }
+.sv-art .ship { left: 22px; top: 22px; width: 88px; height: 22px; }
 .sv-art .hit { left: 49px; top: 26px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, #fff3b0 15%, #ff8a3c 50%, #e23d28 80%); box-shadow: 0 0 10px #ff8a3c; }
 .sv-art .miss { left: 29px; top: 60px; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .8); }
 .sv-art .miss.b { left: 95px; top: 59px; }
@@ -45,7 +45,7 @@
 .sv-sea-name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sv-sea.small .sv-sea-name { font-size: .9rem; }
 .sv-fleet { margin-left: auto; display: flex; gap: 3px; align-items: center; flex: none; }
-.sv-pip { width: calc(var(--len) * 5px + 2px); height: 7px; border-radius: 4px; background: #dfe6ee; }
+.sv-pip { width: calc(var(--len) * 5px + 2px); height: 7px; border-radius: 3px 70% 70% 3px / 3px 50% 50% 3px; background: #dfe6ee; }
 .sv-pip.sunk { background: #e2543f; opacity: .55; }
 
 .sv-grid { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: rgba(3, 16, 26, .5); }
@@ -66,6 +66,25 @@
 .sv-cell:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 .sv-sea.target .sv-grid { box-shadow: 0 0 0 2px var(--theme-accent); }
 
+/* Wasser: zwei blasse Muster (Wellenkämme, Lichtflecken) treiben langsam gegeneinander unter den Feldern.
+   Bewegt wird nur per transform; --sv-t (aus schiffe.js) hält den Takt, wenn ein Meer neu gezeichnet wird. */
+.sv-grid::before, .sv-grid::after {
+  content: ''; position: absolute; left: 0; top: 0; width: 200%; height: 200%; pointer-events: none;
+  animation: sv-wellen 46s linear var(--sv-t, 0s) infinite; will-change: transform; backface-visibility: hidden;
+}
+.sv-grid::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='%23fff' stroke-linecap='round'%3E%3Cpath stroke-opacity='.11' stroke-width='3' d='M-10 36q25-13 50 0t50 0 50 0 50 0 50 0M-60 136q25-13 50 0t50 0 50 0 50 0 50 0 50 0'/%3E%3Cpath stroke-opacity='.08' stroke-width='2' d='M-35 86q25-9 50 0t50 0 50 0 50 0 50 0 50 0M-85 186q25-9 50 0t50 0 50 0 50 0 50 0 50 0 50 0'/%3E%3C/svg%3E") 0 0 / 25% 25%;
+}
+.sv-grid::after {
+  background:
+    radial-gradient(ellipse 34% 22% at 30% 35%, rgba(190, 235, 255, .11), transparent 100%) 0 0 / 50% 50%,
+    radial-gradient(ellipse 26% 30% at 75% 80%, rgba(190, 235, 255, .08), transparent 100%) 0 0 / 50% 50%;
+  animation-name: sv-schimmer; animation-duration: 71s;
+}
+@keyframes sv-wellen { to { transform: translate3d(-25%, -25%, 0); } }
+@keyframes sv-schimmer { from { transform: translate3d(-50%, 0, 0); } to { transform: translate3d(0, -50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .sv-grid::before, .sv-grid::after { animation: none; } }
+
 /* Schüsse */
 .sv-cell::after { content: ''; position: absolute; inset: 0; margin: auto; border-radius: 50%; z-index: 2; }
 .sv-cell.miss::after { width: 34%; height: 34%; background: rgba(255, 255, 255, .85); }
@@ -78,23 +97,71 @@
   60% { transform: scale(.85); opacity: 1; }
   100% { transform: scale(1); }
 }
-@media (prefers-reduced-motion: reduce) { .sv-cell.fresh::after { animation: none; } }
+/* frischer Schuss: ein Ring läuft aus – weiß im Wasser, orange beim Treffer */
+.sv-cell.fresh.miss::before, .sv-cell.fresh.hit::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: 2; pointer-events: none;
+  border: 2px solid rgba(255, 255, 255, .85); opacity: 0; animation: sv-ring .85s ease-out .12s;
+}
+.sv-cell.fresh.hit::before { border-color: #ffb454; }
+@keyframes sv-ring {
+  0% { transform: scale(.35); opacity: .9; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-cell.fresh::after { animation: none; }
+  .sv-cell.fresh.miss::before, .sv-cell.fresh.hit::before { display: none; }
+}
 
-/* Schiffe: liegen unter den Feldern, damit Treffer darauf zu sehen sind */
-.sv-ship { margin: 12%; border-radius: 999px; background: linear-gradient(#e6ecf3, #8d9bab); box-shadow: 0 2px 4px rgba(0, 0, 0, .45); min-width: 0; min-height: 0; }
-.sv-ship.h { margin: 0; margin-block: clamp(3px, 14%, 7px); margin-inline: 2px; }
-.sv-ship.v { margin: 0; margin-inline: clamp(3px, 14%, 7px); margin-block: 2px; background: linear-gradient(90deg, #e6ecf3, #8d9bab); }
-.sv-ship.sunk { background: #5a2a2a; box-shadow: inset 0 0 0 2px #e2543f; }
-.sv-ship.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); z-index: 1; }
+/* Schiffe: liegen unter den Feldern, damit Treffer darauf zu sehen sind. Das Bild ist ein SVG aus
+   schiffe.js (Rumpf, Deck, Aufbauten, Geschütze); Farben und Zustände kommen von hier. */
+.sv-ship, .sv-art .ship {
+  --rumpf: #56657a; --deck: #c3ceda; --bau: #8696a8; --bau2: #f1f5f9; --turm: #66768a; --turm2: #a9b6c4;
+  --rohr: #3a4553; --schlot: #2f3945; --akz: #ffb454; --linie: rgba(40, 55, 72, .45); --glas: #2c5f7c;
+}
+.sv-ship { position: relative; min-width: 0; min-height: 0; border-radius: 9px; }
+.sv-ship.h { margin: 2px; }
+.sv-ship.v { margin: 2px; }
+.sv-bild { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+.sv-art .sv-bild { position: static; }
+.sv-rumpf { fill: var(--rumpf); }
+.sv-deck { fill: var(--deck); }
+.sv-bau { fill: var(--bau); }
+.sv-bau2 { fill: var(--bau2); }
+.sv-turm { fill: var(--turm); }
+.sv-turm2 { fill: var(--turm2); }
+.sv-rohr { fill: var(--rohr); }
+.sv-schlot { fill: var(--schlot); }
+.sv-schlot2 { fill: #0e141b; }
+.sv-glas { fill: var(--glas); }
+.sv-akz { fill: var(--akz); }
+.sv-luke { fill: none; stroke: var(--linie); stroke-width: 3; }
+.sv-linie { fill: none; stroke: var(--linie); stroke-width: 3; stroke-linecap: round; }
+.sv-bahn { fill: none; stroke: #fff; stroke-opacity: .8; stroke-width: 4; stroke-dasharray: 22 16; }
+.sv-ring { fill: none; stroke: var(--akz); stroke-width: 4; stroke-linecap: round; }
+/* in der kleinen Übersicht nur die großen Formen – Feinheiten würden dort verschwimmen */
+.sv-layout.battle .sv-sea.small .sv-fein { display: none; }
+.sv-layout.battle .sv-sea.small .sv-bild { filter: none; }
+/* versenkt: ausgebrannt und dunkel, mit rotem Rand – die Treffer darauf leuchten weiter */
+.sv-ship.sunk {
+  --rumpf: #2a1719; --deck: #5a2c2a; --bau: #3d2021; --bau2: #74403a; --turm: #331b1c; --turm2: #5a2c2a;
+  --rohr: #1d1011; --schlot: #1d1011; --akz: #8a4a3c; --linie: rgba(0, 0, 0, .4); --glas: #1d1011;
+}
+.sv-ship.sunk .sv-rumpf { stroke: #e2543f; stroke-width: 5; paint-order: stroke; }
+.sv-ship.sunk .sv-bahn { stroke-opacity: .25; }
+.sv-ship.sel { background: rgba(255, 180, 84, .2); box-shadow: 0 0 0 2px var(--theme-accent); z-index: 1; }
 
 /* Aufstellen: Schiffe anfassen und ziehen. Auf einem Schiff scrollt die Seite nicht mit (touch-action),
    im freien Wasser schon. Was zu dicht liegt, wird rot – verweigert wird beim Schieben nichts. */
 .sv-sea.placing .sv-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .sv-sea.placing .sv-cell.occ { touch-action: none; cursor: grab; }
-.sv-ship.bad { background: linear-gradient(#ff9d8c, #c93a2a); box-shadow: 0 0 0 2px #ffd0c8, 0 2px 6px rgba(0, 0, 0, .5); }
-.sv-ship.v.bad { background: linear-gradient(90deg, #ff9d8c, #c93a2a); }
-.sv-ship.bad.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); }
-.sv-ship.drag { z-index: 2; opacity: .92; box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 18px rgba(0, 0, 0, .55); }
+.sv-ship.bad {
+  --rumpf: #a3261a; --deck: #ff9d8c; --bau: #d9503f; --bau2: #ffd9d2; --turm: #b83224; --turm2: #ff9d8c;
+  --rohr: #6e170f; --schlot: #6e170f; --akz: #fff; --linie: rgba(110, 23, 15, .5); --glas: #6e170f;
+  background: rgba(226, 61, 40, .28); box-shadow: 0 0 0 2px #ffb3a6;
+}
+.sv-ship.bad.sel { box-shadow: 0 0 0 2px var(--theme-accent); }
+.sv-ship.drag { z-index: 2; opacity: .94; }
+.sv-ship.drag .sv-bild { filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .55)); }
 .sv-sea.placing:has(.sv-ship.drag) .sv-cell { cursor: grabbing; }
 
 /* Bedienleiste beim Aufstellen */
@@ -171,6 +238,9 @@ main:has(> #play > .sv-layout.battle), main:has(> #play > .sv-layout.pair) { pad
     padding: 8px; border-radius: 18px; box-shadow: inset 0 0 0 5px var(--theme-rim);
   }
   .sv-layout.battle .sv-sea.small .sv-sea-head { padding: 2px 4px 6px; }
+  .sv-layout.battle .sv-sea.small .sv-fein { display: inline; }
+  .sv-layout.battle .sv-sea.small .sv-ship.h { margin: 2px 1px; }
+  .sv-layout.battle .sv-sea.small .sv-ship.v { margin: 1px 2px; }
   .sv-layout.battle .sv-sea.small .sv-sea-name { font-size: .9rem; }
   .sv-layout.battle .sv-sea.small .sv-pip { width: calc(var(--len) * 5px + 2px); height: 7px; }
 }
@@ -191,8 +261,8 @@ main:has(> #play > .sv-layout.battle), main:has(> #play > .sv-layout.pair) { pad
   .sv-layout.pair .sv-of { display: none; }
   .sv-layout.pair .sv-sea-name { font-size: .9rem; }
   .sv-layout.pair .sv-pip { width: calc(var(--len) * 3px + 2px); height: 6px; }
-  .sv-layout.pair .sv-ship { margin: 3px 2px; }
-  .sv-layout.pair .sv-ship.v { margin: 2px 3px; }
+  .sv-layout.pair .sv-ship.h { margin: 2px 1px; }
+  .sv-layout.pair .sv-ship.v { margin: 1px 2px; }
 }
 @media (orientation: landscape) and (min-width: 640px) {
   .sv-layout.pair .sv-seas { grid-template-columns: repeat(2, auto); justify-content: center; align-items: start; gap: 14px; }

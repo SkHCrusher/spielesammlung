@@ -32,6 +32,52 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
+
+  // ---- Schiffsbilder: von oben gezeichnet, Bug nach rechts (waagerecht) bzw. nach oben (senkrecht) ----
+  // Ein Feld ist 100 Einheiten lang; Farben und Zustände (rot, versenkt) kommen aus schiffe.css.
+  const turret = (cx, dir, r = 13) => `
+    <g class="sv-fein"><rect class="sv-rohr" x="${dir > 0 ? cx : cx - 32}" y="42" width="32" height="5" rx="2"/><rect class="sv-rohr" x="${dir > 0 ? cx : cx - 32}" y="53" width="32" height="5" rx="2"/></g>
+    <circle class="sv-turm" cx="${cx}" cy="50" r="${r}"/><circle class="sv-turm2 sv-fein" cx="${cx}" cy="50" r="${r - 7}"/>`;
+  const bridge = (x1, x2, top1, top2) => `
+    <rect class="sv-bau" x="${x1}" y="27" width="${x2 - x1}" height="46" rx="7"/>
+    <rect class="sv-bau2" x="${top1}" y="35" width="${top2 - top1}" height="30" rx="5"/>
+    <rect class="sv-glas sv-fein" x="${top2 - 9}" y="38" width="5" height="24" rx="2"/>`;
+  const funnel = (cx) => `<circle class="sv-schlot" cx="${cx}" cy="50" r="10"/><circle class="sv-schlot2 sv-fein" cx="${cx}" cy="50" r="5"/>`;
+  /** Rumpf mit spitzem Bug und rundem Heck, darauf das hellere Deck. */
+  const hull = (L) => `
+    <path class="sv-rumpf" d="M14 10H${L - 48}Q${L - 18} 16 ${L - 3} 50Q${L - 18} 84 ${L - 48} 90H14Q3 90 3 72V28Q3 10 14 10Z"/>
+    <path class="sv-deck" d="M19 20H${L - 50}Q${L - 27} 25 ${L - 17} 50Q${L - 27} 75 ${L - 50} 80H19Q13 80 13 69V31Q13 20 19 20Z"/>
+    <path class="sv-linie sv-fein" d="M${L - 50} 50H${L - 24}"/>`;
+  const SHIP_ART = {
+    // Schnellboot: Kajüte und ein Geschütz
+    2: (L) => `${hull(L)}<rect class="sv-akz sv-fein" x="20" y="37" width="12" height="26" rx="4"/>${bridge(44, 106, 54, 92)}${turret(138, 1, 12)}`,
+    // Korvette: Geschütz vorn und achtern, Brücke mit Schornstein
+    3: (L) => `${hull(L)}${turret(54, -1)}${bridge(96, 190, 132, 180)}${funnel(114)}${turret(228, 1)}`,
+    // Zerstörer: zwei Schornsteine, zwei Geschütze vorn, Landeplatz achtern
+    4: (L) => `${hull(L)}<circle class="sv-ring sv-fein" cx="58" cy="50" r="19"/><path class="sv-ring sv-fein" d="M50 42V58M66 42V58M50 50H66"/>
+      ${bridge(108, 250, 178, 240)}${funnel(128)}${funnel(156)}${turret(286, 1)}${turret(326, 1, 11)}`,
+    // Flugdeckschiff: breiter, kantiger Rumpf, Landebahn, Insel an der Seite
+    5: (L) => `
+      <path class="sv-rumpf" d="M12 8H${L - 72}L${L - 3} 30V70L${L - 72} 92H12Q3 92 3 80V20Q3 8 12 8Z"/>
+      <path class="sv-deck" d="M18 17H${L - 75}L${L - 12} 36V64L${L - 75} 83H18Q12 83 12 76V24Q12 17 18 17Z"/>
+      <path class="sv-bahn sv-fein" d="M34 42H${L - 60}"/>
+      <path class="sv-linie sv-fein" d="M24 28H${L - 90}M24 56H200"/>
+      <circle class="sv-ring sv-fein" cx="72" cy="42" r="15"/>
+      <rect class="sv-luke sv-fein" x="150" y="62" width="44" height="16" rx="2"/>
+      <rect class="sv-bau" x="236" y="58" width="96" height="27" rx="6"/>
+      <rect class="sv-bau2" x="252" y="63" width="50" height="17" rx="4"/>
+      <circle class="sv-schlot" cx="318" cy="71.5" r="7"/>
+      <rect class="sv-akz sv-fein" x="${L - 118}" y="62" width="26" height="12" rx="3"/>`,
+  };
+
+  /** Bild eines Schiffs als SVG; senkrecht wird dieselbe Zeichnung gedreht (Bug oben). */
+  function shipSvg(size, vertical) {
+    const L = size * 100;
+    const art = (SHIP_ART[size] ?? SHIP_ART[3])(L);
+    return `<svg class="sv-bild" data-len="${size}" data-lage="${vertical ? 'v' : 'h'}" viewBox="${vertical ? `0 0 100 ${L}` : `0 0 ${L} 100`}" preserveAspectRatio="none" aria-hidden="true" focusable="false">`
+      + `<g${vertical ? ` transform="translate(0 ${L}) rotate(-90)"` : ''}>${art}</g></svg>`;
+  }
+
   const LETTERS = 'ABCDEFGHIJ';
   let app;
   let game;
@@ -167,6 +213,8 @@
       el.style.gridColumn = `${ship.x + 1} / span ${lenX(ship)}`;
       el.style.gridRow = `${ship.y + 1} / span ${lenY(ship)}`;
       el.style.transform = lifted ? `translate(${drag.rx}px, ${drag.ry}px)` : '';
+      // Gedreht? Dann das Bild in der neuen Lage zeichnen
+      if (el.firstElementChild?.dataset.lage !== (ship.vertical ? 'v' : 'h')) el.innerHTML = shipSvg(ship.size, ship.vertical);
     });
     seas.querySelectorAll('.sv-cell').forEach((cell, k) => {
       const x = k % n;
@@ -234,7 +282,7 @@
     const sunk = (ship) => board.sunk.some((s) => s.x === ship.x && s.y === ship.y);
     const shipHtml = ships.map((ship, i) => {
       const classes = ['sv-ship', ship.vertical ? 'v' : 'h', sunk(ship) ? 'sunk' : '', placing && selected === i ? 'sel' : ''];
-      return `<div class="${classes.join(' ')}" style="grid-column:${ship.x + 1} / span ${ship.vertical ? 1 : ship.size};grid-row:${ship.y + 1} / span ${ship.vertical ? ship.size : 1}"></div>`;
+      return `<div class="${classes.join(' ')}" style="grid-column:${ship.x + 1} / span ${ship.vertical ? 1 : ship.size};grid-row:${ship.y + 1} / span ${ship.vertical ? ship.size : 1}">${shipSvg(ship.size, ship.vertical)}</div>`;
     }).join('');
     let cells = '';
     for (let y = 0; y < n; y++) {
@@ -256,7 +304,7 @@
           ${app.avatar(seat, 'sm')}<span class="sv-sea-name">${title}</span>
           <span class="sv-fleet" aria-label="${board.afloat.length} von ${game.fleet.length} Schiffen schwimmen noch">${fleetPips(board)}</span>
         </header>
-        <div class="sv-grid" style="--n:${n}">
+        <div class="sv-grid" style="--n:${n};--sv-t:-${(performance.now() / 1000).toFixed(2)}s">
           <div class="sv-ships">${shipHtml}</div>
           <div class="sv-cells">${cells}</div>
         </div>
@@ -506,7 +554,7 @@
   Sammlung.registerGame({
     id: 'schiffe',
     title: 'Schiffe versenken',
-    art: '<span class="sv-art"><i class="ship"></i><i class="hit"></i><i class="miss"></i><i class="miss b"></i></span>',
+    art: `<span class="sv-art"><i class="ship">${shipSvg(4, false)}</i><i class="hit"></i><i class="miss"></i><i class="miss b"></i></span>`,
     rules: RULES,
     unit: 'Treffer',
     modeTexts: {
