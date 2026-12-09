@@ -29,9 +29,13 @@
 #play { margin: -8px 0 0; }
 .game-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .game-layout > * { min-width: 0; }
+/* Genug Breite (Tablet, aufgeklapptes Falt-Handy): Tisch links, Bogen rechts daneben. */
+@media (min-width: 640px) {
+  .game-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; }
+  .table-wrap { position: sticky; top: 76px; }
+}
 @media (min-width: 900px) {
   .game-layout { grid-template-columns: minmax(0, 1fr) minmax(380px, 520px); gap: 24px; }
-  .table-wrap { position: sticky; top: 76px; }
 }
 
 /* Der Tisch */
@@ -384,3 +388,27 @@
 .opt-cell [data-pick]::before { background: #e0a92e; opacity: .5; }
 [data-pick].holding::before { transform: scaleX(1); transition: transform 3s linear; }
 [data-pick].holding { transform: scale(1.06); }
+
+/* … und ist der Schirm dabei nicht hoch, rücken die Zeilen zusammen, damit der ganze Bogen
+   ohne Scrollen zu sehen ist. */
+@media (min-width: 640px) and (min-height: 521px) and (max-height: 960px) {
+  .sheet { --row: clamp(28px, calc((100dvh - 212px) / 18), 36px); }
+  .sheet th, .sheet td { height: var(--row); }
+  .sheet tr.section th { height: calc(var(--row) * .62); font-size: .62rem; }
+  .sheet tr.sum.minor th, .sheet tr.sum.minor td { height: calc(var(--row) * .85); }
+  .sheet tr.grand th, .sheet tr.grand td { height: calc(var(--row) * 1.15); }
+  .sheet thead th { padding: 4px 2px 3px; }
+  .sheet thead th .avatar { margin-bottom: 1px; }
+  .opt-cell button { height: calc(var(--row) - 2px); margin: 0 3px; padding: 0; line-height: 1; font-size: .92rem; }
+  .bonus { line-height: 1; }
+  .bonus .bar { margin-top: 1px; height: 4px; }
+  .sheet::before { height: 8px; background-size: 22px 8px; background-position: 0 -2px; }
+}
+/* Schmale zweispaltige Ansicht: der Tisch braucht weniger Rand und Text */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 521px) {
+  .felt { padding: 18px 14px 16px; gap: 10px; }
+  .felt > * { max-width: 100%; }
+  .rolls-left span { display: none; }
+  .btn.roll { min-width: 0; padding: 12px 22px; }
+  .table-hint { font-size: .84rem; }
+}

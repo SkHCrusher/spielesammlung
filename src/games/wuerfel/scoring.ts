@@ -196,8 +196,15 @@ const TYPICAL: Record<Category, number> = {
   chance: 21,
 };
 
-/** Empfehlung, wo der aktuelle Wurf am sinnvollsten eingetragen wird. */
+/**
+ * Empfehlung, wo der aktuelle Wurf am sinnvollsten eingetragen wird.
+ *
+ * Ein voller Fünferpasch (50) geht immer vor – mehr bringt kein Feld. Sonst zählt, wie viel der
+ * Wurf gegenüber dem Üblichen herausholt. Der Bonus oben zählt nur dann voll, wenn er ohne
+ * diesen Eintrag kaum noch zu holen wäre; sonst ist er später meist auch noch drin.
+ */
 export function suggestCategory(sheet: Sheet, options: Partial<Record<Category, number>>): Category | null {
+  if (options.fuenferpasch === FIVE_OF_A_KIND_POINTS) return 'fuenferpasch';
   const before = totals(sheet);
   let best: Category | null = null;
   let bestValue = -Infinity;
@@ -207,9 +214,14 @@ export function suggestCategory(sheet: Sheet, options: Partial<Record<Category, 
     let value = points - TYPICAL[cat];
     if ((UPPER as readonly string[]).includes(cat)) {
       const upperAfter = before.upper + points;
-      // Den Bonus sichern ist viel wert; unter dem Soll bleiben gefährdet ihn.
-      if (before.bonus === 0 && upperAfter >= BONUS_THRESHOLD) value += BONUS_POINTS;
-      else if (before.bonusReachable && before.bonus === 0) {
+      if (before.bonus === 0 && upperAfter >= BONUS_THRESHOLD) {
+        // Kommt der Bonus auch mit einem durchschnittlichen Wurf in diesem Feld zusammen?
+        const others = UPPER.filter((o) => o !== cat && sheet[o] === undefined);
+        const later = before.upper + faceOf(cat as UpperCategory) * 3 + others.reduce((a, o) => a + faceOf(o) * 3, 0);
+        const lastChance = others.length === 0 || later < BONUS_THRESHOLD;
+        value += lastChance ? BONUS_POINTS : BONUS_POINTS * 0.4;
+      } else if (before.bonusReachable && before.bonus === 0) {
+        // Unter dem Soll bleiben gefährdet den Bonus, darüber liegen hilft.
         value += (points - faceOf(cat as UpperCategory) * 3) * 0.8;
       }
     }
