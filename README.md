@@ -126,8 +126,8 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   wächst frei in alle Richtungen.
 - Danach darf eine eigene Figur auf das gelegte Plättchen (Stadt, Pfad, Ödland, Ruine),
   wenn in dem Gebiet noch keine steht.
-- Einwohner: Jede Person hat drei Figuren. Jede offene Stadt mit eigener Figur lockt eine weitere an
-  (Zuwanderung, höchstens zwei – also bis zu fünf). Wird die Stadt gewertet, verfällt der Anspruch.
+- Einwohner: Jede Person hat vier Figuren. Jede offene Stadt mit eigener Figur lockt eine weitere an
+  (Zuwanderung, höchstens zwei – also bis zu sechs). Wird die Stadt gewertet, verfällt der Anspruch.
   Stehen dann mehr Figuren in der Landschaft, als der Person zustehen, bleiben alle stehen; erst die
   nächste, die zurückkommt, zieht fort.
 - An einer Kreuzung (drei oder vier Pfade) endet jeder Pfad; Pfade und Städte teilen das Ödland in einzelne
@@ -136,7 +136,7 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
   Ödland 1 je zwei Plättchen.
-- Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12 oder 16 Plättchen je Person.
+- Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12, 16, 20 oder 24 Plättchen je Person (Vorgabe 16).
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.
 

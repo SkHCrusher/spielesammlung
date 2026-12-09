@@ -11,8 +11,8 @@
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
         ins Ödland oder in die Ruine: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
-      <li><b>Einwohner:</b> Du beginnst mit <b>drei</b> Figuren. Jede <b>offene Stadt</b>, in der eine Figur von dir steht, lockt einen weiteren
-        Einwohner an – höchstens zwei, also bis zu fünf Figuren. Wird die Stadt gewertet, verfällt der Anspruch wieder. Niemand muss
+      <li><b>Einwohner:</b> Du beginnst mit <b>vier</b> Figuren. Jede <b>offene Stadt</b>, in der eine Figur von dir steht, lockt einen weiteren
+        Einwohner an – höchstens zwei, also bis zu sechs Figuren. Wird die Stadt gewertet, verfällt der Anspruch wieder. Niemand muss
         deshalb die Landschaft verlassen: Hast du mehr Figuren gesetzt, als dir noch zustehen, bleiben alle stehen – erst die nächste, die zurückkommt, zieht fort.</li>
       <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
       <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
@@ -332,7 +332,7 @@
     const placed = game.figures.filter((f) => f[2] === seatId).length;
     let out = '';
     for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : going && i === free - 1 ? 'free going' : 'free');
-    const extra = (game.figureSlots?.[seatId] ?? 3) - 3;
+    const extra = game.figureSlots[seatId] - game.figureBase;
     return { free, placed, extra, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt${extra ? `, ${extra} zugewandert` : ''}` };
   }
 

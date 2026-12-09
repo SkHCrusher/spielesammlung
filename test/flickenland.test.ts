@@ -73,13 +73,13 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).options?.[0][0]['1,0'], [[0, 2, [1, 3]], [1, 0, [0, 1, 2, 7]], [2, 0, [3, 4, 5, 6]]], 'Weg, Wiese oben, Wiese unten');
     assert.equal(place(game, 0, 0, '1,0', 0), null);
     assert.deepEqual(view(game).figures, [[1, 0, a, 2, [1, 3]]]);
-    assert.equal(view(game).figuresLeft[a], 2);
+    assert.equal(view(game).figuresLeft[a], 3);
     assert.deepEqual(view(game).lastMove, { seq: 1, seatId: a, cell: '1,0', figure: true, gains: [] });
     assert.equal(view(game).scores[a], 0, 'offen: noch keine Punkte');
     assert.equal(place(game, 1, 0, '2,0'), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 3, kind: 2 }]);
     assert.equal(view(game).scores[a], 3);
-    assert.equal(view(game).figuresLeft[a], 3);
+    assert.equal(view(game).figuresLeft[a], 4);
     assert.deepEqual(view(game).figures, []);
   });
 
@@ -93,7 +93,7 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.equal(place(game, 1, 0, '0,2', 1), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 8, kind: 1 }]);
     assert.equal(view(game).scores[a], 8);
-    assert.equal(view(game).figuresLeft[a], 2, 'die Figur auf der Wiese bleibt stehen');
+    assert.equal(view(game).figuresLeft[a], 3, 'die Figur auf der Wiese bleibt stehen');
     assert.deepEqual(view(game).figures, [[0, 2, a, 0, [2, 3, 4, 5, 6, 7]]]);
   });
 
@@ -106,7 +106,7 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.equal(place(game, 1, 0, '1,-1'), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 6, kind: 1 }, { seatId: b, points: 6, kind: 1 }]);
     assert.deepEqual(view(game).scores, { [a]: 6, [b]: 6 });
-    assert.deepEqual(view(game).figuresLeft, { [a]: 3, [b]: 3 });
+    assert.deepEqual(view(game).figuresLeft, { [a]: 4, [b]: 4 });
   });
 
   test('Kloster: rundum umbaut bringt 9 Punkte', () => {
@@ -156,7 +156,7 @@ describe('Flickenland: Figuren und Wertung', () => {
       [[2, [0]], [2, [1]], [2, [3]], [0, [0, 7]], [0, [1, 2]], [0, [3, 4, 5, 6]]], 'drei Wege und drei Wiesen');
     assert.equal(place(game, 0, 0, '1,0', 2), null, 'Anna setzt auf den Weg nach links');
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 2, kind: 2 }], 'vom Wegende bis zur Kreuzung');
-    assert.equal(view(game).figuresLeft[a], 3);
+    assert.equal(view(game).figuresLeft[a], 4);
     // Der Weg nach rechts ist ein anderer Weg: Ben darf ihn besetzen und schließt ihn gleich ab
     assert.equal(place(game, 0, 0, '2,0', 0), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: b, points: 2, kind: 2 }]);
@@ -177,15 +177,15 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).finale, [{ seatId: a, points: 1, kind: 0 }, { seatId: b, points: 1, kind: 0 }], 'je zwei Plättchen');
   });
 
-  test('drei Einwohner von Haus aus: sind alle gesetzt, geht keine Figur mehr', () => {
+  test('vier Einwohner von Haus aus: sind alle gesetzt, geht keine Figur mehr', () => {
     const game = started(['0000', ...Array(8).fill('2000')]);
     const [a] = game.seats.map((s) => s.id);
-    assert.deepEqual([view(game).figuresLeft[a], view(game).figureSlots[a]], [3, 3]);
-    // Drei Wegenden, die alle von der Landschaft weg zeigen
-    for (const [rotation, cell] of [[0, '0,-1'], [1, '1,0'], [2, '0,1']] as const) assert.equal(place(game, 0, rotation, cell, 0), null);
-    assert.deepEqual([view(game).figuresLeft[a], view(game).figureSlots[a]], [0, 3]);
-    assert.deepEqual(view(game).options?.[0][3]['-1,0'], [], 'keine Stelle mehr im Angebot');
-    assert.match(place(game, 0, 3, '-1,0', 0) ?? '', /keine Figur mehr/);
+    assert.deepEqual([view(game).figuresLeft[a], view(game).figureSlots[a], view(game).figureBase], [4, 4, 4]);
+    // Vier Wegenden, die alle von der Landschaft weg zeigen
+    for (const [rotation, cell] of [[0, '0,-1'], [1, '1,0'], [2, '0,1'], [3, '-1,0']] as const) assert.equal(place(game, 0, rotation, cell, 0), null);
+    assert.deepEqual([view(game).figuresLeft[a], view(game).figureSlots[a]], [0, 4]);
+    assert.deepEqual(view(game).options?.[0][0]['-1,-1'], [], 'keine Stelle mehr im Angebot');
+    assert.match(place(game, 0, 0, '-1,-1', 0) ?? '', /keine Figur mehr/);
   });
 
   test('Zuwanderung: jede offene Stadt mit eigener Figur bringt einen Einwohner dazu – höchstens zwei', () => {
@@ -193,30 +193,31 @@ describe('Flickenland: Figuren und Wertung', () => {
     const [a] = game.seats.map((s) => s.id);
     const state = () => [view(game).figuresLeft[a], view(game).figureSlots[a]];
     assert.equal(place(game, 0, 0, '0,-1', 0), null);
-    assert.deepEqual(state(), [3, 4], 'die Figur in der Stadt kostet nichts aus dem Vorrat');
+    assert.deepEqual(state(), [4, 5], 'die Figur in der Stadt kostet nichts aus dem Vorrat');
     assert.equal(place(game, 0, 1, '1,0', 0), null);
-    assert.deepEqual(state(), [3, 5]);
+    assert.deepEqual(state(), [4, 6]);
     assert.equal(place(game, 0, 2, '0,1', 0), null);
-    assert.deepEqual(state(), [2, 5], 'die dritte Stadt bringt niemanden mehr');
+    assert.deepEqual(state(), [3, 6], 'die dritte Stadt bringt niemanden mehr');
   });
 
   test('Stadt gewertet: der Anspruch verfällt – die zurückkommende Figur zieht fort', () => {
-    // Start: Ödland. Stadt nach oben, drei Wegenden, dann der Abschluss der Stadt
-    const game = started(['0000', '1000', '2000', '2000', '2000', '0010', '0000', '0000']);
+    // Start: Ödland. Stadt nach oben, vier Wegenden, dann der Abschluss der Stadt
+    const game = started(['0000', '1000', '2000', '2000', '2000', '2000', '0010', '0000', '0000', '0000']);
     const [a] = game.seats.map((s) => s.id);
     const state = () => [view(game).figuresLeft[a], view(game).figureSlots[a], view(game).figures.length];
     assert.equal(place(game, 0, 0, '0,-1', 0), null);
     assert.equal(place(game, 1, 1, '1,0', 0), null);
     assert.equal(place(game, 2, 2, '0,1', 0), null);
     assert.equal(place(game, 0, 3, '-1,0', 0), null);
-    assert.deepEqual(state(), [0, 4, 4], 'vier Figuren stehen – eine davon dank der Stadt');
-    assert.equal(place(game, 1, 0, '0,-2'), null);
+    assert.equal(place(game, 1, 0, '-1,-1', 0), null);
+    assert.deepEqual(state(), [0, 5, 5], 'fünf Figuren stehen – eine davon dank der Stadt');
+    assert.equal(place(game, 2, 0, '0,-2'), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 4, kind: 1 }]);
-    assert.deepEqual(state(), [0, 3, 3], 'die Figur aus der Stadt wird nicht wieder frei');
+    assert.deepEqual(state(), [0, 4, 4], 'die Figur aus der Stadt wird nicht wieder frei');
   });
 
   test('wachsen zwei eigene Städte zusammen, bleibt jede Figur stehen – erst die nächste, die zurückkommt, zieht fort', () => {
-    const game = started(['0000', '0100', '1000', '2000', '2000', '2000', '1011', '2000', '0000', '0000']);
+    const game = started(['0000', '0100', '1000', '2000', '2000', '2000', '2000', '1011', '2000', '0000', '0000'], { plaettchen: 12 });
     const [a] = game.seats.map((s) => s.id);
     const state = () => [view(game).figuresLeft[a], view(game).figureSlots[a], view(game).figures.length];
     assert.equal(place(game, 0, 0, '0,-1', 0), null);
@@ -224,28 +225,29 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.equal(place(game, 2, 2, '0,1', 0), null);
     assert.equal(place(game, 0, 3, '-1,0', 0), null);
     assert.equal(place(game, 1, 0, '-1,-1', 0), null);
-    assert.deepEqual(state(), [0, 5, 5], 'zwei Städte: fünf Figuren');
+    assert.equal(place(game, 2, 1, '1,1', 0), null);
+    assert.deepEqual(state(), [0, 6, 6], 'zwei Städte: sechs Figuren');
     // Das Verbindungsstück macht aus zwei Städten eine: nur noch ein Zugewanderter, aber niemand muss gehen
-    assert.equal(place(game, 2, 0, '1,-1'), null);
+    assert.equal(place(game, 0, 0, '1,-1'), null);
     assert.deepEqual(view(game).lastMove?.gains, []);
-    assert.deepEqual(state(), [0, 4, 5]);
+    assert.deepEqual(state(), [0, 5, 6]);
     // Der Weg nach unten wird geschlossen: Die Figur kommt zurück – und zieht fort, weil kein Platz mehr für sie da ist
-    assert.equal(place(game, 0, 0, '0,2'), null);
+    assert.equal(place(game, 1, 0, '0,2'), null);
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 2, kind: 2 }]);
-    assert.deepEqual(state(), [0, 4, 4]);
+    assert.deepEqual(state(), [0, 5, 5]);
   });
 
-  test('höchstens fünf Figuren je Person: sind alle gesetzt, geht keine mehr', () => {
-    const game = started(['0000', ...Array(8).fill('1000')]);
+  test('höchstens sechs Figuren je Person: sind alle gesetzt, geht keine mehr', () => {
+    const game = started(['0000', ...Array(10).fill('1000')]);
     const [a] = game.seats.map((s) => s.id);
-    // Fünf Burgstücke, die alle von der Landschaft weg zeigen
-    for (const [rotation, cell] of [[0, '0,-1'], [1, '1,0'], [2, '0,1'], [3, '-1,0'], [0, '1,-1']] as const) {
+    // Sechs Stadtstücke, die alle von der Landschaft weg zeigen
+    for (const [rotation, cell] of [[0, '0,-1'], [1, '1,0'], [2, '0,1'], [3, '-1,0'], [0, '1,-1'], [0, '-1,-1']] as const) {
       assert.equal(place(game, 0, rotation, cell, 0), null);
     }
-    assert.equal(view(game).figuresLeft[a], 0);
-    assert.deepEqual(view(game).options?.[0][0]['-1,-1'], [], 'keine Stelle mehr im Angebot');
-    assert.match(place(game, 0, 0, '-1,-1', 0) ?? '', /keine Figur mehr/);
-    assert.equal(place(game, 0, 0, '-1,-1'), null);
+    assert.deepEqual([view(game).figuresLeft[a], view(game).figureSlots[a]], [0, 6]);
+    assert.deepEqual(view(game).options?.[0][2]['1,1'], [], 'keine Stelle mehr im Angebot');
+    assert.match(place(game, 0, 2, '1,1', 0) ?? '', /keine Figur mehr/);
+    assert.equal(place(game, 0, 2, '1,1'), null);
   });
 });
 
@@ -315,7 +317,7 @@ describe('Flickenland: Computer', () => {
     assert.equal(game.botStep(), null);
     // Er nimmt die Burg mit Figur: sofort geschlossen (Start + sein Plättchen) = 4 Punkte
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: bot, points: 4, kind: 1 }]);
-    assert.equal(view(game).figuresLeft[bot], 3);
+    assert.equal(view(game).figuresLeft[bot], 4);
   });
 
   test('ganze Partien mit echtem Zufall: nur gültige Landschaften, alle Figuren kommen zurück', () => {
@@ -332,7 +334,7 @@ describe('Flickenland: Computer', () => {
         for (const seat of game.seats) {
           const placed = v.figures.filter((figure) => figure[2] === seat.id).length;
           const slots = v.figureSlots[seat.id];
-          assert.ok(slots >= 3 && slots <= 5 && placed <= 5, `${placed} gesetzt bei ${slots} Plätzen`);
+          assert.ok(slots >= 4 && slots <= 6 && placed <= 6, `${placed} gesetzt bei ${slots} Plätzen`);
           assert.equal(v.figuresLeft[seat.id], Math.max(0, slots - placed));
         }
         if (game.isBotTurn()) {
@@ -355,7 +357,7 @@ describe('Flickenland: Computer', () => {
       }
       assert.ok(v.board.length > 30);
       assert.deepEqual(v.figures, []);
-      assert.deepEqual(Object.values(v.figuresLeft), [3, 3, 3]);
+      assert.deepEqual(Object.values(v.figuresLeft), [4, 4, 4]);
       assert.ok(v.ranking.some((r) => r.total > 0));
     }
   });
