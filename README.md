@@ -70,8 +70,18 @@ der Stand erledigt; unbenutzte Stände werden nach 180 Tagen gelöscht.
 Duell zu zweit: gegen den Computer, online am eigenen Handy oder zu zweit an einem Gerät.
 
 - Feld 10 × 10 mit fünf Schiffen (5, 4, 3, 3, 2) oder 8 × 8 mit vier Schiffen (4, 3, 3, 2).
-- Aufstellen: zufällige Aufstellung, „Neu mischen“, einzelne Schiffe verschieben und drehen.
-  Schiffe berühren sich nicht, auch nicht über Eck.
+- Aufstellen: zufällige Aufstellung, „Neu mischen“ – oder selbst umbauen: Schiffe mit Finger oder Maus
+  ziehen (rasten im Raster ein), alternativ antippen und das Zielfeld antippen; ein ausgewähltes Schiff
+  dreht sich durch erneutes Antippen oder „Drehen“ (Tastatur: Enter wählt, Pfeiltasten schieben, R dreht).
+- Schiffe berühren sich nicht, auch nicht über Eck. Beim Umbauen ist trotzdem jede Zwischenlage erlaubt:
+  Was zu dicht liegt, wird nur rot markiert, „Bereit“ ist so lange gesperrt.
+- Aufgestellt wird im Browser; erst „Bereit“ schickt die ganze Aufstellung in einem Zug an den Server.
+  Der prüft sie vollständig (Anzahl und Längen passend zur Feldgröße, im Feld, kein Berühren) und
+  übernimmt sie nur dann – sonst bleibt die alte. „Aufstellung ändern“ nimmt „Bereit“ zurück.
+  Die Aufstellung in Arbeit merkt sich der Browser (`sessionStorage`), sie übersteht Neuladen und
+  Wiederverbinden; „Neu mischen“ verwirft sie.
+- In der Schlacht passen Status, Zielfeld und das eigene Meer (als kleine Übersicht) ohne Scrollen auf
+  den Bildschirm: Die Meere richten sich nach Breite und Höhe (`svh`), quer steht die Übersicht daneben.
 - Wer trifft, schießt noch einmal. Um versenkte Schiffe wird das Wasser automatisch markiert.
 - Die Aufstellung bleibt geheim: Der Server schickt jedem Gerät eine eigene Ansicht (`privateViews`
   im Spielkern) – die Schiffe des Gegners erreichen den Browser erst, wenn sie versenkt sind.

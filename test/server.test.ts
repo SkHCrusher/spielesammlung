@@ -815,6 +815,41 @@ describe('Schiffe versenken über den Server', () => {
     assert.equal(boards(await ben.waitFor((s) => s.game.phase === 'finished'))[a].ships?.length, 5);
   });
 
+  test('Aufstellung einreichen: nur für den eigenen Platz, streng geprüft, geheim', async () => {
+    const { anna, ben, a, b } = await duel();
+    const upright = [5, 4, 3, 3, 2].map((size, i) => ({ size, x: i * 2, y: 0, vertical: true }));
+    const before = boards(anna.state!)[a].ships;
+    // fremder Platz
+    assert.equal((await ben.emit('game:move', { type: 'ready', seatId: a, ships: upright })).ok, false, 'Aufstellung für den Gegner');
+    // falsche Anzahl, außerhalb, Berührung, kaputte Daten
+    const touching = upright.map((ship, i) => (i === 1 ? { ...ship, x: 1 } : ship));
+    const outside = upright.map((ship, i) => (i === 0 ? { ...ship, y: 6 } : ship));
+    for (const ships of [upright.slice(1), touching, outside, 'kaputt', null, [1, 2, 3, 4, 5], upright.map((ship) => ({ ...ship, size: 2 }))]) {
+      const answer = await anna.emit('game:move', { type: 'ready', seatId: a, ships });
+      assert.equal(answer.ok, false, JSON.stringify(ships));
+    }
+    assert.match((await anna.emit('game:move', { type: 'ready', seatId: a, ships: touching }) as { error: string }).error, /berühren/);
+    assert.deepEqual(await ben.emit('game:move', { type: 'shuffle', seatId: b }), { ok: true }); // löst eine neue Ansicht aus
+    const still = await anna.waitFor((s) => stage(s) === 'placing');
+    assert.deepEqual(boards(still)[a].ships, before, 'alte Aufstellung bleibt');
+    assert.equal(boards(still)[a].ready, false);
+
+    assert.deepEqual(await anna.emit('game:move', { type: 'ready', seatId: a, ships: upright }), { ok: true });
+    const mine = await anna.waitFor((s) => boards(s)[a].ready);
+    assert.deepEqual(boards(mine)[a].ships, upright);
+    const forBen = await ben.waitFor((s) => boards(s)[a].ready);
+    assert.equal(boards(forBen)[a].ships, null, 'Ben erfährt nur, dass Anna bereit ist');
+
+    // In der Schlacht liegt Annas Fünfer wirklich senkrecht in Spalte A
+    assert.deepEqual(await ben.emit('game:move', { type: 'ready', seatId: b }), { ok: true });
+    await anna.waitFor((s) => stage(s) === 'battle');
+    assert.deepEqual(await anna.emit('game:move', { type: 'fire', x: 9, y: 9 }), { ok: true });
+    await ben.waitFor((s) => s.game.currentSeatId === b);
+    assert.deepEqual(await ben.emit('game:move', { type: 'fire', x: 0, y: 4 }), { ok: true });
+    const hit = await ben.waitFor((s) => boards(s)[a].shots[40] !== '0');
+    assert.equal(boards(hit)[a].shots[40], '2', 'Treffer auf A5');
+  });
+
   test('ist der Gegner weg, darf niemand für ihn schießen', async () => {
     const { anna, ben, a, b } = await duel();
     await anna.emit('game:move', { type: 'ready', seatId: a });

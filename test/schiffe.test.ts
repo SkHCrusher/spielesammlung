@@ -54,37 +54,99 @@ describe('Schiffe versenken: Aufstellung', () => {
     assert.match(game.addSeat('dev-b', 'Carla') ?? '', /höchstens 2/);
   });
 
-  test('verschieben und drehen: nur gültige Plätze, nur die eigene Flotte, nicht mehr nach „Bereit“', () => {
+  /** Gültige Aufstellung für 10 × 10, anders als die ausgeloste: alles senkrecht in jeder zweiten Spalte. */
+  const upright = (): Ship[] => FLEETS[10].map((size, i) => ({ size, x: i * 2, y: 0, vertical: true }));
+
+  function placing(feld = 10) {
     const game = new SchiffeGame(first);
     game.addSeat('dev-a', 'Anna');
     game.addSeat('dev-b', 'Ben');
+    assert.equal(game.setSetting('feld', feld), null);
     game.start();
     const [a, b] = game.seats.map((s) => s.id);
+    return { game, a, b };
+  }
+
+  test('„Bereit“ reicht die ganze Aufstellung ein: nur die eigene Flotte, nicht mehr nach „Bereit“', () => {
+    const { game, a, b } = placing();
     assert.equal(view(game).currentSeatId, null, 'beim Aufstellen ist niemand „dran“');
     assert.equal(game.canControl('dev-a', ONLINE, { seatId: a }), true);
     assert.equal(game.canControl('dev-a', ONLINE, { seatId: b }), false, 'fremde Flotte');
     assert.equal(game.canControl('dev-a', new Set(['dev-a']), { seatId: b }), false, 'auch wenn der Gegner weg ist');
-
-    // Fünfer liegt in Zeile 0, Vierer in Zeile 2
-    assert.match(game.move('place', { seatId: a, ship: 1, x: 0, y: 1, vertical: false }) ?? '', /berühren/);
-    assert.match(game.move('place', { seatId: a, ship: 0, x: 6, y: 0, vertical: false }) ?? '', /Rand/);
-    assert.match(game.move('place', { seatId: a, ship: 0, x: -1, y: 0, vertical: false }) ?? '', /Rand/);
-    assert.match(game.move('place', { seatId: a, ship: 0, x: 1.5, y: 0, vertical: false }) ?? '', /Rand/);
-    assert.match(game.move('place', { seatId: a, ship: 9, x: 0, y: 0, vertical: false }) ?? '', /gibt es nicht/);
-    assert.equal(game.move('place', { seatId: a, ship: 4, x: 9, y: 0, vertical: true }), null, 'Zweier senkrecht an den Rand');
-    assert.deepEqual(game.fleetOf(a)[4], { size: 2, x: 9, y: 0, vertical: true });
+    assert.match(game.move('place', { seatId: a, ship: 4, x: 9, y: 0, vertical: true }) ?? '', /gibt es nicht/, 'einzelne Schiffe setzt der Server nicht mehr');
     assert.equal(game.move('shuffle', { seatId: a }), null);
 
-    assert.equal(game.move('ready', { seatId: a }), null);
-    assert.match(game.move('place', { seatId: a, ship: 4, x: 5, y: 9, vertical: false }) ?? '', /bereit/);
+    assert.equal(game.move('ready', { seatId: a, ships: upright() }), null);
+    assert.deepEqual(game.fleetOf(a), upright());
+    assert.deepEqual(view(game, 'dev-a').boards[a].ships, upright(), 'Anna sieht ihre Aufstellung');
+    assert.equal(view(game, 'dev-b').boards[a].ships, null, 'Ben nicht');
+    assert.match(game.move('ready', { seatId: a, ships: upright() }) ?? '', /schon bereit/);
     assert.match(game.move('shuffle', { seatId: a }) ?? '', /bereit/);
     assert.equal(view(game).stage, 'placing', 'Ben fehlt noch');
+
+    // Aufstellung ändern: zurücknehmen, neu einreichen
     assert.equal(game.move('unready', { seatId: a }), null);
-    assert.equal(game.move('place', { seatId: a, ship: 4, x: 5, y: 9, vertical: false }), null);
-    assert.equal(game.move('ready', { seatId: a }), null);
-    assert.equal(game.move('ready', { seatId: b }), null);
+    assert.deepEqual(game.fleetOf(a), upright(), 'die eingereichte Aufstellung bleibt stehen');
+    const moved = upright();
+    moved[4] = { size: 2, x: 8, y: 9, vertical: false };
+    assert.equal(game.move('ready', { seatId: a, ships: moved }), null);
+    assert.deepEqual(game.fleetOf(a)[4], { size: 2, x: 8, y: 9, vertical: false });
+    assert.equal(game.move('ready', { seatId: b }), null, 'ohne Aufstellung gilt die ausgeloste');
     assert.equal(view(game).stage, 'battle');
     assert.equal(view(game).currentSeatId, a);
+    assert.match(game.move('ready', { seatId: a, ships: upright() }) ?? '', /gibt es nicht/, 'in der Schlacht ist Schluss');
+  });
+
+  test('eine eingereichte Aufstellung wird streng geprüft – sonst bleibt die alte und niemand ist bereit', () => {
+    const { game, a } = placing();
+    const before = structuredClone(game.fleetOf(a));
+    const rejected = (ships: unknown, pattern: RegExp, message: string) => {
+      assert.match(game.move('ready', { seatId: a, ships }) ?? '', pattern, message);
+      assert.deepEqual(game.fleetOf(a), before, `${message}: alte Aufstellung bleibt`);
+      assert.equal(view(game).boards[a].ready, false, `${message}: nicht bereit`);
+    };
+    const change = (index: number, patch: Record<string, unknown>) => upright().map((ship, i) => (i === index ? { ...ship, ...patch } : ship));
+
+    // Anzahl und Längen
+    rejected(upright().slice(0, 4), /passt nicht/, 'ein Schiff fehlt');
+    rejected([...upright(), { size: 2, x: 9, y: 8, vertical: true }], /passt nicht/, 'ein Schiff zu viel');
+    rejected(change(4, { size: 3 }), /passt nicht/, 'Zweier als Dreier');
+    rejected(change(0, { size: 4 }), /passt nicht/, 'Fünfer zu kurz');
+    rejected([...upright()].reverse(), /passt nicht/, 'falsche Reihenfolge der Längen');
+    rejected(FLEETS[8].map((size, i) => ({ size, x: i * 2, y: 0, vertical: true })), /passt nicht/, 'Flotte des kleinen Felds');
+    // im Feld
+    rejected(change(0, { y: 6 }), /Rand/, 'ragt unten hinaus');
+    rejected(change(0, { vertical: false, x: 6, y: 9 }), /Rand/, 'ragt rechts hinaus');
+    rejected(change(4, { x: -1 }), /Rand/, 'links außerhalb');
+    rejected(change(4, { x: 10 }), /Rand/, 'rechts außerhalb');
+    rejected(change(4, { y: 1.5 }), /Rand/, 'halbes Feld');
+    // Abstand
+    rejected(change(1, { x: 0 }), /berühren/, 'liegt aufeinander');
+    rejected(change(1, { x: 1 }), /berühren/, 'Seite an Seite');
+    rejected(change(4, { x: 7, y: 3 }), /berühren/, 'berührt über Eck');
+    rejected(change(4, { x: 5, y: 2, vertical: false }), /berühren/, 'liegt quer über zwei anderen');
+    // kaputte Daten
+    rejected(null, /passt nicht/, 'null');
+    rejected('5,4,3,3,2', /passt nicht/, 'Text');
+    rejected({ length: 5 }, /passt nicht/, 'kein Array');
+    rejected([null, null, null, null, null], /passt nicht/, 'leere Einträge');
+    rejected(change(2, { vertical: 'ja' }), /passt nicht/, 'Richtung ist kein Wahrheitswert');
+    rejected(change(2, { x: '4' }), /Rand/, 'Zahl als Text');
+    rejected(change(2, { x: Number.NaN }), /Rand/, 'keine Zahl');
+    rejected(change(2, { size: undefined }), /passt nicht/, 'Länge fehlt');
+
+    // Was durchgeht, wird bereinigt übernommen – Zusätze des Absenders landen nicht im Spiel
+    assert.equal(game.move('ready', { seatId: a, ships: upright().map((ship) => ({ ...ship, sunk: true, extra: 'x' })) }), null);
+    assert.deepEqual(game.fleetOf(a), upright());
+  });
+
+  test('Aufstellung einreichen auf dem kleinen Feld: vier Schiffe, Rand bei 8', () => {
+    const { game, a } = placing(8);
+    const small: Ship[] = FLEETS[8].map((size, i) => ({ size, x: i * 2, y: 0, vertical: true }));
+    assert.match(game.move('ready', { seatId: a, ships: FLEETS[10].map((size, i) => ({ size, x: i * 2, y: 0, vertical: true })) }) ?? '', /passt nicht/);
+    assert.match(game.move('ready', { seatId: a, ships: small.map((ship, i) => (i === 3 ? { ...ship, x: 8 } : ship)) }) ?? '', /Rand/);
+    assert.equal(game.move('ready', { seatId: a, ships: small }), null);
+    assert.deepEqual(game.fleetOf(a), small);
   });
 
   test('kleines Feld: 8 × 8 mit vier Schiffen', () => {

@@ -85,7 +85,17 @@
 .sv-ship.h { margin: 0; margin-block: clamp(3px, 14%, 7px); margin-inline: 2px; }
 .sv-ship.v { margin: 0; margin-inline: clamp(3px, 14%, 7px); margin-block: 2px; background: linear-gradient(90deg, #e6ecf3, #8d9bab); }
 .sv-ship.sunk { background: #5a2a2a; box-shadow: inset 0 0 0 2px #e2543f; }
-.sv-ship.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); }
+.sv-ship.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); z-index: 1; }
+
+/* Aufstellen: Schiffe anfassen und ziehen. Auf einem Schiff scrollt die Seite nicht mit (touch-action),
+   im freien Wasser schon. Was zu dicht liegt, wird rot – verweigert wird beim Schieben nichts. */
+.sv-sea.placing .sv-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sv-sea.placing .sv-cell.occ { touch-action: none; cursor: grab; }
+.sv-ship.bad { background: linear-gradient(#ff9d8c, #c93a2a); box-shadow: 0 0 0 2px #ffd0c8, 0 2px 6px rgba(0, 0, 0, .5); }
+.sv-ship.v.bad { background: linear-gradient(90deg, #ff9d8c, #c93a2a); }
+.sv-ship.bad.sel { box-shadow: 0 0 0 3px var(--theme-accent), 0 2px 6px rgba(0, 0, 0, .5); }
+.sv-ship.drag { z-index: 2; opacity: .92; box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 18px rgba(0, 0, 0, .55); }
+.sv-sea.placing:has(.sv-ship.drag) .sv-cell { cursor: grabbing; }
 
 /* Bedienleiste beim Aufstellen */
 .sv-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
@@ -104,9 +114,87 @@
 .sv-pass-shot { font-weight: 800; opacity: 1 !important; color: var(--theme-accent) !important; }
 .sv-pass .btn { margin-top: 10px; }
 
-/* Breiter Bildschirm: Meere nebeneinander */
-@media (min-width: 760px) {
-  .sv-seas { grid-template-columns: repeat(2, minmax(0, 420px)); justify-content: center; align-items: start; }
-  .sv-seas:has(> :only-child) { grid-template-columns: minmax(0, 440px); }
-  .sv-seas.pair .sv-sea { max-width: 400px; }
+/* ---- Schlacht und Spielende: alles passt ohne Scrollen in die sichtbare Höhe ------------------
+   Die Meere richten sich nicht nur nach der Breite, sondern auch nach der Höhe, die unter der
+   Kopfzeile bleibt (--frei). svh = Höhe mit eingeblendeten Safari-Leisten, also der knappste Fall. */
+.sv-layout.battle, .sv-layout.pair {
+  --hoehe: 100vh;
+  --frei: calc(var(--hoehe) - max(10px, env(safe-area-inset-top)) - 47px - 24px - 14px);
+  /* Kopf eines Meeres samt Innenrand – so viel ist ein Meer höher als breit */
+  --kopf: 46px;
+}
+@supports (height: 100svh) {
+  .sv-layout.battle, .sv-layout.pair { --hoehe: 100svh; }
+}
+main:has(> #play > .sv-layout.battle), main:has(> #play > .sv-layout.pair) { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.sv-sea-head .avatar { flex: none; }
+
+/* Schlacht im Hochformat: oben Status und das eigene Meer als kleine Übersicht, darunter groß das Zielfeld */
+.sv-layout.battle {
+  --klein: clamp(104px, min(34vw, calc(var(--hoehe) * .22)), 200px);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "status klein" "gross gross";
+  gap: 10px; align-items: stretch; justify-content: center;
+}
+.sv-layout.battle .sv-seas { display: contents; }
+.sv-layout.battle .sv-status { grid-area: status; min-height: 0; }
+.sv-layout.battle .sv-sea.small {
+  grid-area: klein; width: var(--klein); max-width: none; padding: 5px; border-radius: 14px;
+  box-shadow: inset 0 0 0 3px var(--theme-rim);
+}
+.sv-layout.battle .sv-sea.small .sv-sea-head { padding: 1px 3px 4px; gap: 5px; }
+.sv-layout.battle .sv-sea.small .avatar { display: none; }
+.sv-layout.battle .sv-sea.small .sv-sea-name { font-size: .72rem; line-height: 1.2; }
+.sv-layout.battle .sv-sea.small .sv-pip { width: calc(var(--len) * 2px + 2px); height: 5px; }
+.sv-layout.battle .sv-sea.small .sv-fleet { gap: 2px; }
+.sv-layout.battle .sv-sea.small .sv-grid { border-radius: 8px; }
+.sv-layout.battle .sv-sea.small :is(.sv-ships, .sv-cells) { gap: 1px; padding: 1px; }
+.sv-layout.battle .sv-sea.small .sv-cell { border-radius: 2px; }
+.sv-layout.battle .sv-sea.small .sv-ship { margin: 1px; }
+.sv-layout.battle .sv-sea.big {
+  grid-area: gross; justify-self: center; max-width: none;
+  /* so breit wie möglich, aber nur so hoch, dass die Übersicht darüber noch passt */
+  width: min(100%, 560px, calc(var(--frei) - var(--klein) - 34px - var(--kopf)));
+}
+
+/* Schlacht im Querformat (Tablet quer, Rechner): Zielfeld links, rechts Status und das eigene Meer */
+@media (orientation: landscape) and (min-width: 640px) {
+  .sv-layout.battle {
+    max-width: 980px; --gross: min(620px, calc(var(--frei) - var(--kopf)));
+    grid-template-columns: var(--gross) minmax(180px, 320px); grid-template-rows: auto 1fr;
+    grid-template-areas: "gross status" "gross klein"; gap: 12px 16px; align-items: start;
+  }
+  .sv-layout.battle .sv-sea.big { width: 100%; }
+  .sv-layout.battle { --status: 4.2em; }
+  .sv-layout.battle .sv-status { min-height: var(--status); }
+  .sv-layout.battle .sv-sea.small {
+    width: min(100%, calc(var(--frei) - var(--status) - 12px - var(--kopf))); justify-self: center;
+    padding: 8px; border-radius: 18px; box-shadow: inset 0 0 0 5px var(--theme-rim);
+  }
+  .sv-layout.battle .sv-sea.small .sv-sea-head { padding: 2px 4px 6px; }
+  .sv-layout.battle .sv-sea.small .sv-sea-name { font-size: .9rem; }
+  .sv-layout.battle .sv-sea.small .sv-pip { width: calc(var(--len) * 5px + 2px); height: 7px; }
+}
+
+/* Handy quer: flache Kopfzeile (siehe style.css), jeder Pixel Höhe zählt */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .sv-layout.battle, .sv-layout.pair { --frei: calc(var(--hoehe) - max(5px, env(safe-area-inset-top)) - 38px - 10px - 10px); }
+  .sv-layout.battle { --status: 3.2em; gap: 8px 12px; }
+  .sv-layout.battle .sv-status { padding-block: 4px; }
+}
+
+/* Spielende und Zuschauer: zwei gleich große Meere – untereinander, quer nebeneinander */
+.sv-layout.pair .sv-status { min-height: 0; }
+.sv-layout.pair .sv-seas { gap: 10px; }
+.sv-layout.pair .sv-sea { max-width: none; width: min(100%, 440px, calc((var(--frei) - 3.4em - 30px) / 2 - var(--kopf))); }
+/* … untereinander sind sie auf dem Handy schmal: Kopf sparsamer, Schiffe nicht zu dünn */
+@media (orientation: portrait), (max-width: 639px) {
+  .sv-layout.pair .sv-of { display: none; }
+  .sv-layout.pair .sv-sea-name { font-size: .9rem; }
+  .sv-layout.pair .sv-pip { width: calc(var(--len) * 3px + 2px); height: 6px; }
+  .sv-layout.pair .sv-ship { margin: 3px 2px; }
+  .sv-layout.pair .sv-ship.v { margin: 2px 3px; }
+}
+@media (orientation: landscape) and (min-width: 640px) {
+  .sv-layout.pair .sv-seas { grid-template-columns: repeat(2, auto); justify-content: center; align-items: start; gap: 14px; }
+  .sv-layout.pair .sv-sea { width: min(calc((100vw - 60px) / 2), 420px, calc(var(--frei) - 3.4em - 14px - var(--kopf))); }
 }
