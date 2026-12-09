@@ -127,7 +127,8 @@ describe('Flickenland im Browser', () => {
     // Bestätigen ist das Häkchen an der Ecke der Kachel – ohne Figur schlicht
     assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Ohne Figur legen');
     assert.equal(await page.locator('#fl-big #fl-confirm .fl-check').count(), 1);
-    assert.equal(await page.locator('#fl-confirm.with, #fl-confirm .fl-cbadge').count(), 0);
+    assert.equal(await page.locator('#fl-confirm.with').count(), 0);
+    assert.equal(await page.locator('#fl-confirm .fl-cbadge.none').count(), 1, 'durchgestrichene Figur = ohne Figur');
     assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
     // Das große Plättchen liegt im Rahmen der Landschaft, die Stellen sind groß genug zum Tippen, nichts läuft über
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
@@ -153,7 +154,7 @@ describe('Flickenland im Browser', () => {
     assert.equal(await page.locator('.fl-spot.off').count(), 1, 'die andere Stelle tritt zurück');
     assert.equal(await page.textContent('#fl-zask'), 'Figur steht auf der Wiese');
     assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Mit Figur legen');
-    assert.equal(await page.locator('#fl-confirm.with .fl-cbadge .fl-pawn').count(), 1);
+    assert.equal(await page.locator('#fl-confirm.with .fl-cbadge:not(.none) .fl-pawn').count(), 1);
     assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 1);
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
     // Umentscheiden: andere Stelle antippen versetzt die Figur, nochmal antippen nimmt sie weg
