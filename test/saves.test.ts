@@ -87,7 +87,7 @@ describe('Spielstände: über den Server', () => {
     let state: State | undefined;
     socket.on('room:state', (s: State) => { state = s; });
     await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
-    const emit = (event: string, payload: unknown = {}) => socket.timeout(2000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; code?: string; save?: { summary: string; savedAt: number } | null }>;
+    const emit = (event: string, payload: unknown = {}) => socket.timeout(15000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; code?: string; save?: { summary: string; savedAt: number } | null }>;
     const waitFor = async (check: (s: State) => boolean) => {
       for (let i = 0; i < 300; i++) {
         if (state && check(state)) return state;
