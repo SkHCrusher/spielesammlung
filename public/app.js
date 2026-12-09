@@ -286,6 +286,7 @@ window.Sammlung = (() => {
     $('modes-title').textContent = invite ? 'Oder lieber selbst etwas starten?' : 'Wie wollt ihr spielen?';
 
     const modes = info?.modes ?? ['local'];
+    $('game-code-form').hidden = Boolean(invite) || !modes.includes('online');
     $('modes').innerHTML = modes.map((mode) => `
       <button class="mode" data-mode="${mode}" type="button">
         <span class="mode-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${modeText(gameId, mode, 'icon')}</svg></span>
@@ -481,6 +482,8 @@ window.Sammlung = (() => {
 
     const online = state.mode === 'online';
     $('invite-box').hidden = !online;
+    // Zwei haben je einen Raum eröffnet? Solange niemand sonst da ist, geht es von hier direkt in den anderen.
+    $('switch-form').hidden = !(online && game.phase === 'setup' && game.seats.every((seat) => seat.bot || seat.ownerId === app.clientId));
     $('invite-code-big').textContent = state.code;
     $('invite-link').textContent = app.inviteLink().replace(/^https?:\/\//, '');
 
@@ -630,13 +633,23 @@ window.Sammlung = (() => {
     });
     window.addEventListener('popstate', () => { if (!app.roomCode) render(); });
 
-    $('code-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const code = $('code').value.trim().toUpperCase();
-      if (code.length !== 4) return app.toast('Der Code hat vier Buchstaben.', 'error');
-      const name = await askName();
-      if (name) join(code, name);
-    });
+    // Beitreten per Code: Startseite, Spielseite und – statt des eigenen, noch leeren Raums – in der Lobby
+    for (const [form, input] of [['code-form', 'code'], ['game-code-form', 'game-code'], ['switch-form', 'switch-code']]) {
+      $(form).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = $(input).value.trim().toUpperCase();
+        if (code.length !== 4) return app.toast('Der Code hat vier Buchstaben.', 'error');
+        if (code === app.roomCode) return app.toast('Das ist dein eigener Raum – gib den Code der anderen ein.', 'error');
+        const name = (app.roomCode && store.get('spieler-name')) || await askName();
+        if (!name) return;
+        if (app.roomCode) {
+          socket.emit('room:leave');
+          leftRoom();
+        }
+        $(input).value = '';
+        join(code, name);
+      });
+    }
 
     $('invite-panel').addEventListener('submit', (e) => {
       e.preventDefault();
