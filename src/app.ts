@@ -16,7 +16,7 @@ export interface GameServerOptions {
   random?: Random;
   /** Pause zwischen zwei Schritten eines Computer-Spielers. */
   botDelayMs?: number;
-  /** Kennung der laufenden Version; ändert sie sich, laden offene Seiten neu. */
+  /** Kennung der laufenden Version; ändert sie sich, bieten offene Seiten „Aktualisieren“ an. */
   build?: string;
   /** Ordner für gespeicherte Spielstände; Standard ist DATA_DIR. Ohne Ordner wird nichts gespeichert. */
   dataDir?: string | null;
@@ -48,6 +48,11 @@ export function createGameServer(options: GameServerOptions = {}) {
   });
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
+  });
+  // Offene Seiten fragen hier nach, ob es eine neue Version gibt (Hinweis „Aktualisieren“)
+  app.get('/api/version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ build });
   });
   app.get('/api/games', (_req, res) => {
     res.json(catalog());

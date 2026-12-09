@@ -761,7 +761,44 @@ window.Sammlung = (() => {
     return freshStart ? last : null;
   }
 
+  // ---- Neue Version --------------------------------------------------------------------------
+  /** Version, für die der Hinweis weggeklickt wurde – sie meldet sich bis zum Neuladen nicht mehr. */
+  let updateDismissed = null;
+
+  /** Zeigt den Hinweis, wenn der Server eine andere Version meldet als die geladene Seite. */
+  function offerUpdate(serverBuild) {
+    if (!build || !serverBuild || serverBuild === build || serverBuild === updateDismissed) return;
+    $('update-bar').dataset.build = serverBuild;
+    $('update-bar').hidden = false;
+  }
+
+  /** Fragt den Server nach seiner Version – beim Zurückkehren in die App und ab und zu zwischendurch. */
+  async function checkVersion() {
+    if (document.hidden || !build) return;
+    try {
+      const response = await fetch('/api/version', { cache: 'no-store' });
+      if (response.ok) offerUpdate((await response.json()).build);
+    } catch { /* offline: beim nächsten Mal */ }
+  }
+
+  function bindUpdate() {
+    $('update-now').addEventListener('click', () => {
+      // Erst trennen: Antworten, die jetzt noch eintreffen, sollen den gemerkten Raum nicht anfassen –
+      // nach dem Neuladen geht es geordnet zurück (oder zum gespeicherten Stand).
+      socket?.disconnect();
+      location.reload();
+    });
+    $('update-later').addEventListener('click', () => {
+      updateDismissed = $('update-bar').dataset.build;
+      $('update-bar').hidden = true;
+    });
+    document.addEventListener('visibilitychange', checkVersion);
+    window.addEventListener('pageshow', checkVersion);
+    setInterval(checkVersion, 5 * 60 * 1000);
+  }
+
   function connect() {
+    bindUpdate();
     // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
     // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
     // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.
@@ -769,14 +806,9 @@ window.Sammlung = (() => {
     socket = io({ auth: (cb) => cb({ clientId: secret, room: resumeCode() }) });
 
     socket.on('app:hello', (hello) => {
-      // Neue Version auf dem Server → Seite neu laden, damit beides zusammenpasst.
-      if (build && hello.build !== build) {
-        // Erst trennen: Antworten, die jetzt noch eintreffen, sollen den gemerkten Raum nicht anfassen –
-        // nach dem Neuladen geht es geordnet zurück (oder zum gespeicherten Stand).
-        socket.disconnect();
-        return location.reload();
-      }
-      build = hello.build;
+      // Neue Version auf dem Server → Hinweis mit „Aktualisieren“ (kein Neuladen ohne Zutun).
+      if (build) offerUpdate(hello.build);
+      else build = hello.build;
       app.clientId = hello.id;
     });
 
