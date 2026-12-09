@@ -13,7 +13,12 @@ export const TERRAINS = 3;
 /** Wertung für das Kloster (kein Gelände, steht mitten auf dem Plättchen). */
 export const CLOISTER = 3;
 export const HAND = 3;
-export const FIGURES = 5;
+/** Einwohner (Figuren), die jede Person von Haus aus hat. */
+export const BASE_FIGURES = 3;
+/** Zuwanderung: je offener Stadt mit eigener Figur kommt ein Einwohner dazu – höchstens so viele. */
+export const EXTRA_FIGURES = 2;
+/** Mehr Figuren hat niemand. */
+export const FIGURES = BASE_FIGURES + EXTRA_FIGURES;
 /** So weit darf die Landschaft vom Startplättchen weg wachsen (hält die Nachrichten klein). */
 export const REACH = 30;
 
@@ -273,7 +278,10 @@ export interface FlickenlandView {
   figures: [number, number, string, number, number[]][];
   hands: Record<string, string[]>;
   scores: Record<string, number>;
+  /** Freie Figuren: Plätze (siehe `figureSlots`) minus gesetzte Figuren, nie unter null. */
   figuresLeft: Record<string, number>;
+  /** Wie viele Figuren die Person gerade haben darf: Grundstock plus Zuwanderung durch besetzte offene Städte. */
+  figureSlots: Record<string, number>;
   /** Plättchen, die jede Person noch legt. */
   turnsLeft: Record<string, number>;
   /** Für die Person am Zug: je Handplättchen und Drehung die erlaubten Felder mit den Stellen für eine Figur. */
@@ -289,7 +297,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   private figures: Figures = new Map();
   private hands = new Map<string, Tile[]>();
   private scores = new Map<string, number>();
-  private figuresLeft = new Map<string, number>();
   private turnsLeft = new Map<string, number>();
   private lastMove: LastMove | null = null;
   private finale: Gain[] = [];
@@ -351,7 +358,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.finale = [];
     this.hands = new Map(this.seats.map((s) => [s.id, Array.from({ length: HAND }, () => this.draw())]));
     this.scores = new Map(this.seats.map((s) => [s.id, 0]));
-    this.figuresLeft = new Map(this.seats.map((s) => [s.id, FIGURES]));
     this.turnsLeft = new Map(this.seats.map((s) => [s.id, this.settings.plaettchen]));
     this.prepareTurn();
   }
@@ -361,7 +367,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.figures = new Map();
     this.hands.clear();
     this.scores.clear();
-    this.figuresLeft.clear();
     this.turnsLeft.clear();
     this.lastMove = null;
     this.finale = [];
@@ -372,10 +377,42 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     return null;
   }
 
+  /** Offene Städte, in denen eine Figur dieses Platzes steht – jede Stadt zählt einmal. */
+  private homes(seatId: string): number {
+    const counted = new Set<string>();
+    let homes = 0;
+    for (const [cell, figure] of this.figures) {
+      if (figure.seatId !== seatId || figure.spot === -1 || counted.has(cell)) continue;
+      if (features(this.board.get(cell)!)[figure.spot].kind !== 1) continue;
+      const r = region(this.board, this.figures, cell, figure.spot);
+      for (const other of r.figures) counted.add(other);
+      if (r.open) homes++;
+    }
+    return homes;
+  }
+
+  /**
+   * Wie viele Figuren ein Platz gerade haben darf: drei von Haus aus, dazu je offener Stadt mit eigener
+   * Figur eine weitere (Zuwanderung), höchstens zwei. Wird die Stadt gewertet, verfällt der Anspruch.
+   */
+  private figureSlots(seatId: string): number {
+    return BASE_FIGURES + Math.min(EXTRA_FIGURES, this.homes(seatId));
+  }
+
+  /**
+   * Freie Figuren. Stehen mehr Figuren in der Landschaft, als der Platz noch haben darf, bleibt jede
+   * stehen – erst wenn eine zurückkommt, zieht sie fort, statt wieder frei zu werden.
+   */
+  private figuresLeft(seatId: string): number {
+    let placed = 0;
+    for (const figure of this.figures.values()) if (figure.seatId === seatId) placed++;
+    return Math.max(0, this.figureSlots(seatId) - placed);
+  }
+
   /** Erlaubte Züge eines Platzes: je Handplättchen und Drehung Feld → Stellen für eine Figur. */
   private optionsOf(seat: Seat): Record<string, Spot[]>[][] {
     const free = frontier(this.board);
-    const canSet = this.figuresLeft.get(seat.id)! > 0;
+    const canSet = this.figuresLeft(seat.id) > 0;
     return this.hands.get(seat.id)!.map((tile) =>
       [0, 1, 2, 3].map((turns) => {
         const turned = rotate(tile, turns);
@@ -423,7 +460,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     for (const cell of r.figures) {
       const owner = this.figures.get(cell)!.seatId;
       count.set(owner, (count.get(owner) ?? 0) + 1);
-      this.figuresLeft.set(owner, this.figuresLeft.get(owner)! + 1);
       this.figures.delete(cell);
     }
     const most = Math.max(...count.values());
@@ -439,7 +475,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const figure = this.figures.get(cell)!;
     const points = 1 + around(this.board, cell);
     this.figures.delete(cell);
-    this.figuresLeft.set(figure.seatId, this.figuresLeft.get(figure.seatId)! + 1);
     this.scores.set(figure.seatId, this.scores.get(figure.seatId)! + points);
     into.push({ seatId: figure.seatId, points, kind: CLOISTER });
   }
@@ -494,9 +529,11 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const tile = rotate(hand[index], turns);
     if (this.board.has(cell)) return 'Dieses Feld ist schon belegt.';
     if (!fitsAt(this.board, cell, tile)) return 'Hier passt das Plättchen nicht – alle Kanten müssen zu den Nachbarn passen.';
+    // Ob eine Figur frei ist, entscheidet der Stand vor dem Legen – wie im Angebot (options)
+    const free = this.figuresLeft(seat.id);
     this.board.set(cell, tile);
     if (spot !== null) {
-      const error = this.figuresLeft.get(seat.id)! <= 0 ? 'Du hast keine Figur mehr frei.'
+      const error = free <= 0 ? 'Du hast keine Figur mehr frei.'
         : freeSpots(this.board, this.figures, cell).some(([g]) => g === spot) ? null
         : 'Dort steht schon eine Figur im selben Gebiet – oder die Stelle gibt es nicht.';
       if (error) {
@@ -504,7 +541,6 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
         return error;
       }
       this.figures.set(cell, { seatId: seat.id, spot });
-      this.figuresLeft.set(seat.id, this.figuresLeft.get(seat.id)! - 1);
     }
     const gains = this.settle(cell);
     this.turnsLeft.set(seat.id, this.turnsLeft.get(seat.id)! - 1);
@@ -533,7 +569,9 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       else if (mine > theirs) value += r.terrain === 0 ? 0.2 : 1;
     }
     if (spot === -1) value += (1 + around(this.board, cell)) * 0.8;
-    if (spot !== null) value -= [9, 3.5, 2, 1.2, 0.8][Math.min(4, this.figuresLeft.get(seat.id)! - 1)];
+    // Eine Figur in einer neuen Stadt lockt selbst einen Einwohner an – sie kostet dann nichts aus dem Vorrat
+    const settles = spot !== null && spot !== -1 && features(tile)[spot].kind === 1 && this.homes(seat.id) < EXTRA_FIGURES;
+    if (spot !== null && !settles) value -= [9, 3.5, 2, 1.2, 0.8][Math.min(4, this.figuresLeft(seat.id) - 1)];
     this.board.delete(cell);
     return value;
   }
@@ -572,7 +610,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       }),
       hands: Object.fromEntries(this.seats.map((s) => [s.id, (this.hands.get(s.id) ?? []).map(codeOf)])),
       scores: record(this.scores, 0),
-      figuresLeft: record(this.figuresLeft, FIGURES),
+      figuresLeft: Object.fromEntries(this.seats.map((s) => [s.id, this.figuresLeft(s.id)])),
+      figureSlots: Object.fromEntries(this.seats.map((s) => [s.id, this.figureSlots(s.id)])),
       turnsLeft: record(this.turnsLeft, this.settings.plaettchen),
       options: seat ? this.optionsOf(seat) : null,
       lastMove: this.lastMove,

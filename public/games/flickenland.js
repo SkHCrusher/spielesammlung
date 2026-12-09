@@ -9,8 +9,11 @@
       <li><b>Plättchen:</b> Jede Kante zeigt <b>Ödland</b>, <b>Stadt</b> oder einen <b>Pfad</b>. Du hast immer drei auf der Hand.
         Dürre Bäume, Felsen, Schrott und Öllachen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
-      <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
+      <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner Figuren auf das gelegte Plättchen stellen – in die Stadt, auf den Pfad,
         ins Ödland oder in die Ruine: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+      <li><b>Einwohner:</b> Du beginnst mit <b>drei</b> Figuren. Jede <b>offene Stadt</b>, in der eine Figur von dir steht, lockt einen weiteren
+        Einwohner an – höchstens zwei, also bis zu fünf Figuren. Wird die Stadt gewertet, verfällt der Anspruch wieder. Niemand muss
+        deshalb die Landschaft verlassen: Hast du mehr Figuren gesetzt, als dir noch zustehen, bleiben alle stehen – erst die nächste, die zurückkommt, zieht fort.</li>
       <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
       <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
       <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.</li>
@@ -323,13 +326,14 @@
     return twice ? ` (${placeName(stand(spot[1], spot[2], code))})` : '';
   }
 
-  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = eine ist für diesen Zug vorgemerkt. */
+  /** Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = eine ist für diesen Zug vorgemerkt. `extra` = Zugewanderte dank offener Städte. */
   function pawnRow(seatId, going = false) {
     const free = game.figuresLeft[seatId];
     const placed = game.figures.filter((f) => f[2] === seatId).length;
     let out = '';
     for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : going && i === free - 1 ? 'free going' : 'free');
-    return { free, placed, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt` };
+    const extra = (game.figureSlots?.[seatId] ?? 3) - 3;
+    return { free, placed, extra, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt${extra ? `, ${extra} zugewandert` : ''}` };
   }
 
   function draw() {
@@ -512,7 +516,7 @@
       <div class="fl-reserve">
         <span class="fl-res own" data-seat="${hand.id}" style="--c:${app.seatColor(hand.id)}">
           <span class="fl-res-icons" role="img" aria-label="${app.sharedDevice() ? esc(hand.name) : 'Deine Figuren'}: ${own.label}">${own.icons}</span>
-          <span class="fl-res-text" aria-hidden="true"><b>${own.free} frei</b> · ${own.placed} gesetzt</span>
+          <span class="fl-res-text" aria-hidden="true"><b>${own.free} frei</b> · ${own.placed} gesetzt${own.extra ? ` · <i class="fl-influx">+${own.extra} Zuzug</i>` : ''}</span>
         </span>
         ${others}
       </div>`;

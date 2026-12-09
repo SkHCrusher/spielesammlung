@@ -124,8 +124,12 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 - Plättchen mit vier Kanten (Ödland, Stadt, Pfad), manche mit Uhrturm oder Ruine; drei auf der Hand.
 - Reihum ein Plättchen drehen und anlegen – alle berührenden Kanten müssen passen. Die Landschaft
   wächst frei in alle Richtungen.
-- Danach darf eine der fünf eigenen Figuren auf das gelegte Plättchen (Stadt, Pfad, Ödland, Ruine),
+- Danach darf eine eigene Figur auf das gelegte Plättchen (Stadt, Pfad, Ödland, Ruine),
   wenn in dem Gebiet noch keine steht.
+- Einwohner: Jede Person hat drei Figuren. Jede offene Stadt mit eigener Figur lockt eine weitere an
+  (Zuwanderung, höchstens zwei – also bis zu fünf). Wird die Stadt gewertet, verfällt der Anspruch.
+  Stehen dann mehr Figuren in der Landschaft, als der Person zustehen, bleiben alle stehen; erst die
+  nächste, die zurückkommt, zieht fort.
 - An einer Kreuzung (drei oder vier Pfade) endet jeder Pfad; Pfade und Städte teilen das Ödland in einzelne
   Flächen, die jede für sich besetzt werden.
 - Sofort gewertet: geschlossener Pfad 1 Punkt je Plättchen; geschlossene Stadt 2 je Plättchen und 2 je
