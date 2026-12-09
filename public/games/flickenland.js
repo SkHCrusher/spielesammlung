@@ -97,7 +97,17 @@
   /** Dieselbe Figur als kleines Symbol (Vorrat, Markierung in der Großansicht). */
   const pawnIcon = (extra = '') => `<svg class="fl-pawn ${extra}" viewBox="0 -6 24 30" aria-hidden="true"><path d="M3,22 Q3,10 8.5,8 A6.5,6.5 0 1 1 15.5,8 Q21,10 21,22Z"/></svg>`;
   /** Wo eine Figur auf dem Plättchen steht: Mitte (-1) oder an einer Kante. */
-  const stand = (side) => (side < 0 ? [50, 52] : spin(50, 21, side));
+  const stand = (side, code) => (side < 0 ? middle(code) ?? [50, 52] : spin(50, 21, side));
+  /**
+   * Läuft das Gelände der Mitte nur über Eck (Wegbogen, Burgecke), steht die Figur auf dem Bogen statt
+   * in der Plättchenmitte – dort läge sie sonst auf dem Nachbargelände.
+   */
+  function middle(code) {
+    if (!code || code[5] === 'K') return null;
+    const sides = [0, 1, 2, 3].filter((i) => code[i] === code[4]);
+    if (sides.length !== 2 || (sides[1] - sides[0]) % 2 !== 1) return null;
+    return spin(66, 34, sides[0] === 0 && sides[1] === 3 ? 3 : sides[0]);
+  }
 
   /** Kleine Zufallszahl aus einem Text – dieselbe Verzierung für dasselbe Plättchen, egal wie es gedreht ist. */
   function hash(text) {
@@ -229,7 +239,8 @@
     const spinFor = Date.now() - spun.at;
     const whirl = act && spun.index === selected && spinFor < SPIN_MS ? `--spin:${-90 * spun.steps}deg;animation-delay:${-spinFor}ms` : '';
     const spinClass = whirl ? 'spin' : '';
-    const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side), app.seatColor(seatId))]));
+    const lying = new Map(game.board.map(([x, y, code]) => [`${x},${y}`, code]));
+    const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side, lying.get(`${x},${y}`)), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
     const fresh = move && Date.now() < freshUntil ? move.cell : null;
@@ -308,15 +319,15 @@
       const marks = spots.map((spot) => {
         const on = spot === set;
         // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
-        const [x, y] = spot[2] < 0 ? [50, 50] : spin(50, 19, spot[2]);
+        const [x, y] = spot[2] < 0 ? middle(chosen) ?? [50, 50] : spin(50, 19, spot[2]);
         const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
         return `<button type="button" class="fl-spot ${on ? 'on' : set ? 'off' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
           aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
       }).join('') + (canTurn ? '<button type="button" class="fl-corner fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '')
-        // Bestätigen als Häkchen an der Ecke: schlicht = ohne Figur, kräftig mit kleiner Figur = mit Figur
+        // Bestätigen als Häkchen an der Ecke; das Abzeichen zeigt die Figur – durchgestrichen = ohne Figur
         + `<button type="button" class="fl-corner fl-confirm ${set ? 'with' : ''}" id="fl-confirm" ${armed ? '' : 'disabled'}
           aria-label="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}" title="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}">
-          <svg class="fl-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${set ? `<span class="fl-cbadge">${pawnIcon()}</span>` : ''}</button>`;
+          <svg class="fl-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="fl-cbadge ${set ? '' : 'none'}">${pawnIcon()}</span></button>`;
       let cells = '';
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {

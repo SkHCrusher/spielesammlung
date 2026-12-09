@@ -138,16 +138,20 @@
 .fl-corner:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .fl-corner:disabled { opacity: .5; cursor: default; }
 .fl-zturn { top: 0; }
-/* Häkchen: ohne Figur schlicht dunkel, mit Figur kräftig und mit kleiner Figur in Platzfarbe */
-.fl-confirm { top: 100%; color: #fff; background: #1c222c; border-color: #fff; }
+/* Häkchen: immer in der aktiven Farbe; das Abzeichen zeigt die Figur in Platzfarbe – oder durchgestrichen = ohne Figur */
+.fl-confirm { top: 100%; box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .55); }
 .fl-check { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
-.fl-confirm.with { color: #11151c; background: var(--theme-accent); border-color: #11151c; box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .55); }
 .fl-cbadge {
   position: absolute; left: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
   background: #fff; box-shadow: 0 0 0 2px #11151c;
 }
 .fl-cbadge .fl-pawn { width: 13px; height: 16px; }
 .fl-cbadge .fl-pawn path { stroke: #11151c; stroke-width: 2; }
+.fl-cbadge.none .fl-pawn path { fill: #c9ced8; stroke: #6b7280; }
+.fl-cbadge.none::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 26px; height: 3px; border-radius: 2px;
+  background: #d92d2d; box-shadow: 0 0 0 1.5px #fff; transform: translate(-50%, -50%) rotate(-45deg);
+}
 /* Drehen: Das Plättchen dreht sich im Uhrzeigersinn aus der alten Lage herein; die Stellen erscheinen erst danach */
 .fl-tile.spin { animation: fl-spin .24s cubic-bezier(.3, .7, .3, 1); }
 @keyframes fl-spin { from { transform: rotate(var(--spin)); } }
