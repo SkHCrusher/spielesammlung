@@ -74,9 +74,10 @@ describe('Rostland im Browser', () => {
     const board = await page.locator('#fl-board').boundingBox();
     assert.ok(board && board.width <= 390 && board.height >= 240 && board.height <= board.width, JSON.stringify(board));
 
-    // So herum passt die Stadt nicht unter den Start, wohl aber links und oben (Ödland an Ödland)
-    assert.equal(await cell(page, BELOW).and(page.locator('.ok')).count(), 0);
-    assert.equal(await page.locator('.fl-cell.ok').count(), 2);
+    // Alle Felder leuchten, auf die das Plättchen in irgendeiner Drehung passt – auch unter dem Start, wo es erst gedreht passt
+    assert.equal(await cell(page, BELOW).and(page.locator('.ok')).count(), 1);
+    assert.equal(await page.locator('.fl-cell.ok').count(), 4);
+    assert.match(await page.textContent('.fl-hint') ?? '', /Tippe ein leuchtendes Feld an – das Plättchen dreht sich passend/);
     // Das abgelegte Plättchen antippen dreht es an Ort und Stelle; was dort nicht passt (Stadt nach rechts), wird übersprungen
     await cell(page, '-1,0').click();
     assert.equal(await ghostCode(page, '-1,0'), '00010-');
@@ -100,12 +101,25 @@ describe('Rostland im Browser', () => {
     await page.click('.fl-pick[data-pick="1"]');
     assert.equal(await page.locator('.fl-cell.ok').count(), 0);
     assert.match(await page.textContent('.fl-hint') ?? '', /passt gerade nirgends/);
-    // Zurück zur Stadt: einmal drehen (antippen des gewählten Plättchens) → Stadt zeigt nach oben
+    // Zurück zur Stadt (sie zeigt nach links) und unter den Start getippt: Dort passt sie nur mit der Stadt nach oben –
+    // das Plättchen dreht sich von selbst passend
     await page.click('.fl-pick[data-pick="0"]');
-    await page.click('.fl-pick[data-pick="0"]');
-    await cell(page, BELOW).and(page.locator('.ok')).waitFor();
+    assert.equal(await pickCode(page, 0), '00010-');
     await cell(page, BELOW).click();
-    await cell(page, BELOW).locator('.fl-tile.ghost').waitFor();
+    assert.equal(await ghostCode(page, BELOW), '10000-');
+    assert.match(await cell(page, BELOW).locator('.fl-tile.ghost.spin').getAttribute('style') ?? '', /--spin:-90deg/);
+    assert.equal(await pickCode(page, 0), '10000-', 'auch in der Hand');
+    // „Drehen“ dreht auf dem Feld weiter, statt die Auswahl zu verlieren – hier gibt es nur diese eine Lage
+    await page.click('#fl-rotate');
+    assert.equal(await ghostCode(page, BELOW), '10000-');
+    assert.match(await page.textContent('.fl-hint') ?? '', /Hier passt das Plättchen nur so herum/);
+    // ein anderes Feld antippen versetzt das Plättchen; passt es dort so herum, bleibt die Drehung
+    await cell(page, '-1,0').click();
+    assert.equal(await ghostCode(page, '-1,0'), '10000-');
+    await page.click('#fl-rotate');
+    assert.equal(await ghostCode(page, '-1,0'), '00100-', '„Drehen“ überspringt, was hier nicht passt (Stadt nach rechts)');
+    await cell(page, BELOW).click();
+    assert.equal(await ghostCode(page, BELOW), '10000-');
     // Unter dem Start passt es nur so herum: Antippen dreht nicht, sondern sagt das
     await cell(page, BELOW).click();
     assert.equal(await ghostCode(page, BELOW), '10000-');
