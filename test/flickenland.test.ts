@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { around, at, codeOf, fitsAt, FlickenlandGame, features, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
+import { around, at, codeOf, DECK, deckCodes, fitsAt, FlickenlandGame, features, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b']);
-const first = () => 0; // ohne Zufall: lauter Wiesen-Plättchen
+const first = () => 0;
 
-/** Startplättchen und Hände (reihum je drei) vorgeben; der Rest kommt aus der Zufallsquelle. */
+/** Startplättchen und Hände (reihum je drei) vorgeben; danach kommen lauter Wiesen-Plättchen. */
 function started(tiles: string[], { names = ['Anna'], bots = 0, plaettchen = 8, random = first as (a: number, b: number) => number } = {}) {
   const game = new FlickenlandGame(random);
   names.forEach((name, i) => game.addSeat(i % 2 ? 'dev-b' : 'dev-a', name));
   for (let i = 0; i < bots; i++) game.addBot('dev-a');
   assert.equal(game.setSetting('plaettchen', plaettchen), null);
-  game.stackTiles(...tiles);
+  game.stackTiles(...tiles, ...Array<string>(60).fill('0000'));
   assert.equal(game.start(), null);
   return game;
 }
@@ -315,6 +315,79 @@ describe('Flickenland: Ablauf', () => {
     assert.match(place(game, 0, 0, '9,9') ?? '', /läuft nicht/);
     assert.equal(game.restart(), null);
     assert.deepEqual(view(game).board, []);
+  });
+});
+
+describe('Flickenland: fester Stapel', () => {
+  /** Ein Plättchen unabhängig von seiner Drehung: kleinste Drehung der Kanten plus Zusatz. */
+  const kind = (code: string) => {
+    const edges = code.slice(0, 4);
+    const extra = /[TK]/.exec(code.slice(4))?.[0] ?? '';
+    return [0, 1, 2, 3].map((n) => edges.slice(n) + edges.slice(0, n)).sort()[0] + extra;
+  };
+  const real = (names: string[], plaettchen: number) => {
+    const game = new FlickenlandGame(randomInt);
+    names.forEach((name) => game.addSeat('dev-a', name));
+    game.setSetting('plaettchen', plaettchen);
+    assert.equal(game.start(), null);
+    return game;
+  };
+  /** Legt irgendein passendes Plättchen ohne Figur. */
+  const anyMove = (game: FlickenlandGame) => {
+    const found = view(game).options!.flatMap((tile, t) => tile.flatMap((cells, r) => Object.keys(cells).map((c) => [t, r, c] as const)))[0];
+    assert.ok(found, 'wer dran ist, kann immer legen');
+    assert.equal(place(game, found[0], found[1], found[2]), null);
+  };
+
+  test('der Satz hat 72 Plättchen, jedes ist gültig', () => {
+    assert.equal(deckCodes().length, 72);
+    assert.equal(new Set(DECK.map(([code]) => kind(code))).size, DECK.length, 'keine Sorte doppelt aufgeführt');
+    for (const [code, count] of DECK) {
+      assert.match(code, /^[012]{4}[TK]?$/);
+      assert.ok(count > 0);
+      if (code.endsWith('T')) assert.equal(tileOf(code).center, 1, `${code}: ein Uhrturm steht mitten in der Stadt`);
+    }
+  });
+
+  test('gespielt wird nur mit Plättchen aus dem Satz – keine Sorte öfter, als es sie gibt', () => {
+    const allowed = new Map(DECK.map(([code, count]) => [kind(code), count]));
+    for (let round = 0; round < 10; round++) {
+      const game = real(['Anna', 'Ben'], 24);
+      const v = view(game);
+      assert.equal(v.stack.total, 1 + 2 * 24 - 1 - 2 * 3, 'Start und Hände sind schon gezogen');
+      while (view(game).phase === 'playing') anyMove(game);
+      const used = new Map<string, number>();
+      for (const [, , code] of view(game).board) used.set(kind(code), (used.get(kind(code)) ?? 0) + 1);
+      for (const [code, count] of used) assert.ok(count <= (allowed.get(code) ?? 0), `${code}: ${count}× gelegt, im Satz ${allowed.get(code) ?? 0}×`);
+    }
+  });
+
+  test('der Stapel zählt herunter; ist er leer, wird die Hand kleiner – am Ende ist alles gelegt', () => {
+    const game = real(['Anna'], 8);
+    const total = () => view(game).board.length + view(game).hands[game.seats[0].id].length + view(game).stack.total;
+    assert.deepEqual([view(game).stack.total, view(game).hands[game.seats[0].id].length], [5, 3]);
+    const sizes: number[][] = [];
+    while (view(game).phase === 'playing') {
+      assert.equal(total(), 9, 'kein Plättchen kommt dazu oder geht verloren');
+      const turns = view(game).turnsLeft[game.seats[0].id];
+      anyMove(game);
+      if (view(game).turnsLeft[game.seats[0].id] === turns - 1) sizes.push([view(game).stack.total, view(game).hands[game.seats[0].id].length]);
+    }
+    assert.deepEqual(sizes.slice(-4), [[0, 3], [0, 2], [0, 1], [0, 0]]);
+    const parts = view(game).stack;
+    assert.deepEqual([parts.town, parts.path, parts.ruin], [0, 0, 0]);
+  });
+
+  test('der Stapel verrät, was noch kommt: Plättchen mit Stadt, Pfad und Ruine', () => {
+    const game = real(['Anna', 'Ben', 'Carla'], 24);
+    const { total, town, path, ruin } = view(game).stack;
+    assert.equal(total, 1 + 3 * 24 - 1 - 3 * 3);
+    assert.ok(town > 0 && town < total && path > 0 && path < total && ruin <= 5, JSON.stringify(view(game).stack));
+  });
+
+  test('viele Personen, lange Partie: ein zweiter und dritter Satz kommen dazu', () => {
+    const game = real(['A', 'B', 'C', 'D', 'E', 'F'], 24);
+    assert.equal(view(game).stack.total, 1 + 6 * 24 - 1 - 6 * 3);
   });
 });
 

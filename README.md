@@ -136,7 +136,11 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
   Ödland 1 je zwei Plättchen.
-- Passt kein Handplättchen, wird die Hand getauscht. Ende nach 8, 12, 16, 20 oder 24 Plättchen je Person (Vorgabe 16).
+- Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`). Für die Partie wird daraus ein Stapel
+  gemischt – eines für den Start und je Person 8, 12, 16, 20 oder 24 (Vorgabe 16); reicht ein Satz nicht,
+  kommt ein weiterer dazu. Die Anzeige nennt, wie viele Plättchen noch kommen und wie viele davon
+  Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.
+- Passt kein Handplättchen, geht die Hand zurück in den Stapel und wird neu gezogen.
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.
 

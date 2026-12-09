@@ -27,6 +27,10 @@
 .fl-player b { font-variant-numeric: tabular-nums; color: var(--theme-accent); }
 .fl-player small { color: var(--muted); font-size: .75rem; }
 .fl-figs { display: inline-flex; gap: 1px; }
+/* Stapel: wie viele Plättchen noch kommen */
+.fl-stack { padding-left: 10px; }
+.fl-stack-icon { width: 13px; height: 13px; border-radius: 3px; background: #dcb878; box-shadow: 0 0 0 1px #2a1c12, 3px -3px 0 -1px #b98f52, 3px -3px 0 0 #2a1c12; margin: 3px 4px 0 0; }
+.fl-stack span { font-weight: 700; }
 .fl-figs .fl-pawn { width: 10px; height: 13px; }
 
 /* Figur als Symbol: frei = voll in Platzfarbe, gesetzt = nur blasser Umriss */

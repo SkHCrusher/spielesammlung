@@ -1,4 +1,4 @@
-// Rostland (hieß zuerst „Flickenland“): Legespiel. Reihum wird ein Plättchen an die gemeinsame Landschaft angelegt – alle
+// Rostland (hieß zuerst „Flickenland“): Legespiel mit festem Stapel (72 Plättchen je Satz). Reihum wird ein Plättchen an die gemeinsame Landschaft angelegt – alle
 // berührenden Kanten müssen passen; die Landschaft wächst frei in alle Richtungen. Danach darf eine
 // Figur auf Burg, Weg, Wiese oder Kloster des Plättchens gesetzt werden. Geschlossene Burgen, Wege
 // und umbaute Klöster werden sofort gewertet, alles andere am Schluss.
@@ -21,6 +21,25 @@ export const EXTRA_FIGURES = 2;
 export const FIGURES = BASE_FIGURES + EXTRA_FIGURES;
 /** So weit darf die Landschaft vom Startplättchen weg wachsen (hält die Nachrichten klein). */
 export const REACH = 30;
+
+/**
+ * Der feste Satz Plättchen (eigene Zusammenstellung): Kanten oben, rechts, unten, links, dazu T = Uhrturm,
+ * K = Ruine – und wie oft es jedes gibt. Zusammen 72 Stück.
+ */
+export const DECK: readonly (readonly [code: string, count: number])[] = [
+  // Ödland und Ruinen
+  ['0000', 3], ['0000K', 3], ['2000K', 2],
+  // Pfade: Ende, gerade, Bogen, Kreuzungen
+  ['2000', 3], ['0202', 7], ['2200', 8], ['2220', 4], ['2222', 1],
+  // Stadt an einer Kante – allein, am Pfad, am Bogen, an der Kreuzung
+  ['1000', 5], ['1020', 2], ['1202', 5], ['1220', 3], ['1022', 3], ['1222', 3],
+  // Stadt über zwei Kanten: quer durch, über Eck (auch mit Pfad)
+  ['1010', 3], ['1100', 4], ['1100T', 1], ['1122', 3],
+  // Große Stadtstücke
+  ['1110', 4], ['1110T', 1], ['1112', 2], ['1112T', 1], ['1111T', 1],
+];
+/** Alle Plättchen des Satzes einzeln. */
+export const deckCodes = (): string[] => DECK.flatMap(([code, count]) => Array<string>(count).fill(code));
 
 export interface Tile {
   /** Kanten im Uhrzeigersinn: oben, rechts, unten, links. */
@@ -284,6 +303,8 @@ export interface FlickenlandView {
   figureSlots: Record<string, number>;
   /** Figuren, die jede Person von Haus aus hat (ohne Zuwanderung). */
   figureBase: number;
+  /** Plättchen, die noch im Stapel liegen – und wie viele davon Stadt, Pfad bzw. Ruine zeigen. */
+  stack: { total: number; town: number; path: number; ruin: number };
   /** Plättchen, die jede Person noch legt. */
   turnsLeft: Record<string, number>;
   /** Für die Person am Zug: je Handplättchen und Drehung die erlaubten Felder mit den Stellen für eine Figur. */
@@ -303,7 +324,10 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   private lastMove: LastMove | null = null;
   private finale: Gain[] = [];
   private seq = 0;
+  /** Vorgegebene Plättchen (Tests) – sie werden vor dem Stapel gezogen. */
   private queue: Tile[] = [];
+  /** Der gemischte Stapel dieser Partie; gezogen wird vom Ende. */
+  private stack: Tile[] = [];
 
   constructor(random?: Random) {
     super({ minSeats: 1, maxSeats: 6 }, random, [
@@ -327,46 +351,61 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.queue.push(...codes.map(tileOf));
   }
 
-  private terrain(): Terrain {
-    const roll = this.random(0, 100);
-    return roll < 40 ? 0 : roll < 74 ? 2 : 1;
+  /**
+   * Mischt den Stapel für eine Partie: `size` Plättchen aus dem festen Satz (DECK), zufällig gezogen und
+   * gedreht. Reicht ein Satz nicht (viele Personen, lange Partie), kommt ein zweiter dazu.
+   */
+  private shuffled(size: number): Tile[] {
+    const stack: Tile[] = [];
+    let pool: string[] = [];
+    while (stack.length < size) {
+      if (!pool.length) pool = deckCodes();
+      const [code] = pool.splice(this.random(0, pool.length), 1);
+      stack.push(rotate(tileOf(code), this.random(0, 4)));
+    }
+    return stack;
   }
 
-  private draw(): Tile {
-    const stacked = this.queue.shift();
-    if (stacked) return stacked;
-    const turns = this.random(0, 4);
-    const kind = this.random(0, 100);
-    // Jedes zwölfte Plättchen etwa ist ein Kloster: Wiese ringsum, manchmal führt ein Weg hin
-    if (kind >= 92) return rotate(tileOf(this.random(0, 2) === 0 ? '0000K' : '2000K'), turns);
-    const a = this.terrain();
-    const other = (than: Terrain) => ((than + 1 + this.random(0, TERRAINS - 1)) % TERRAINS) as Terrain;
-    const b = other(a);
-    const roll = this.random(0, 100);
-    // Viele Plättchen mit zwei gleichen Kanten – so wachsen Gebiete, statt zu zerfasern
-    const edges: Terrain[] = roll < 8 ? [a, a, a, a]
-      : roll < 30 ? [a, a, a, b]
-      : roll < 58 ? [a, a, b, b]
-      : roll < 70 ? [a, b, a, b]
-      : [a, a, b, other(a)];
-    const tile = tileOf(edges.join(''));
-    // In größeren Burgstücken steht manchmal ein Turm
-    const tower = tile.center === 1 && edges.filter((e) => e === 1).length >= 2 && this.random(0, 3) === 0;
-    return rotate({ ...tile, extra: tower ? 'T' : '' }, turns);
+  /** Nimmt das oberste Plättchen vom Stapel – oder nichts, wenn er leer ist. */
+  private draw(): Tile | undefined {
+    return this.queue.shift() ?? this.stack.pop();
+  }
+
+  private drawHand(count: number): Tile[] {
+    const hand: Tile[] = [];
+    for (let i = 0; i < count; i++) {
+      const tile = this.draw();
+      if (tile) hand.push(tile);
+    }
+    return hand;
+  }
+
+  /** Tauscht eine Hand, mit der sich nichts legen lässt: zurück in den Stapel, mischen, gleich viele neu ziehen. */
+  private swapHand(seat: Seat): boolean {
+    const hand = this.hands.get(seat.id)!;
+    if (!this.queue.length && !this.stack.length) return false;
+    if (!this.queue.length) {
+      for (const tile of hand) this.stack.splice(this.random(0, this.stack.length + 1), 0, tile);
+    }
+    this.hands.set(seat.id, this.drawHand(hand.length));
+    return true;
   }
 
   protected onStart(): void {
-    this.board = new Map([[at(0, 0), this.draw()]]);
+    // Ein Plättchen für den Start, dazu für jede Person so viele, wie sie legt
+    this.stack = this.shuffled(1 + this.seats.length * this.settings.plaettchen);
+    this.board = new Map([[at(0, 0), this.draw()!]]);
     this.figures = new Map();
     this.lastMove = null;
     this.finale = [];
-    this.hands = new Map(this.seats.map((s) => [s.id, Array.from({ length: HAND }, () => this.draw())]));
+    this.hands = new Map(this.seats.map((s) => [s.id, this.drawHand(HAND)]));
     this.scores = new Map(this.seats.map((s) => [s.id, 0]));
     this.turnsLeft = new Map(this.seats.map((s) => [s.id, this.settings.plaettchen]));
     this.prepareTurn();
   }
 
   protected onRestart(): void {
+    this.stack = [];
     this.board = new Map();
     this.figures = new Map();
     this.hands.clear();
@@ -446,7 +485,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       const seat = this.seats[this.current];
       if (this.turnsLeft.get(seat.id)! > 0) {
         for (let swap = 0; swap < 10 && !this.canPlace(seat); swap++) {
-          this.hands.set(seat.id, Array.from({ length: HAND }, () => this.draw()));
+          if (!this.swapHand(seat)) break;
         }
         if (this.canPlace(seat)) return;
         this.turnsLeft.set(seat.id, this.turnsLeft.get(seat.id)! - 1);
@@ -551,7 +590,9 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     }
     const gains = this.settle(cell);
     this.turnsLeft.set(seat.id, this.turnsLeft.get(seat.id)! - 1);
-    hand[index] = this.draw();
+    const drawn = this.draw();
+    if (drawn) hand[index] = drawn;
+    else hand.splice(index, 1); // der Stapel ist leer: die Hand wird kleiner
     this.lastMove = { seq: ++this.seq, seatId: seat.id, cell, figure: spot !== null, gains };
     this.nextTurn();
     this.prepareTurn();
@@ -620,6 +661,12 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       figuresLeft: Object.fromEntries(this.seats.map((s) => [s.id, this.figuresLeft(s.id)])),
       figureSlots: Object.fromEntries(this.seats.map((s) => [s.id, this.figureSlots(s.id)])),
       figureBase: BASE_FIGURES,
+      stack: {
+        total: this.stack.length,
+        town: this.stack.filter((t) => t.edges.includes(1)).length,
+        path: this.stack.filter((t) => t.edges.includes(2)).length,
+        ruin: this.stack.filter((t) => t.extra === 'K').length,
+      },
       turnsLeft: record(this.turnsLeft, this.settings.plaettchen),
       options: seat ? this.optionsOf(seat) : null,
       lastMove: this.lastMove,
