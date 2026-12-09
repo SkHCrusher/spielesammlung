@@ -10,7 +10,7 @@
         Bäume, Teiche und Blumen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
-        auf die Wiese oder ins Kloster. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+        auf die Wiese oder ins Kloster: Tippe dazu im großen Plättchen auf die Stelle. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
       <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
       <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
       <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
@@ -36,6 +36,10 @@
 
   const NAMES = ['Wiese', 'Burg', 'Weg', 'Kloster'];
   const SIDES = ['oben', 'rechts', 'unten', 'links'];
+  /** Wohin die Figur kommt bzw. wo sie steht – je Gelände. */
+  const ONTO = ['auf die Wiese', 'in die Burg', 'auf den Weg', 'ins Kloster'];
+  const AT = ['auf der Wiese', 'in der Burg', 'auf dem Weg', 'im Kloster'];
+  const FROM = ['von der Wiese', 'aus der Burg', 'vom Weg', 'aus dem Kloster'];
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
@@ -76,6 +80,8 @@
   /** Spielfigur in der Farbe ihres Platzes. */
   const pawn = ([x, y], color, extra = '') => `<g class="pawn ${extra}" style="--c:${color}"><path d="M${x - 9},${y + 11} Q${x - 9},${y - 1} ${x - 3.5},${y - 3} `
     + `A6.5,6.5 0 1 1 ${x + 3.5},${y - 3} Q${x + 9},${y - 1} ${x + 9},${y + 11}Z"/></g>`;
+  /** Dieselbe Figur als kleines Symbol (Vorrat, Markierung in der Großansicht). */
+  const pawnIcon = (extra = '') => `<svg class="fl-pawn ${extra}" viewBox="0 -6 24 30" aria-hidden="true"><path d="M3,22 Q3,10 8.5,8 A6.5,6.5 0 1 1 15.5,8 Q21,10 21,22Z"/></svg>`;
   /** Wo eine Figur auf dem Plättchen steht: Mitte (-1) oder an einer Kante. */
   const stand = (side) => (side < 0 ? [50, 52] : spin(50, 21, side));
 
@@ -177,10 +183,19 @@
   const pts = (n) => `${n} ${n === 1 ? 'Punkt' : 'Punkte'}`;
   /** Wertungen als Text: „Anna +6 (Burg)“ */
   const gainsText = (gains) => gains.map((g) => `${esc(app.seatName(g.seatId))} +${g.points} (${NAMES[g.kind]})`).join(', ');
-  /** Beschriftung einer Stelle für die Figur; die Kante steht nur dabei, wenn es das Gelände mehrfach gibt. */
-  function spotLabel(spot, all) {
+  /** Zusatz für eine Stelle, wenn es das Gelände auf dem Plättchen mehrfach gibt: „ (oben)“. */
+  function sideNote(spot, all) {
     const twice = all.filter((other) => other[1] === spot[1]).length > 1;
-    return NAMES[spot[1]] + (twice && spot[2] >= 0 ? ` ${SIDES[spot[2]]}` : '');
+    return twice ? ` (${spot[2] < 0 ? 'Mitte' : SIDES[spot[2]]})` : '';
+  }
+
+  /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = wird mit diesem Zug gesetzt. */
+  function pawnRow(seatId, going = false) {
+    const free = game.figuresLeft[seatId];
+    const placed = game.figures.filter((f) => f[2] === seatId).length;
+    let out = '';
+    for (let i = 0; i < free + placed; i++) out += pawnIcon(i >= free ? 'out' : going && i === free - 1 ? 'free going' : 'free');
+    return { free, placed, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt` };
   }
 
   function draw() {
@@ -201,7 +216,7 @@
         ${app.avatar(seat, 'sm')}<span class="fl-pname">${esc(seat.name)}</span>
         <b>${game.scores[seat.id]}</b>
         <small title="Plättchen übrig">${game.turnsLeft[seat.id]}×</small>
-        <small class="fl-figs" title="Figuren frei" aria-label="${game.figuresLeft[seat.id]} Figuren frei">${'<i></i>'.repeat(game.figuresLeft[seat.id])}</small>
+        <span class="fl-figs" role="img" title="${pawnRow(seat.id).label}" aria-label="${pawnRow(seat.id).label}">${pawnRow(seat.id).icons}</span>
       </div>`).join('');
 
     let status = '';
@@ -263,24 +278,50 @@
     }
     const codes = game.hands[hand.id];
     const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
+    const set = figure === null ? null : spots.find((spot) => spot[0] === figure);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
-      : target !== null ? (spots.length ? '' : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
+      : set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)} – nochmal antippen nimmt sie weg.`
+      : target !== null ? (spots.length ? 'Figur setzen? Tippe im großen Plättchen auf einen Punkt – oder lege ohne.'
+        : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
       : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
       : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
+    // Großansicht des gewählten Plättchens: Die freien Stellen für eine Figur sind Knöpfe direkt auf dem Bild
+    const big = turned(codes[act ? selected : 0], act ? turns[selected] : 0);
+    const marks = spots.map((spot) => {
+      const on = spot[0] === figure;
+      // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
+      const [x, y] = spot[2] < 0 ? [50, 50] : spin(50, 19, spot[2]);
+      const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
+      return `<button type="button" class="fl-spot ${on ? 'on' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
+        aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
+    }).join('');
+    // Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben
+    const own = pawnRow(hand.id, act && set !== null && hand.id === game.currentSeatId);
+    const others = game.seats.filter((seat) => seat.id !== hand.id).map((seat) => {
+      const row = pawnRow(seat.id);
+      return `<span class="fl-res" data-seat="${seat.id}" role="img" style="--c:${app.seatColor(seat.id)}" title="${esc(seat.name)}: ${row.label}"
+        aria-label="${esc(seat.name)}: ${row.label}">${app.avatar(seat, 'sm')}${row.icons}</span>`;
+    }).join('');
     $('fl-hand').innerHTML = `
-      <div class="fl-tiles ${act ? '' : 'waiting'}">
-        ${codes.map((code, i) => `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''}" data-pick="${i}" ${act ? '' : 'disabled'}
-          aria-label="Plättchen ${i + 1}${act && i === selected ? ' (gewählt – antippen dreht)' : ''}">${tile(turned(code, act ? turns[i] : 0))}</button>`).join('')}
+      <div class="fl-turn ${act ? '' : 'waiting'}">
+        <div class="fl-big ${marks ? 'ask' : ''}" id="fl-big" style="--c:${app.seatColor(hand.id)}">${tile(big)}${marks}</div>
+        <div class="fl-side">
+          <div class="fl-tiles">
+            ${codes.map((code, i) => `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''}" data-pick="${i}" ${act ? '' : 'disabled'}
+              aria-label="Plättchen ${i + 1}${act && i === selected ? ' (gewählt – antippen dreht)' : ''}">${tile(turned(code, act ? turns[i] : 0))}</button>`).join('')}
+          </div>
+          <button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
+          <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>${figure === null ? 'Legen' : 'Legen mit Figur'}</button>
+        </div>
       </div>
-      <div class="fl-buttons">
-        <button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
-        <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>${figure === null ? 'Legen' : 'Legen mit Figur'}</button>
+      <div class="fl-reserve">
+        <span class="fl-res own" data-seat="${hand.id}" style="--c:${app.seatColor(hand.id)}">
+          <span class="fl-res-icons" role="img" aria-label="${app.sharedDevice() ? esc(hand.name) : 'Deine Figuren'}: ${own.label}">${own.icons}</span>
+          <span class="fl-res-text" aria-hidden="true"><b>${own.free} frei</b> · ${own.placed} gesetzt</span>
+        </span>
+        ${others}
       </div>
-      ${spots.length ? `<div class="fl-spots" role="group" aria-label="Figur setzen">
-        <button type="button" class="chip ${figure === null ? 'on' : ''}" data-spot="">Ohne Figur</button>
-        ${spots.map((spot) => `<button type="button" class="chip ${figure === spot[0] ? 'on' : ''}" data-spot="${spot[0]}">${spotLabel(spot, spots)}</button>`).join('')}
-      </div>` : ''}
       <p class="hint fl-hint">${hint}</p>`;
   }
 
@@ -297,10 +338,14 @@
         target = cell.dataset.cell;
         return draw();
       }
-      const chip = event.target.closest('[data-spot]');
-      if (chip) {
-        figure = chip.dataset.spot === '' ? null : Number(chip.dataset.spot);
-        return draw();
+      const mark = event.target.closest('.fl-spot');
+      if (mark) {
+        // Antippen setzt die Figur, nochmal antippen nimmt sie wieder weg
+        const group = Number(mark.dataset.spot);
+        figure = figure === group ? null : group;
+        draw();
+        // neu gezeichnet – der Fokus bleibt auf derselben Stelle (Tastatur, Screenreader)
+        return root.querySelector(`.fl-spot[data-spot="${group}"]`)?.focus();
       }
       const pick = event.target.closest('.fl-pick');
       if (pick) {

@@ -11,7 +11,16 @@ const cell = (page: Page, where: string) => page.locator(`.fl-cell[data-cell="${
 const status = (page: Page) => page.locator('#fl-status');
 const player = (page: Page, name: string) => page.locator('.fl-player', { hasText: name });
 const BELOW = '0,1';
-const spot = (page: Page, name: string) => page.locator('.fl-spots .chip', { hasText: name });
+/** Antippbare Stelle für eine Figur in der Großansicht des gewählten Plättchens. */
+const spot = (page: Page, name: string) => page.locator(`#fl-big .fl-spot[data-kind="${name}"]`);
+const spotLabels = (page: Page) => page.locator('#fl-big .fl-spot').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
+/** Figuren in der Spielerleiste: [frei, gesetzt] */
+const figs = async (page: Page, name: string) => [
+  await player(page, name).locator('.fl-figs .fl-pawn.free').count(),
+  await player(page, name).locator('.fl-figs .fl-pawn.out').count(),
+];
+/** Der eigene Vorrat neben der Hand als Text. */
+const reserve = (page: Page) => page.locator('.fl-res.own .fl-res-text');
 
 /** Startplättchen und Hände vorgeben (vor dem Start). Ohne Vorgabe sind im Test alle Plättchen Wiese. */
 async function stack(page: Page, ...codes: string[]) {
@@ -48,7 +57,14 @@ describe('Flickenland im Browser', () => {
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
     assert.equal(await page.locator('.fl-pick').count(), 3);
     assert.equal(await page.isDisabled('#fl-place'), true);
-    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 5);
+    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    // Übersicht über die eigenen Figuren direkt bei der Hand
+    assert.equal(await reserve(page).textContent(), '5 frei · 0 gesetzt');
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.free').count(), 5);
+    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Deine Figuren: 5 Figuren frei, 0 gesetzt');
+    // Großansicht des gewählten Plättchens; ohne Zielfeld gibt es dort noch nichts anzutippen
+    assert.equal(await page.locator('#fl-big .fl-tile').getAttribute('data-code'), '00010-');
+    assert.equal(await page.locator('.fl-spot').count(), 0);
     await noHorizontalOverflow(page);
     // Die Landschaft passt in die Breite
     const board = await page.locator('#fl-board').boundingBox();
@@ -67,10 +83,39 @@ describe('Flickenland im Browser', () => {
     await cell(page, BELOW).and(page.locator('.ok')).waitFor();
     await cell(page, BELOW).click();
     await cell(page, BELOW).locator('.fl-tile.ghost').waitFor();
-    // Figur: ohne, in die Burg oder auf die Wiese
-    assert.deepEqual(await page.locator('.fl-spots .chip').allTextContents(), ['Ohne Figur', 'Burg', 'Wiese']);
+    // Figur: Die Großansicht zeigt das gedrehte Plättchen mit den freien Stellen – Burg oder Wiese; ohne Figur ist der Normalfall
+    assert.equal(await page.locator('#fl-big .fl-tile').getAttribute('data-code'), '10000-');
+    assert.deepEqual(await spotLabels(page), ['Figur in die Burg', 'Figur auf die Wiese']);
     assert.equal(await page.textContent('#fl-place'), 'Legen');
-    await spot(page, 'Burg').click();
+    assert.equal(await page.isEnabled('#fl-place'), true);
+    // Die Stellen liegen ganz im Plättchen, sind groß genug zum Tippen und nichts läuft über
+    const big = (await page.locator('#fl-big').boundingBox())!;
+    assert.ok(big.width >= 150 && big.x >= 0 && big.x + big.width <= 390, JSON.stringify(big));
+    for (const mark of await page.locator('.fl-spot').all()) {
+      const box = (await mark.boundingBox())!;
+      assert.ok(box.width >= 36 && box.x >= big.x && box.y >= big.y && box.x + box.width <= big.x + big.width
+        && box.y + box.height <= big.y + big.height, JSON.stringify(box));
+    }
+    await noHorizontalOverflow(page);
+    // Antippen setzt die Figur (Großansicht, Landschaft, Vorrat), nochmal antippen nimmt sie wieder weg
+    await spot(page, 'Wiese').click();
+    assert.equal(await spot(page, 'Wiese').getAttribute('aria-pressed'), 'true');
+    assert.equal(await spot(page, 'Wiese').getAttribute('aria-label'), 'Figur von der Wiese nehmen');
+    await cell(page, BELOW).locator('.pawn.new').waitFor();
+    assert.equal(await page.textContent('#fl-place'), 'Legen mit Figur');
+    assert.match(await page.textContent('.fl-hint') ?? '', /Figur steht auf der Wiese/);
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 1);
+    await spot(page, 'Wiese').click();
+    assert.equal(await spot(page, 'Wiese').getAttribute('aria-pressed'), 'false');
+    assert.equal(await cell(page, BELOW).locator('.pawn').count(), 0);
+    assert.equal(await page.textContent('#fl-place'), 'Legen');
+    // Eine andere Stelle antippen versetzt die Figur; auch mit der Tastatur
+    await spot(page, 'Wiese').click();
+    await spot(page, 'Burg').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.fl-spot.on').count(), 1);
+    assert.equal(await spot(page, 'Burg').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-kind')), 'Burg');
     await cell(page, BELOW).locator('.pawn.new').waitFor();
     assert.equal(await page.textContent('#fl-place'), 'Legen mit Figur');
     await page.click('#fl-place');
@@ -79,7 +124,7 @@ describe('Flickenland im Browser', () => {
     await cell(page, BELOW).and(page.locator('.full')).waitFor();
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '4');
     assert.equal(await player(page, 'Anna').locator('small').first().textContent(), '7×');
-    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 5);
+    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
     // Der Server hat das gedrehte Plättchen gespeichert
     const game = (await serverRoom(page)).game as FlickenlandGame;
@@ -90,11 +135,15 @@ describe('Flickenland im Browser', () => {
     await spot(page, 'Wiese').click();
     await page.click('#fl-place');
     await page.locator('.fl-cell.full .pawn').waitFor();
-    assert.equal(await player(page, 'Anna').locator('.fl-figs i').count(), 4);
+    // Übersicht: eine Figur steht in der Landschaft
+    assert.deepEqual(await figs(page, 'Anna'), [4, 1]);
+    assert.equal(await player(page, 'Anna').locator('.fl-figs').getAttribute('aria-label'), '4 Figuren frei, 1 gesetzt');
+    assert.equal(await reserve(page).textContent(), '4 frei · 1 gesetzt');
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.out').count(), 1);
     // Rest der Partie; die Wiese ist jetzt besetzt, es gibt nichts mehr zu setzen
     for (let i = 0; i < 6; i++) {
       await page.locator('.fl-cell.ok').first().click();
-      assert.equal(await page.locator('.fl-spots').count(), 0);
+      assert.equal(await page.locator('.fl-spot').count(), 0);
       await page.click('#fl-place');
       await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 4);
     }
@@ -109,11 +158,18 @@ describe('Flickenland im Browser', () => {
     await createRoom(page, 'Anna', 'solo', 'flickenland');
     await startGame(page);
     await status(page).filter({ hasText: 'Du bist dran.' }).waitFor();
+    // Ohne Figur legen: Feld antippen, „Legen“ – die Stellen in der Großansicht bleiben unberührt
     await cell(page, '1,0').click();
+    assert.deepEqual(await spotLabels(page), ['Figur auf die Wiese']);
+    assert.equal(await page.textContent('#fl-place'), 'Legen');
     await page.click('#fl-place');
     await status(page).filter({ hasText: 'Robbi legt. Du bist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-cell.full').count(), 3);
     assert.equal(await page.locator('.fl-player.on .fl-pname').textContent(), 'Anna');
+    assert.equal(await page.locator('.fl-cell.full .pawn').count() + await page.locator('.fl-figs .fl-pawn.free').count(), 10);
+    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    // Der Vorrat des Computers steht klein neben dem eigenen
+    assert.match(await page.locator('.fl-res:not(.own)').getAttribute('aria-label') ?? '', /^Robbi: \d Figuren? frei, \d gesetzt$/);
     await noHorizontalOverflow(page);
     assert.deepEqual(page.errors, []);
   });
@@ -145,10 +201,16 @@ describe('Flickenland im Browser', () => {
     await cell(ben, BELOW).locator('.pawn').waitFor();
     await status(anna).filter({ hasText: 'Ben ist dran.' }).waitFor();
     assert.equal(await anna.locator('.fl-cell.ok').count(), 0);
+    // Beide sehen, wie viele Figuren wer noch hat – in der Spielerleiste und bei der Hand
+    assert.deepEqual(await figs(ben, 'Anna'), [4, 1]);
+    assert.equal(await ben.locator('.fl-res:not(.own)').getAttribute('aria-label'), 'Anna: 4 Figuren frei, 1 gesetzt');
+    assert.equal(await ben.locator('.fl-res:not(.own) .fl-pawn.out').count(), 1);
+    assert.equal(await reserve(ben).textContent(), '5 frei · 0 gesetzt');
+    assert.equal(await reserve(anna).textContent(), '4 frei · 1 gesetzt');
 
     // Ben legt sein Burg-Plättchen (Wiese oben) unter Annas: Die Wiese gehört schon Anna, frei ist nur die Burg
     await cell(ben, '0,2').click();
-    assert.deepEqual(await ben.locator('.fl-spots .chip').allTextContents(), ['Ohne Figur', 'Burg']);
+    assert.deepEqual(await spotLabels(ben), ['Figur in die Burg']);
     await spot(ben, 'Burg').click();
     await ben.click('#fl-place');
     await cell(anna, '0,2').locator('.pawn').waitFor();
@@ -174,6 +236,7 @@ describe('Flickenland im Browser', () => {
     await placeAnywhere(page);
     await status(page).filter({ hasText: 'Ben ist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-pick .fl-tile[data-code="01111-"]').count(), 3, 'Bens Hand: Burg');
+    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Ben: 5 Figuren frei, 0 gesetzt');
     await noHorizontalOverflow(page);
     const board = await page.locator('#fl-board').boundingBox();
     assert.ok(board && board.width <= 561 && board.y + board.height < 800, JSON.stringify(board));
