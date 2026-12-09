@@ -50,8 +50,9 @@ export async function phone(options: BrowserContextOptions): Promise<TestPage> {
   const context = await env.browser.newContext(contextOptions);
   const page = (await context.newPage()) as TestPage;
   page.errors = [];
-  // WebKit meldet eine Abfrage, die ein Seitenwechsel abbricht, als Fehler („… due to access control checks“) – kein Fehler der App
-  const real = (text: string) => !/socket\.io\/.* due to access control checks/.test(text);
+  // WebKit meldet eine Verbindung, die ein Seitenwechsel abbricht, als Fehler („… due to access control checks“,
+  // „WebSocket is closed before the connection is established“) – kein Fehler der App
+  const real = (text: string) => !/socket\.io\/.*( due to access control checks|WebSocket is closed before the connection is established)/.test(text);
   page.on('pageerror', (e) => real(e.message) && page.errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && real(m.text()) && page.errors.push(m.text()));
   return page;
