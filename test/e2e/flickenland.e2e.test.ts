@@ -52,7 +52,7 @@ describe('Rostland im Browser', () => {
     await page.locator('#game-page:not([hidden])').waitFor();
     assert.match(await page.textContent('#game-title') ?? '', /Rostland/);
     await createRoom(page, 'Anna', 'alone', 'flickenland');
-    assert.equal(await page.textContent('#lobby-settings .on'), '12');
+    assert.equal(await page.textContent('#lobby-settings .on'), '16');
     await page.click('[data-setting="plaettchen"][data-value="8"]');
     await page.locator('#lobby-settings .on', { hasText: '8' }).waitFor();
     // Start: Ödland mit Stadt unten. Hand: Stadt-Abschluss (zeigt erst nach links), nur Pfade, Ödland
@@ -63,11 +63,11 @@ describe('Rostland im Browser', () => {
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
     assert.equal(await page.locator('.fl-pick').count(), 3);
     assert.equal(await page.isDisabled('#fl-place'), true);
-    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    assert.deepEqual(await figs(page, 'Anna'), [4, 0]);
     // Übersicht über die eigenen Figuren direkt bei der Hand
-    assert.equal(await reserve(page).textContent(), '5 frei · 0 gesetzt');
-    assert.equal(await page.locator('.fl-res.own .fl-pawn.free').count(), 5);
-    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Deine Figuren: 5 Figuren frei, 0 gesetzt');
+    assert.equal(await reserve(page).textContent(), '4 frei · 0 gesetzt');
+    assert.equal(await page.locator('.fl-res.own .fl-pawn.free').count(), 4);
+    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Deine Figuren: 4 Figuren frei, 0 gesetzt');
     assert.equal(await zoomed(page).count(), 0);
     await noHorizontalOverflow(page);
     // Die Landschaft passt in die Breite
@@ -195,7 +195,7 @@ describe('Rostland im Browser', () => {
     await cell(page, BELOW).and(page.locator('.full')).waitFor();
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '4');
     assert.equal(await player(page, 'Anna').locator('small').first().textContent(), '7×');
-    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    assert.deepEqual(await figs(page, 'Anna'), [4, 0]);
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
     // Der Server hat das gedrehte Plättchen gespeichert
     const game = (await serverRoom(page)).game as FlickenlandGame;
@@ -209,9 +209,9 @@ describe('Rostland im Browser', () => {
     await page.locator('.fl-cell.full .pawn').waitFor();
     assert.equal(await zoomed(page).count(), 0);
     // Übersicht: eine Figur steht in der Landschaft
-    assert.deepEqual(await figs(page, 'Anna'), [4, 1]);
-    assert.equal(await player(page, 'Anna').locator('.fl-figs').getAttribute('aria-label'), '4 Figuren frei, 1 gesetzt');
-    assert.equal(await reserve(page).textContent(), '4 frei · 1 gesetzt');
+    assert.deepEqual(await figs(page, 'Anna'), [3, 1]);
+    assert.equal(await player(page, 'Anna').locator('.fl-figs').getAttribute('aria-label'), '3 Figuren frei, 1 gesetzt');
+    assert.equal(await reserve(page).textContent(), '3 frei · 1 gesetzt');
     assert.equal(await page.locator('.fl-res.own .fl-pawn.out').count(), 1);
     // Rest der Partie; die Ödland ist jetzt besetzt, es gibt nichts mehr zu setzen – „Legen“ legt sofort
     for (let i = 0; i < 6; i++) {
@@ -261,7 +261,7 @@ describe('Rostland im Browser', () => {
     await page.click('#fl-confirm');
     await zoomed(page).waitFor({ state: 'detached' });
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '2');
-    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    assert.deepEqual(await figs(page, 'Anna'), [4, 0]);
   });
 
   test('Steampunk-Optik: Plättchen als Stich mit Ödland, Stadt samt Uhrturm, Pfad und Ruine', async () => {
@@ -289,6 +289,28 @@ describe('Rostland im Browser', () => {
     const rules = await page.evaluate(() => document.body.innerHTML);
     assert.doesNotMatch(await page.locator('.fl-layout').innerHTML(), /Wiese|Burg|Kloster/);
     assert.ok(rules.includes('Ödland'));
+  });
+
+  test('Zuwanderung: eine Figur in einer offenen Stadt bringt einen Einwohner dazu', async () => {
+    const page = await phone();
+    await page.goto(`${env.url}/flickenland`);
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    // Start: Ödland. Hand: Stadt an einer Kante, Ödland, Ödland
+    await stack(page, '0000', '0001', '0000', '0000');
+    await startGame(page);
+    assert.equal(await reserve(page).textContent(), '4 frei · 0 gesetzt');
+    // links vom Start: Die Stadt zeigt nach links, von der Landschaft weg
+    await cell(page, '-1,0').click();
+    await page.click('#fl-place');
+    await zoomed(page).waitFor();
+    await spot(page, 'Stadt').click();
+    await page.click('#fl-confirm:not([disabled])');
+    await zoomed(page).waitFor({ state: 'detached' });
+    // Die Figur steht in der Stadt – und trotzdem sind noch vier frei
+    assert.deepEqual(await figs(page, 'Anna'), [4, 1]);
+    assert.equal(await reserve(page).textContent(), '4 frei · 1 gesetzt · +1 Zuzug');
+    assert.equal(await player(page, 'Anna').locator('.fl-figs').getAttribute('aria-label'), '4 Figuren frei, 1 gesetzt, 1 zugewandert');
+    assert.deepEqual(page.errors, []);
   });
 
   test('nichts hängt: passendes Plättchen ist vorgewählt, Drehen überspringt Unpassendes, Hinweis ist sichtbar', async () => {
@@ -374,10 +396,10 @@ describe('Rostland im Browser', () => {
     await status(page).filter({ hasText: 'Robbi legt. Du bist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-cell.full').count(), 3);
     assert.equal(await page.locator('.fl-player.on .fl-pname').textContent(), 'Anna');
-    assert.equal(await page.locator('.fl-cell.full .pawn').count() + await page.locator('.fl-figs .fl-pawn.free').count(), 10);
-    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+    assert.equal(await page.locator('.fl-cell.full .pawn').count() + await page.locator('.fl-figs .fl-pawn.free').count() >= 8, true);
+    assert.deepEqual(await figs(page, 'Anna'), [4, 0]);
     // Der Vorrat des Computers steht klein neben dem eigenen
-    assert.match(await page.locator('.fl-res:not(.own)').getAttribute('aria-label') ?? '', /^Robbi: \d Figuren? frei, \d gesetzt$/);
+    assert.match(await page.locator('.fl-res:not(.own)').getAttribute('aria-label') ?? '', /^Robbi: \d Figuren? frei, \d gesetzt(, \d zugewandert)?$/);
     await noHorizontalOverflow(page);
     assert.deepEqual(page.errors, []);
   });
@@ -411,11 +433,11 @@ describe('Rostland im Browser', () => {
     await status(anna).filter({ hasText: 'Ben ist dran.' }).waitFor();
     assert.equal(await anna.locator('.fl-cell.ok').count(), 0);
     // Beide sehen, wie viele Figuren wer noch hat – in der Spielerleiste und bei der Hand
-    assert.deepEqual(await figs(ben, 'Anna'), [4, 1]);
-    assert.equal(await ben.locator('.fl-res:not(.own)').getAttribute('aria-label'), 'Anna: 4 Figuren frei, 1 gesetzt');
+    assert.deepEqual(await figs(ben, 'Anna'), [3, 1]);
+    assert.equal(await ben.locator('.fl-res:not(.own)').getAttribute('aria-label'), 'Anna: 3 Figuren frei, 1 gesetzt');
     assert.equal(await ben.locator('.fl-res:not(.own) .fl-pawn.out').count(), 1);
-    assert.equal(await reserve(ben).textContent(), '5 frei · 0 gesetzt');
-    assert.equal(await reserve(anna).textContent(), '4 frei · 1 gesetzt');
+    assert.equal(await reserve(ben).textContent(), '4 frei · 0 gesetzt');
+    assert.equal(await reserve(anna).textContent(), '3 frei · 1 gesetzt');
 
     // Ben legt sein Stadt-Plättchen (Ödland oben) unter Annas: Die Ödland gehört schon Anna, frei ist nur die Stadt
     await cell(ben, '0,2').click();
@@ -449,7 +471,7 @@ describe('Rostland im Browser', () => {
     await placeAnywhere(page);
     await status(page).filter({ hasText: 'Ben ist dran.' }).waitFor();
     assert.equal(await page.locator('.fl-pick .fl-tile[data-code="01111-"]').count(), 3, 'Bens Hand: Stadt');
-    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Ben: 5 Figuren frei, 0 gesetzt');
+    assert.equal(await page.getAttribute('.fl-res.own .fl-res-icons', 'aria-label'), 'Ben: 4 Figuren frei, 0 gesetzt');
     await noHorizontalOverflow(page);
     const board = await page.locator('#fl-board').boundingBox();
     assert.ok(board && board.width <= 561 && board.y + board.height < 800, JSON.stringify(board));
