@@ -395,6 +395,37 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('letzte Runde: erst Geber und Ergebnis am Tisch, dann die Siegerehrung', async () => {
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    ((await serverRoom(page)).game as unknown as { settings: { rounds: number } }).settings.rounds = 1;
+    await stack(page, ['10♦', 'Q♣', '7♣', 'A♥']); // Tobias 17, Geber Dame + Ass
+    await page.click('[data-bet]');
+    await page.locator('.ez-banner', { hasText: 'Geber hat Blackjack' }).waitFor();
+    assert.match(await page.textContent('.ez-banner') ?? '', /das Spiel ist vorbei/);
+    assert.match(await page.textContent('.ez-round-result') ?? '', /Du verlierst 5 €/);
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet');
+    await page.click('[data-final]');
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('letzte Runde: die Siegerehrung kommt nach einer Weile von selbst', async () => {
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    ((await serverRoom(page)).game as unknown as { settings: { rounds: number } }).settings.rounds = 1;
+    await stack(page, ['10♦', 'Q♣', '7♣', 'A♥']);
+    await page.click('[data-bet]');
+    await page.locator('[data-final]').waitFor();
+    await page.locator('#finish-dialog[open]').waitFor({ timeout: 12000 });
+    await page.locator('[data-again]').waitFor({ state: 'attached' });
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Geber-Blackjack: Ergebnis bleibt stehen; erst „Nächste Runde“ räumt ab – nichts sieht nach laufender Hand aus', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');

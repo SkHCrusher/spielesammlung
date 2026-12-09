@@ -72,7 +72,12 @@
   let nextTimer = null;
   /** Die nächste Runde beginnt von selbst – wann (performance.now), oder null = angehalten. */
   let autoNextAt = null;
+  // Letzte Runde: erst das Ergebnis am Tisch zeigen, dann die Siegerehrung (bis zu diesem Zeitpunkt)
+  let finalHoldUntil = null;
+  let lastPhase = null;
+  let finalTimer = null;
   const AUTO_NEXT_MS = 8000;
+  const FINAL_HOLD_MS = 8000;
   let showHistory = false;
   /** Nach einem Zug sind die Zugknöpfe kurz gesperrt – ein Doppeltipp zieht sonst eine Karte zu viel. */
   let moveLockUntil = 0;
@@ -240,6 +245,19 @@
   /** Liegt gerade das Ergebnis einer Runde auf dem Tisch? (auch nach der letzten Runde) */
   const shownResult = () => game.stage === 'result' || (room.game.phase === 'finished' && game.dealer.cards.length > 0);
 
+  /** Wird die Siegerehrung noch zurückgehalten, damit man die letzte Runde sehen kann? */
+  const holding = () => finalHoldUntil !== null && performance.now() < finalHoldUntil;
+
+  function endHold() {
+    if (finalHoldUntil === null) return;
+    finalHoldUntil = null;
+    clearTimeout(finalTimer);
+    if (!game) return;
+    drawBanner();
+    drawControls();
+    app.finishReady();
+  }
+
   /** Was der Geber am Ende hatte. */
   function dealerText() {
     const d = game.dealer;
@@ -262,7 +280,10 @@
   function drawBanner() {
     let main = '';
     let sub = roundText();
-    if (room.game.phase === 'finished') {
+    if (holding()) {
+      main = dealerText();
+      sub = 'Letzte Runde – das Spiel ist vorbei';
+    } else if (room.game.phase === 'finished') {
       const best = room.game.ranking[0];
       main = best ? `🏆 ${esc(app.seatName(best.seatId))} gewinnt mit ${euro(best.total)}` : 'Spiel beendet';
       sub = '';
@@ -311,6 +332,12 @@
 
   function drawControls() {
     const el = $('ez-controls');
+    if (holding()) {
+      el.innerHTML = `<div class="ez-resultbar">
+        <p class="ez-round-result"><b>${ownResultText() || dealerText()}</b></p>
+        <button class="btn primary big" type="button" data-final>Zum Endergebnis</button></div>`;
+      return;
+    }
     if (room.game.phase === 'finished') {
       el.innerHTML = app.isHost()
         ? '<button class="btn primary big" data-again type="button">Nochmal spielen</button>'
@@ -464,6 +491,14 @@
       autoNextAt = room.game.phase === 'playing' ? performance.now() + AUTO_NEXT_MS : null;
     }
     if (game.stage !== 'result') autoNextAt = null;
+    // Das Spiel endet mit dieser Runde: Geber und Ergebnis bleiben erst einmal stehen
+    if (room.game.phase === 'finished' && lastPhase === 'playing' && shownResult()) {
+      finalHoldUntil = performance.now() + FINAL_HOLD_MS;
+      clearTimeout(finalTimer);
+      finalTimer = setTimeout(endHold, FINAL_HOLD_MS + 20);
+    }
+    if (room.game.phase !== 'finished') finalHoldUntil = null;
+    lastPhase = room.game.phase;
     lastStage = game.stage;
 
     // Dieses Gerät ist neu dran → eigenen Platz in den Blick holen (nach dem Zeichnen)
@@ -534,6 +569,7 @@
         if (confirm('Spiel jetzt beenden? Wer am meisten Geld hat, gewinnt.')) app.emit('game:end');
         return;
       }
+      if (target.hasAttribute('data-final')) return endHold();
       if (target.hasAttribute('data-again')) return app.restart();
       if (target.hasAttribute('data-result')) return app.showFinish();
     });
@@ -586,6 +622,8 @@
       }
     },
 
+    holdFinish: () => holding(),
+
     rankingDetail(seatId, state) {
       const total = state.game.ranking.find((r) => r.seatId === seatId)?.total ?? 0;
       const rebuys = state.game.players[seatId]?.rebuys ?? 0;
@@ -601,6 +639,9 @@
       lastStage = null;
       nextReadyAt = 0;
       autoNextAt = null;
+      finalHoldUntil = null;
+      lastPhase = null;
+      clearTimeout(finalTimer);
       moveLockUntil = 0;
       awayKey = null;
       clearTimeout(awayTimer);
