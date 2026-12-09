@@ -102,6 +102,9 @@
 .ez-tag { font-size: .75rem; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); white-space: nowrap; flex: none; }
 .ez-tag.set { background: rgba(242, 193, 78, .22); color: var(--ez-gold); font-weight: 700; }
 .ez-tag.out { background: rgba(0, 0, 0, .3); }
+.ez-tag.net { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ez-tag.net.win { background: #2f9e62; color: #fff; }
+.ez-tag.net.lose { background: rgba(0, 0, 0, .4); color: #ff9aa9; }
 
 .ez-hands { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
 .ez-hand { display: grid; gap: 6px; justify-items: start; padding: 4px; border-radius: 12px; }
@@ -139,13 +142,15 @@
 /* Setzfeld am Platz */
 .ez-spot-body { display: flex; align-items: flex-end; gap: 12px; margin-top: 8px; min-width: 0; }
 .ez-spot-body .ez-hands { margin-top: 0; min-width: 0; }
-.ez-hands.last { opacity: .45; }
 .ez-betspot {
   display: grid; justify-items: center; align-content: end; gap: 4px; flex: none;
   min-width: 92px; min-height: 76px; padding: 8px 12px; border-radius: 40px;
   border: 2px dashed rgba(242, 193, 78, .45); background: rgba(0, 0, 0, .18);
 }
 .ez-betspot.set { border-style: solid; border-color: rgba(242, 193, 78, .8); }
+/* Noch nicht gesetzt: der Stapel ist nur ein Vorschlag */
+.ez-betspot.draft .ez-stack { opacity: .5; }
+.ez-betspot.draft .ez-betspot-amount { color: rgba(242, 193, 78, .65); font-weight: 600; }
 .ez-betspot-empty { align-self: center; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: rgba(242, 193, 78, .6); }
 .ez-betspot-amount { font-size: .8rem; color: var(--ez-gold); font-variant-numeric: tabular-nums; }
 .ez-result { font-weight: 800; padding: 2px 8px; border-radius: 999px; animation: ez-pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
@@ -187,6 +192,11 @@
 .ez-action .star { position: absolute; top: -8px; right: -4px; font-size: .9rem; color: var(--ez-gold); text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .ez-action.hit .star { color: #fff; }
 
+/* Runde vorbei: Ergebnis und „Nächste Runde“ */
+.ez-resultbar { display: grid; gap: 8px; }
+.ez-round-result { margin: 0; text-align: center; font-size: 1.05rem; }
+.ez-resultbar .ez-wait { font-size: .9rem; }
+
 .ez-betbar { display: grid; gap: 10px; }
 .ez-bet-head { display: flex; align-items: center; gap: 8px; }
 .ez-bet-head .avatar { width: 26px; height: 26px; font-size: .8rem; }
@@ -222,9 +232,20 @@
   .ez-chip { width: 46px; height: 46px; font-size: .85rem; }
 }
 
-/* Breite Bildschirme: Plätze nebeneinander */
-@media (min-width: 700px) {
+/* Breite Bildschirme: Plätze nebeneinander und mittig unter dem Geber – ein einzelner Platz ist
+   nur so breit wie nötig, statt als leerer Kasten über die ganze Tischbreite zu gehen. */
+@media (min-width: 700px) and (max-height: 520px) {
+  /* Handy quer (eigenes Layout weiter unten): Plätze im Raster wie bisher */
   .ez-spots { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+}
+@media (min-width: 700px) and (min-height: 521px) {
+  .ez-table { padding: 20px 16px 18px; }
+  .ez-spots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .ez-spot { flex: 1 1 220px; max-width: 356px; min-width: 0; }
+  .ez-spot:only-child { flex: 0 1 auto; min-width: 300px; max-width: 100%; }
+  .ez-spot-body, .ez-hands { justify-content: center; }
+  .ez-hand { justify-items: center; }
+  .ez-hand-meta { justify-content: center; }
 }
 
 /* Querformat auf dem Handy: links Geber, Ansage und Bedienung, rechts die Plätze –
@@ -282,6 +303,8 @@
   .ez-bet-amount b { font-size: 1.1rem; }
   .ez-bet-actions { grid-template-columns: auto auto; }
   .ez-bet-actions .btn { min-height: 44px; padding: 6px 12px; }
+  .ez-resultbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .ez-resultbar .btn { min-height: 44px; padding: 6px 18px; }
   .ez-foot { grid-area: foot; font-size: .72rem; align-self: end; }
   .ez-show-result { margin-top: 4px; }
 }

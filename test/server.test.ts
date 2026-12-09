@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createGameServer } from '../src/app.js';
+import type { EinundzwanzigGame } from '../src/games/einundzwanzig/game.js';
 import { warmUp } from '../src/games/muenzschieber/game.js';
 import { publicId } from '../src/rooms.js';
 import { scriptedDice } from './helpers.js';
@@ -253,7 +254,7 @@ describe('Räume', () => {
     const d = await device();
     assert.deepEqual(await d.emit('room:create', { name: '' }), { ok: false, error: 'Bitte gib deinen Namen ein.' });
     assert.deepEqual(await d.emit('room:create', { name: 'A', game: 'schach' }), { ok: false, error: 'Dieses Spiel gibt es nicht.' });
-    assert.deepEqual(await d.emit('room:join', { name: 'A', code: 'QQQQ' }), { ok: false, error: 'Diesen Raum gibt es nicht (mehr).' });
+    assert.deepEqual(await d.emit('room:join', { name: 'A', code: 'QQQQ' }), { ok: false, error: 'Diesen Raum gibt es nicht (mehr).', gone: true });
     const { code } = await roomWith('Anna');
     assert.deepEqual(await d.emit('room:join', { name: ' ', code }), { ok: false, error: 'Bitte gib deinen Namen ein.' });
     assert.deepEqual(await d.emit('room:create', { name: 'A', game: 'wuerfel', mode: 'turnier' }), { ok: false, error: 'Diese Spielart gibt es für dieses Spiel nicht.' });
@@ -407,6 +408,45 @@ describe('Einundzwanzig über den Server', () => {
     assert.deepEqual(await host.emit('game:end'), { ok: true });
     const done = await ben.waitFor((s) => s.game.phase === 'finished');
     assert.deepEqual(done.game.ranking.map((r) => r.total), [75, 75], 'Einsatz zurück');
+  });
+
+  test('nach der Abrechnung bleibt das Ergebnis liegen, bis ein Gerät mit eigenem Platz „Nächste Runde“ wählt', async () => {
+    const host = await device('host');
+    const created = await host.emit('room:create', { name: 'Anna', game: 'einundzwanzig' });
+    const code = (created as { code: string }).code;
+    const ben = await device('gast');
+    await ben.emit('room:join', { code, name: 'Ben' });
+    await host.waitFor((s) => s.game.seats.length === 2);
+    await host.emit('game:start');
+    const seats = (await ben.waitFor((s) => s.game.phase === 'playing')).game.seats;
+    const annaSeat = seats.find((x) => x.ownerId === host.pub)!.id;
+    const benSeat = seats.find((x) => x.ownerId === ben.pub)!.id;
+    // Geber bekommt Blackjack: mit dem letzten Einsatz ist die Runde sofort vorbei
+    (server.rooms.get(code)!.game as EinundzwanzigGame).stackShoe(['10♠', '10♥', 'K♦', '7♣', '9♥', 'A♠']);
+    assert.deepEqual(await host.emit('game:move', { type: 'bet', seatId: annaSeat, amount: 5 }), { ok: true });
+    assert.deepEqual(await ben.emit('game:move', { type: 'bet', seatId: benSeat, amount: 5 }), { ok: true });
+    type Table = { stage: string; round: number; dealer: { cards: string[]; blackjack: boolean }; players: Record<string, { chips: number; hands: unknown[] }>; waitingFor: string[] };
+    const table = (s: { game: unknown }) => s.game as Table;
+    const result = table(await host.waitFor((s) => table(s).stage === 'result'));
+    assert.equal(result.dealer.blackjack, true);
+    assert.equal(result.round, 1);
+    assert.deepEqual(result.waitingFor, []);
+    assert.equal(result.players[annaSeat].chips, 70);
+    assert.equal(result.players[annaSeat].hands.length, 1);
+    // Ein verspäteter zweiter Einsatz (Doppeltipp) wird nicht für die nächste Runde verbucht
+    assert.equal((await host.emit('game:move', { type: 'bet', seatId: annaSeat, amount: 5 })).ok, false);
+    // Auch nach einer Weile räumt der Server nicht von selbst ab
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(table(host.state!).stage, 'result');
+    // Weiter geht es nur für einen eigenen Platz
+    assert.deepEqual(await ben.emit('game:move', { type: 'next', seatId: annaSeat }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
+    assert.deepEqual(await ben.emit('game:move', { type: 'next', seatId: benSeat }), { ok: true });
+    const betting = table(await host.waitFor((s) => table(s).stage === 'betting'));
+    assert.equal(betting.round, 2);
+    assert.deepEqual(betting.dealer.cards, []);
+    assert.deepEqual(betting.players[annaSeat].hands, []);
+    assert.deepEqual(betting.waitingFor, [annaSeat, benSeat]);
+    assert.equal(betting.players[annaSeat].chips, 70, 'genau ein Einsatz verloren');
   });
 
   test('alleine: nur du gegen den Geber – Mitspieler gibt es hier nicht', async () => {
