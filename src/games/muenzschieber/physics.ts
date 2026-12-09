@@ -202,20 +202,44 @@ export function boostWindow(start: number): { from: number; to: number } {
   return { from: (from - first) * STEP, to: (from - first + HUB) * STEP };
 }
 
-export function simulate(coins: Coin[], record = false, start = 0, boost = 1): { falls: Fall[]; recording?: Recording } {
+/** Schritte je aufgezeichnetem Bild. */
+export const FRAME_STEPS = Math.round(1 / (FPS * STEP));
+
+/** Stellung des Schiebers als Schrittnummer im Hub. */
+export function phaseStep(start: number): number {
+  return Math.round((((start % PERIOD) + PERIOD) % PERIOD) / STEP);
+}
+
+/** Kraftschub in Schritten ab Beginn der Rechnung (kann schon laufen: `from` negativ). */
+export interface BoostSpan { factor: number; from: number; to: number }
+
+/** Der Kraftschub-Hub, der zu einem Einwurf bei Schieberstellung `start` gehört. */
+export function boostSpan(start: number, factor: number): BoostSpan {
+  const first = phaseStep(start);
+  const from = Math.ceil(first / HUB) * HUB - first;
+  return { factor, from, to: from + HUB };
+}
+
+/**
+ * `stop`: nach so vielen Schritten abbrechen (Schnellfeuer: die laufende Bewegung bis zum nächsten
+ * Einwurf nachrechnen) – die Münzen behalten dann ihren Schwung.
+ */
+export function simulate(
+  coins: Coin[], record = false, start = 0, boost: number | BoostSpan = 1, stop?: number,
+): { falls: Fall[]; recording?: Recording } {
   for (const c of coins) c.z ??= 0;
-  const first = Math.round((((start % PERIOD) + PERIOD) % PERIOD) / STEP);
-  const every = Math.round(1 / (FPS * STEP)); // 120 / 15 = 8 Schritte je Bild
+  const first = phaseStep(start);
+  const span = typeof boost === 'number' ? (boost === 1 ? null : boostSpan(start, boost)) : boost;
+  const every = FRAME_STEPS; // 120 / 15 = 8 Schritte je Bild
   /** Ende auf ein volles Bild legen – das letzte Bild zeigt die Endlage. */
   const whole = (end: number) => first + Math.ceil((end - first) / every) * every;
   // Frühestes Ende; kippelt oder rutscht dann noch etwas, läuft es weiter (höchstens zwei Hübe länger)
   let earliest = whole(coins.some((c) => c.onBar) ? first + 3 * HUB : endAfter(first));
   // Kraftschub: genau ein Hub (von hinten bis wieder hinten) reicht weiter
-  const boostFrom = Math.ceil(first / HUB) * HUB;
-  const reachAt = (step: number) => (boost !== 1 && step >= boostFrom && step <= boostFrom + HUB ? boost : 1);
+  const reachAt = (step: number) => (span && step >= first + span.from && step <= first + span.to ? span.factor : 1);
   const faceAt = (step: number) => PUSHER_BACK + (pusherAt(step * STEP) - PUSHER_BACK) * reachAt(step);
   /** Mit Kraftschub läuft die Rechnung mindestens, bis der starke Hub vorbei ist. */
-  const minEnd = boost !== 1 ? whole(boostFrom + HUB + Math.round(SETTLE / STEP)) : 0;
+  const minEnd = span && span.to > 0 ? whole(first + span.to + Math.round(SETTLE / STEP)) : 0;
   const bar = new Map<number, number>(coins.filter((c) => c.onBar).map((c) => [c.id, 0]));
   const ids = coins.map((c) => c.id);
   const gold = coins.filter((c) => c.gold).map((c) => c.id);
@@ -245,6 +269,7 @@ export function simulate(coins: Coin[], record = false, start = 0, boost = 1): {
   const supportR2 = (2 * COIN_R - LEAN) ** 2;
 
   for (let s = 1; ; s++) {
+    if (stop !== undefined && s > stop) return { falls };
     const t = (first + s) * STEP;
     const face = faceAt(first + s);
     const push = pusherSpeed(t) * reachAt(first + s);

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  BONUS_EVERY, DIAMOND_VALUE, DROPS_PER_TURN, GOLD_RUSH, GOLD_VALUE, MuenzschieberGame, POWER_BOOST, RAIN_COINS, START_COINS,
+  BONUS_EVERY, DIAMOND_VALUE, DROPS_PER_TURN, GOLD_RUSH, GOLD_VALUE, MuenzschieberGame, POWER_BOOST, RAIN_COINS, RAPID_GAP_MS, RAPID_LEAD_FRAMES,
+  START_COINS,
 } from '../src/games/muenzschieber/game.js';
 import {
   COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, landsOnBar, MAX_Z, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, SWEEP_PERIOD, sweepAt, TEETER,
@@ -496,6 +497,125 @@ describe('Münzschieber: Spielstand', () => {
     two.addSeat('dev-b', 'Ben');
     assert.equal(two.restore(good), false);
     assert.equal(startedGame().restore(good), false);
+  });
+});
+
+describe('Münzschieber: Schnellfeuer', () => {
+  /** Lage aller aufgezeichneten Münzen (id → [x, y]) in Bild `frame`. */
+  function positions(rec: { ids: number[]; frames: number[][] }, frame: number) {
+    const sum = rec.frames[0].slice();
+    for (let k = 1; k <= frame; k++) rec.frames[k].forEach((d, i) => { sum[i] += d; });
+    return new Map(rec.ids.map((id, n) => [id, [sum[2 * n], sum[2 * n + 1]]]));
+  }
+
+  function rapid(names = ['Anna']) {
+    const game = new MuenzschieberGame(first);
+    let now = 0;
+    game.now = () => now;
+    names.forEach((name, i) => game.addSeat(i % 2 === 0 ? 'dev-a' : 'dev-b', name));
+    assert.equal(game.setSetting('rapid', 1), null);
+    assert.equal(game.start(), null);
+    game.forceGold(false, false, false, false, false, false);
+    game.forceEmoji(null, null, null, null, null, null);
+    return { game, at: (ms: number) => { now = ms; } };
+  }
+
+  test('Standard ist aus; an: zweite Münze fällt, während die erste noch rollt – die neue Aufzeichnung setzt nahtlos an', () => {
+    assert.equal(view(startedGame()).rapid, false);
+    const { game, at } = rapid();
+    assert.equal(view(game).rapid, true);
+    assert.equal(drop(game, 0.3), null);
+    const one = view(game).lastDrop!;
+    assert.equal(one.cut, null);
+    assert.ok(one.recording.frames.length > 20, 'die erste rollt lange genug');
+    at(1000);
+    assert.equal(drop(game, 0.7), null);
+    const two = view(game).lastDrop!;
+    // der Schnitt liegt zwei Bilder nach der Ankunft (1 s = Bild 15)
+    assert.deepEqual({ seq: two.cut!.seq, frame: two.cut!.frame }, { seq: one.seq, frame: 15 + RAPID_LEAD_FRAMES });
+    assert.ok(Math.abs(two.at - ((15 + RAPID_LEAD_FRAMES) * 1000) / FPS) < 1e-6, 'beginnt genau an dem Bild, an dem die erste abgeschnitten wird');
+    // Jede Münze, die in beiden Aufzeichnungen vorkommt, liegt am Übergang an derselben Stelle
+    const before = positions(one.recording, 15 + RAPID_LEAD_FRAMES);
+    const after = positions(two.recording, 0);
+    let shared = 0;
+    for (const [id, pos] of after) {
+      if (!before.has(id)) continue;
+      shared++;
+      assert.deepEqual(pos, before.get(id), `Münze ${id}`);
+    }
+    assert.ok(shared >= 1, 'die erste Münze rollt in der zweiten Aufzeichnung weiter');
+    assert.ok(two.recording.ids.includes(one.recording.ids.at(-1)!));
+  });
+
+  test('gezählt wird jede gefallene Münze genau einmal', () => {
+    const { game, at } = rapid();
+    const id = seatId(game);
+    const count = () => view(game).coins.length;
+    const coins0 = count();
+    assert.equal(drop(game, 0.5), null);
+    const one = view(game).lastDrop!;
+    at(600);
+    assert.equal(drop(game, 0.5), null);
+    const two = view(game).lastDrop!;
+    at(1300);
+    assert.equal(drop(game, 0.45), null);
+    const three = view(game).lastDrop!;
+    const p = view(game).players[id];
+    assert.equal(p.coins, START_COINS - 3 + two.cut!.gain + three.cut!.gain + three.gain);
+    assert.equal(p.won, two.cut!.gain + three.cut!.gain + three.gain);
+    assert.ok(two.cut!.gain <= one.gain && three.cut!.gain <= two.gain);
+    // Münzen gehen nicht verloren und entstehen nicht: Fläche = vorher + 3 − alles, was wirklich fiel
+    const fell = (rec: typeof one.recording, until: number) => rec.falls.filter((f) => f.frame <= until).length;
+    assert.equal(count(), coins0 + 3 - fell(one.recording, two.cut!.frame) - fell(two.recording, three.cut!.frame) - three.recording.falls.length);
+  });
+
+  test('zu schnell hintereinander geht nicht; nach dem Ausrollen ist es ein ganz normaler Einwurf', () => {
+    const { game, at } = rapid();
+    assert.equal(drop(game, 0.5), null);
+    at(RAPID_GAP_MS - 1);
+    assert.equal(drop(game, 0.5), 'Nicht so schnell.');
+    at(60_000);
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).lastDrop!.cut, null);
+  });
+
+  test('mit mehreren: nur im eigenen Zug – der Nächste wartet, bis alles liegt', () => {
+    const { game, at } = rapid(['Anna', 'Ben']);
+    for (let i = 0; i < DROPS_PER_TURN; i++) {
+      at(i * 700);
+      assert.equal(drop(game, 0.4), null, `Einwurf ${i + 1}`);
+    }
+    assert.equal(view(game).currentSeatId, seatId(game, 1));
+    at(DROPS_PER_TURN * 700);
+    assert.equal(drop(game, 0.4), 'Die Münzen rollen noch.');
+    at(120_000);
+    assert.equal(drop(game, 0.4), null);
+    assert.equal(view(game).lastDrop!.cut, null);
+  });
+
+  test('ohne Schnellfeuer bleibt alles beim Alten: kein Schnitt, auch wenn früh eingeworfen wird', () => {
+    const game = startedGame();
+    game.forceGold(false, false);
+    let now = 0;
+    game.now = () => now;
+    assert.equal(drop(game, 0.5), null);
+    now = 800;
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).lastDrop!.cut, null);
+  });
+
+  test('Kraftschub läuft über den Schnitt hinweg weiter; der Spielstand merkt sich die Einstellung', () => {
+    const { game, at } = rapid();
+    game.forceBonus('power');
+    assert.equal(drop(game, 0.5), null);
+    const boost = view(game).lastDrop!.boost!;
+    at(700);
+    assert.equal(drop(game, 0.6), null);
+    assert.deepEqual(view(game).lastDrop!.boost, boost, 'derselbe Hub bleibt stark');
+    const again = new MuenzschieberGame(first);
+    again.addSeat('dev-a', 'Anna');
+    assert.equal(again.restore(JSON.parse(JSON.stringify(game.snapshot()!.data))), true);
+    assert.equal(view(again).rapid, true);
   });
 });
 

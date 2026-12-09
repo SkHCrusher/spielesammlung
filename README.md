@@ -63,6 +63,11 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Einwurf (Lobby-Einstellung, auch alleine): „Selbst zielen“ oder „Pendelt“ – dann wandert die Einwurfstelle von selbst
   hin und her (3,4 s je Runde) und man bestimmt nur den Moment. Der Client nennt den gezeigten Moment (`t`), der Server
   rechnet daraus die Stelle (`sweepAt`); zu alte oder künftige Momente zählen nicht.
+- Schnellfeuer (Lobby-Einstellung, auch alleine): Die nächste Münze darf fallen, während die vorige noch rollt – mit
+  mehreren nur im eigenen Zug, frühestens 0,35 s nach der vorigen. Der Server rechnet die laufende Bewegung bis zum
+  Einwurf nach (`simulate(…, stop)`), legt die Münze dazu und rechnet weiter; die neue Aufzeichnung setzt an Bild
+  `cut.frame` der alten an. Was die alte danach noch gebracht hätte, wird ihr wieder abgezogen (`cut.gain` = bis dahin
+  gewonnen) – jede gefallene Münze zählt genau einmal. Bei langsamer Verbindung kann der Übergang kurz ruckeln.
 - Die nächste Münze steht vorher fest (`next` in der Ansicht) und ist schon beim Zielen so zu sehen, wie sie fällt.
 - Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
   dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am

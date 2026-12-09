@@ -7,7 +7,7 @@ import type { ActionResult, Random, SettingSpec } from '../table.js';
 import { TableGame } from '../table.js';
 import {
   boostWindow, clampDrop, COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, GUTTER, isFree, landsOnBar, PERIOD, PUSHER_BACK,
-  PUSHER_STROKE, simulate, SWEEP_PERIOD, sweepAt, TEETER, WIDTH, type Coin, type Recording,
+  PUSHER_STROKE, boostSpan, FRAME_STEPS, phaseStep, simulate, STEP, SWEEP_PERIOD, sweepAt, TEETER, WIDTH, type BoostSpan, type Coin, type Recording,
 } from './physics.js';
 
 export const START_COINS = 20;
@@ -61,7 +61,23 @@ const SETTINGS: readonly SettingSpec[] = [
     ],
     default: 0,
   },
+  {
+    // Schnellfeuer: die nächste Münze einwerfen, während die vorige noch rollt (im eigenen Zug)
+    id: 'rapid',
+    label: 'Schnellfeuer',
+    options: [
+      { value: 0, label: 'Aus' },
+      { value: 1, label: 'An' },
+    ],
+    default: 0,
+  },
 ];
+
+/** Schnellfeuer: So viel Zeit (ms) muss zwischen zwei Einwürfen mindestens liegen. */
+export const RAPID_GAP_MS = 350;
+
+/** Schnellfeuer: So viele Bilder nach der Ankunft setzt der neue Einwurf an. */
+export const RAPID_LEAD_FRAMES = 2;
 
 /** Pendel-Modus: So alt (ms) darf der vom Client genannte Moment des Einwurfs höchstens sein. */
 const SWEEP_SLACK_MS = 8000;
@@ -91,6 +107,11 @@ interface LastDrop {
   bonus: BonusKind | null;
   /** Kraftschub: Serverzeit (ms) von/bis, in der der Schieber um `factor` weiter reicht. */
   boost: { from: number; to: number; factor: number } | null;
+  /**
+   * Schnellfeuer: Dieser Einwurf kam, während der vorige (`seq`) noch rollte. Dessen Aufzeichnung gilt
+   * nur bis Bild `frame` – dort setzt diese an; bis dahin hatte er `gain` gebracht.
+   */
+  cut: { seq: number; frame: number; gain: number } | null;
 }
 
 export interface MuenzschieberView {
@@ -109,6 +130,8 @@ export interface MuenzschieberView {
   endless: boolean;
   /** Pendel-Modus: Dauer (Sekunden) für einmal hin und zurück; 0 = man zielt selbst. */
   sweep: number;
+  /** Schnellfeuer: im eigenen Zug darf die nächste Münze fallen, während die vorige noch rollt. */
+  rapid: boolean;
   perTurn: number;
   dropsLeft: number;
   goldValue: number;
@@ -180,6 +203,14 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   now: () => number = Date.now;
   /** Bis dahin (Uhrzeit) läuft die Wiedergabe des letzten Einwurfs beim Client. */
   private busyUntil = 0;
+  /**
+   * Der letzte Einwurf, solange er noch rollt (Schnellfeuer): Lage vor der Rechnung, damit sich die
+   * Bewegung bis zum nächsten Einwurf nachrechnen lässt.
+   */
+  private live: {
+    seatId: string; at: number; start: number; pre: Coin[]; boost: BoostSpan | null; frames: number;
+    gain: number; emojiOf: Map<number, string>;
+  } | null = null;
 
   /** Stellung des Schiebers (Sekunden im Hub). */
   private clock(): number {
@@ -239,6 +270,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.players = new Map(this.seats.map((s) => [s.id, { coins: START_COINS, won: 0, refills: 0 }]));
     this.round = 1;
     this.lastDrop = null;
+    this.live = null;
+    this.busyUntil = 0;
     const mirror = this.random(0, 2) === 1;
     this.coins = startLayout().map(({ x, y, z }) => ({
       id: this.nextId++, x: mirror ? WIDTH - x : x, y, vx: 0, vy: 0, gold: false, z,
@@ -271,6 +304,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
         v: 1,
         rounds: this.settings.rounds,
         aim: this.settings.aim,
+        rapid: this.settings.rapid,
         round: this.round,
         current: this.current,
         dropsLeft: this.dropsLeft,
@@ -309,6 +343,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       && (next[1] === '' || (EMOJIS as readonly unknown[]).includes(next[1])))) return false;
     if (typeof d.rounds !== 'number' || this.setSetting('rounds', d.rounds) !== null) return false;
     if (d.aim !== undefined && (typeof d.aim !== 'number' || this.setSetting('aim', d.aim) !== null)) return false;
+    if (d.rapid !== undefined && (typeof d.rapid !== 'number' || this.setSetting('rapid', d.rapid) !== null)) return false;
     const players = d.players as [number, number, number?][];
     // Ohne Münzen ist man nur im Endlos-Modus dran (dort gibt es neue)
     if (players[d.current][0] <= 0 && !this.endless()) return false;
@@ -326,6 +361,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.dropsLeft = d.dropsLeft;
     this.lastDrop = null;
     this.busyUntil = 0;
+    this.live = null;
     this.phase = 'playing';
     return true;
   }
@@ -333,6 +369,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   protected onRestart(): void {
     this.coins = [];
     this.busyUntil = 0;
+    this.live = null;
     this.lastDrop = null;
   }
 
@@ -408,9 +445,59 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     return this.drop(x);
   }
 
+  /** Was die gefallenen Münzen bringen – und wie viele Kleeblätter dabei waren. */
+  private tally(falls: { id: number; gold: boolean; side: string }[], emojiOf: Map<number, string>) {
+    let gain = 0;
+    let lost = 0;
+    let clovers = 0;
+    const emojis: [number, string][] = [];
+    for (const f of falls) {
+      if (f.side !== 'front') {
+        lost++;
+        continue;
+      }
+      const e = emojiOf.get(f.id);
+      gain += f.gold ? GOLD_VALUE : e === '💎' ? DIAMOND_VALUE : 1;
+      if (e) emojis.push([f.id, e]);
+      if (e === '🍀') clovers++;
+    }
+    return { gain, lost, clovers, emojis };
+  }
+
   private drop(rawX: number): ActionResult {
     const seat = this.currentSeat()!;
     const p = this.player(seat.id);
+    let at = this.now();
+    let start = this.clock();
+    let cut: LastDrop['cut'] = null;
+    let carried: BoostSpan | null = null;
+    // Die vorige Münze rollt noch?
+    const live = this.live;
+    if (live && this.settings.rapid === 1 && at < this.busyUntil) {
+      // Schnellfeuer gilt nur im eigenen Zug – sonst bekäme der Nächste, was noch für den Vorigen fällt
+      if (live.seatId !== seat.id) return 'Die Münzen rollen noch.';
+      if (at - live.at < RAPID_GAP_MS) return 'Nicht so schnell.';
+      // ein kleines Stück in der Zukunft: Die Antwort ist dann meist da, bevor die Anzeige den Schnitt erreicht
+      const frame = Math.ceil(((at - live.at) / 1000) * FPS) + RAPID_LEAD_FRAMES;
+      if (frame < live.frames - 1) {
+        // Die laufende Bewegung bis zu diesem Bild nachrechnen; von dort geht es mit der neuen Münze weiter
+        const steps = frame * FRAME_STEPS;
+        const mid = live.pre.map((c) => ({ ...c }));
+        const before = this.tally(simulate(mid, false, live.start, live.boost ?? 1, steps).falls, live.emojiOf);
+        // Was erst später gefallen wäre, ist noch nicht gewonnen – das bringt (vielleicht) dieser Einwurf
+        const all = this.tally(this.lastDrop!.recording.falls, live.emojiOf);
+        if (p.coins - (live.gain - before.gain) <= 0) return 'Keine Münzen mehr.';
+        p.coins -= live.gain - before.gain;
+        p.won -= live.gain - before.gain;
+        this.goldRush = Math.max(0, this.goldRush - (all.clovers - before.clovers));
+        this.coins = mid;
+        cut = { seq: this.lastDrop!.seq, frame, gain: before.gain };
+        at = live.at + (frame * 1000) / FPS;
+        start = ((phaseStep(live.start) + steps) * STEP) % PERIOD;
+        // Ein laufender Kraftschub läuft weiter
+        if (live.boost && live.boost.to > steps) carried = { factor: live.boost.factor, from: live.boost.from - steps, to: live.boost.to - steps };
+      }
+    }
     if (p.coins <= 0) return 'Keine Münzen mehr.';
     const x = clampDrop(rawX);
     // Die Münze steht schon fest (sie war beim Zielen zu sehen)
@@ -419,14 +506,13 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (this.goldRush > 0) this.goldRush--;
     this.rollNext();
     p.coins--;
-    const at = this.now();
-    const start = this.clock();
     const onBar = landsOnBar(start);
     this.coins.push({ id: this.nextId++, x, y: DROP_Y, vx: 0, vy: 0, gold, emoji: gold ? undefined : emoji, onBar });
 
     // Endlos-Modus: Jeder Einwurf füllt die Bonus-Leiste – ist sie voll, passiert etwas
     let bonus: BonusKind | null = null;
-    let boost: LastDrop['boost'] = null;
+    let boost: LastDrop['boost'] = carried ? this.lastDrop!.boost : null;
+    let span: BoostSpan | null = carried;
     if (this.endless() && ++this.bonusCount >= BONUS_EVERY) {
       this.bonusCount = 0;
       bonus = this.forcedBonus.shift() ?? BONUS_KINDS[this.random(0, BONUS_KINDS.length)];
@@ -444,29 +530,21 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       if (bonus === 'power') {
         const w = boostWindow(start);
         boost = { from: at + w.from * 1000, to: at + w.to * 1000, factor: POWER_BOOST };
+        span = boostSpan(start, POWER_BOOST);
       }
     }
 
     const emojiOf = new Map(this.coins.filter((c) => c.emoji).map((c) => [c.id, c.emoji!]));
-    const { falls, recording } = simulate(this.coins, true, start, boost ? POWER_BOOST : 1);
+    const pre = this.settings.rapid === 1 ? this.coins.map((c) => ({ ...c })) : null;
+    const { falls, recording } = simulate(this.coins, true, start, span ?? 1);
     this.busyUntil = at + ((recording!.frames.length - 1) / FPS) * 1000;
-    let gain = 0;
-    let lost = 0;
-    const emojis: [number, string][] = [];
-    for (const f of falls) {
-      if (f.side !== 'front') {
-        lost++;
-        continue;
-      }
-      const e = emojiOf.get(f.id);
-      gain += f.gold ? GOLD_VALUE : e === '💎' ? DIAMOND_VALUE : 1;
-      if (e) emojis.push([f.id, e]);
-      // Kleeblatt: die nächste eingeworfene Münze ist golden
-      if (e === '🍀') this.goldRush++;
-    }
+    const { gain, lost, clovers, emojis } = this.tally(falls, emojiOf);
+    // Kleeblatt: die nächste eingeworfene Münze ist golden
+    this.goldRush += clovers;
     p.coins += gain;
     p.won += gain;
-    this.lastDrop = { seq: ++this.dropSeq, seatId: seat.id, x, gold, gain, lost, at, recording: recording!, emojis, bonus, boost };
+    this.live = pre && { seatId: seat.id, at, start, pre, boost: span, frames: recording!.frames.length, gain, emojiOf };
+    this.lastDrop = { seq: ++this.dropSeq, seatId: seat.id, x, gold, gain, lost, at, recording: recording!, emojis, bonus, boost, cut };
     this.dropsLeft--;
     if (this.dropsLeft <= 0 || p.coins <= 0) {
       this.advance();
@@ -514,6 +592,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       rounds: this.settings.rounds ?? 5,
       endless: this.endless(),
       sweep: this.settings.aim === 1 ? SWEEP_PERIOD : 0,
+      rapid: this.settings.rapid === 1,
       perTurn: DROPS_PER_TURN,
       dropsLeft: this.dropsLeft,
       goldValue: GOLD_VALUE,
