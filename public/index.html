@@ -45,14 +45,14 @@
         <h1>Spieleabend,<br><span class="accent">wo immer ihr seid.</span></h1>
         <p class="lead">Such dir ein Spiel aus – allein gegen den Computer, zusammen an einem Handy oder mit Freunden über einen Link.</p>
       </div>
-      <div class="shelf" id="shelf"></div>
       <form class="panel code-panel" id="code-form">
-        <label for="code">Einen Code von Freunden bekommen?</label>
+        <label for="code">Code von Freunden bekommen? Hier beitreten:</label>
         <div class="join-row">
           <input id="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false">
           <button class="btn" type="submit">Beitreten</button>
         </div>
       </form>
+      <div class="shelf" id="shelf"></div>
     </section>
 
     <!-- Spielseite: Spielart wählen -->
@@ -78,6 +78,13 @@
 
       <h2 class="section-title" id="modes-title">Wie wollt ihr spielen?</h2>
       <div class="modes" id="modes"></div>
+      <form class="panel code-panel" id="game-code-form">
+        <label for="game-code">Freunde haben schon einen Raum? Gib ihren Code ein:</label>
+        <div class="join-row">
+          <input id="game-code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Beitreten</button>
+        </div>
+      </form>
       <details class="panel rules-panel">
         <summary>Spielregeln</summary>
         <div class="rules-body" id="rules-inline"></div>
@@ -103,6 +110,14 @@
         </div>
         <button class="btn" id="share-lobby" type="button">Link teilen</button>
       </div>
+
+      <form class="panel switch-panel" id="switch-form" hidden>
+        <label for="switch-code">Hat schon jemand anderes einen Raum eröffnet? Dann gib dessen Code ein – dein Raum wird geschlossen:</label>
+        <div class="join-row">
+          <input id="switch-code" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Dort beitreten</button>
+        </div>
+      </form>
 
       <ol class="seat-list" id="seat-list"></ol>
 
