@@ -493,6 +493,114 @@ describe('Schiffe versenken im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Aussehen: jedes Schiff hat ein Bild passend zu Länge und Lage; das Wasser bewegt sich nur, wenn Bewegung erwünscht ist', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'schiffe');
+    await startGame(page);
+    await page.locator('.sv-ship').first().waitFor();
+    const g = await game(page);
+    const fleet = g.fleetOf(g.seats[0].id);
+
+    /** Je Schiff: Länge und Lage laut Bild, Zeichenfläche und ob das Bild das Schiff ausfüllt. */
+    const pictures = (scope: string) => page.$$eval(`${scope} .sv-ship`, (els) => els.map((el) => {
+      const svg = el.querySelector('svg.sv-bild')!;
+      const box = el.getBoundingClientRect();
+      const pic = svg.getBoundingClientRect();
+      const hull = svg.querySelector('.sv-rumpf')!.getBoundingClientRect();
+      return {
+        count: el.querySelectorAll('svg').length,
+        len: Number(svg.getAttribute('data-len')),
+        lage: svg.getAttribute('data-lage'),
+        viewBox: svg.getAttribute('viewBox'),
+        vertical: el.classList.contains('v'),
+        fills: Math.abs(pic.width - box.width) < 1 && Math.abs(pic.height - box.height) < 1,
+        hullUpright: hull.height > hull.width,
+        hullInside: hull.left >= box.left - 1 && hull.right <= box.right + 1 && hull.top >= box.top - 1 && hull.bottom <= box.bottom + 1,
+        hullShare: (hull.width * hull.height) / (box.width * box.height),
+      };
+    }));
+    const assertPictures = async (scope: string, ships: readonly { size: number; vertical: boolean }[], label: string) => {
+      const seen = await pictures(scope);
+      assert.equal(seen.length, ships.length, `${label}: Anzahl`);
+      for (const [i, ship] of ships.entries()) {
+        const pic = seen[i];
+        assert.equal(pic.count, 1, `${label}: Schiff ${i} hat genau ein Bild`);
+        assert.equal(pic.len, ship.size, `${label}: Bild von Schiff ${i} passt zur Länge`);
+        assert.equal(pic.lage, ship.vertical ? 'v' : 'h', `${label}: Lage von Schiff ${i}`);
+        assert.equal(pic.viewBox, ship.vertical ? `0 0 100 ${ship.size * 100}` : `0 0 ${ship.size * 100} 100`, `${label}: Zeichenfläche von Schiff ${i}`);
+        assert.equal(pic.hullUpright, ship.vertical, `${label}: Rumpf von Schiff ${i} liegt ${ship.vertical ? 'senkrecht' : 'waagerecht'}`);
+        assert.ok(pic.fills && pic.hullInside, `${label}: Bild von Schiff ${i} füllt sein Feld und ragt nicht heraus`);
+        assert.ok(pic.hullShare > 0.6, `${label}: Rumpf von Schiff ${i} ist nicht verkümmert (${pic.hullShare.toFixed(2)})`);
+      }
+    };
+    await assertPictures('.sv-sea', fleet, 'Aufstellen');
+    // Jede Länge hat ihre eigene Zeichnung
+    const drawings = await page.$$eval('.sv-ship svg', (els) => els.map((el) => `${el.getAttribute('data-len')}:${el.innerHTML}`));
+    assert.equal(new Set(drawings).size, new Set(fleet.map((ship) => ship.size)).size);
+
+    // Drehen zeichnet das Bild in der neuen Lage (Zweier: antippen, auf freies Feld, noch einmal antippen)
+    await cell(page, 'Dein Meer', 0, 8).click();
+    await cell(page, 'Dein Meer', 8, 9).click();
+    await cell(page, 'Dein Meer', 8, 9).click();
+    await assertShown(page, 4, { x: 8, y: 8, vertical: true }, 'gedreht');
+    const turned = fleet.map((ship, i) => (i === 4 ? { size: 2, vertical: true } : ship));
+    await assertPictures('.sv-sea', turned, 'nach dem Drehen');
+    await page.click('#sv-rotate');
+    await assertPictures('.sv-sea', fleet, 'zurückgedreht');
+    // Zustände färben das Bild um, statt es zu ersetzen: ausgewählt, zu dicht (rot)
+    const hullColor = (index: number) => page.locator('.sv-ship').nth(index).locator('.sv-rumpf').evaluate((el) => getComputedStyle(el).fill);
+    const steel = await hullColor(0);
+    await cell(page, 'Dein Meer', 5, 0).click();
+    assert.equal(await badShips(page), 2);
+    assert.notEqual(await hullColor(0), steel, 'zu dicht liegendes Schiff ist rot');
+    await cell(page, 'Dein Meer', 7, 5).click();
+    assert.equal(await hullColor(0), steel);
+
+    // Wasser: zwei treibende Muster unter den Feldern, nur über transform bewegt
+    const water = () => page.locator('.sv-grid').first().evaluate((el) => ['::before', '::after'].map((pseudo) => {
+      const style = getComputedStyle(el, pseudo);
+      return { name: style.animationName, state: style.animationPlayState, events: style.pointerEvents };
+    }));
+    assert.deepEqual(await water(), [
+      { name: 'sv-wellen', state: 'running', events: 'none' },
+      { name: 'sv-schimmer', state: 'running', events: 'none' },
+    ]);
+    const moving = await page.locator('.sv-grid').first().evaluate((el) => el.getAnimations({ subtree: true })
+      .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame)))
+      .filter((key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key)));
+    assert.deepEqual([...new Set(moving)], ['transform'], 'animiert wird nur transform');
+
+    // Schlacht: Bilder auch in der kleinen Übersicht; versenkte Schiffe des Gegners dunkel
+    await page.click('#sv-ready');
+    await sea(page, 'Meer von Robbi').and(page.locator('.target')).waitFor();
+    await assertPictures('.sv-sea.small', g.fleetOf(g.seats[0].id), 'Übersicht');
+    assert.deepEqual(await water(), [
+      { name: 'sv-wellen', state: 'running', events: 'none' },
+      { name: 'sv-schimmer', state: 'running', events: 'none' },
+    ]);
+    const foe = g.fleetOf(g.seats[1].id)[4];
+    for (const [x, y] of cellsOf(foe)) {
+      await cell(page, 'Meer von Robbi', x, y).click();
+      await cell(page, 'Meer von Robbi', x, y).and(page.locator('.hit')).waitFor();
+    }
+    await sea(page, 'Meer von Robbi').locator('.sv-ship.sunk').waitFor();
+    await assertPictures('.sv-sea.big', [foe], 'versenkt');
+    const sunkHull = await sea(page, 'Meer von Robbi').locator('.sv-ship.sunk .sv-rumpf').evaluate((el) => getComputedStyle(el).fill);
+    assert.notEqual(sunkHull, steel, 'versenktes Schiff ist umgefärbt');
+    // Treffer liegen sichtbar über dem Schiff
+    const [hx, hy] = cellsOf(foe)[0];
+    const top = await cell(page, 'Meer von Robbi', hx, hy).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+    });
+    assert.ok(top, 'das Trefferfeld liegt über dem Schiffsbild');
+
+    // Wer weniger Bewegung wünscht, bekommt ruhiges Wasser und keine Ringe
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.deepEqual((await water()).map((layer) => layer.name), ['none', 'none']);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Schlacht: beide Meere passen ohne Scrollen auf den Bildschirm, das Zielfeld bleibt groß', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'solo', 'schiffe');
