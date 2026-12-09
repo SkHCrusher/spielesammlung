@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createGameServer } from '../src/app.js';
+import type { EinundzwanzigGame, EinundzwanzigView } from '../src/games/einundzwanzig/game.js';
 import { SAVE_TTL_MS, SaveStore, type SaveRecord } from '../src/saves.js';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'spiele-test-'));
@@ -86,7 +87,7 @@ describe('Spielstände: über den Server', () => {
     let state: State | undefined;
     socket.on('room:state', (s: State) => { state = s; });
     await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
-    const emit = (event: string, payload: unknown = {}) => socket.timeout(2000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; save?: { summary: string; savedAt: number } | null }>;
+    const emit = (event: string, payload: unknown = {}) => socket.timeout(2000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; code?: string; save?: { summary: string; savedAt: number } | null }>;
     const waitFor = async (check: (s: State) => boolean) => {
       for (let i = 0; i < 300; i++) {
         if (state && check(state)) return state;
@@ -142,6 +143,122 @@ describe('Spielstände: über den Server', () => {
     assert.equal((await again.emit('game:end')).ok, true);
     await second.server.saves.flush();
     assert.deepEqual(await again.emit('save:info', { game: 'muenzschieber' }), { ok: true, save: null });
+  });
+
+  // ---- Einundzwanzig: gespeichert wird zwischen den Runden ---------------------------------------
+
+  type Table = { code: string; game: EinundzwanzigView & { phase: string; seats: { id: string; name: string }[] } };
+  /** Einundzwanzig allein: Raum anlegen, starten; liefert Hilfen für Züge mit vorgegebenen Karten. */
+  async function table(url: string, server: ReturnType<typeof createGameServer>, id: string, create: Record<string, unknown>) {
+    const dev = await device(url, id);
+    const created = await dev.emit('room:create', { game: 'einundzwanzig', mode: 'alone', ...create });
+    assert.equal(created.ok, true);
+    const code = created.code!;
+    const game = server.rooms.get(code)!.game as EinundzwanzigGame;
+    const state = (check: (s: Table) => boolean) => dev.waitFor((s) => check(s as unknown as Table)) as unknown as Promise<Table>;
+    const move = (type: string, extra: Record<string, unknown> = {}) => dev.emit('game:move', { type, seatId: game.seats[0].id, ...extra });
+    const chips = () => game.view(new Set()).players[game.seats[0].id].chips;
+    return { ...dev, code, game, state, move, chips };
+  }
+
+  test('Einundzwanzig allein: zwischen den Runden gespeichert; nach Neustart mit Geld, Runde und Spieldauer weiter', async () => {
+    const first = await boot();
+    const id = 'geraet-anna-einundzwanzig';
+    const anna = await table(first.url, first.server, id, { name: 'Anna' });
+    assert.equal((await anna.emit('game:setting', { id: 'rounds', value: 20 })).ok, true);
+    assert.equal((await anna.emit('game:start')).ok, true);
+    await first.server.saves.flush();
+    assert.equal((await anna.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '75 € · Runde 1 von 20');
+    // Runde 1: 19 gegen 17 → +10 €
+    anna.game.stackShoe(['10♠', '7♥', '9♦', 'K♣']);
+    assert.equal((await anna.move('bet', { amount: 10 })).ok, true);
+    assert.equal((await anna.move('stand')).ok, true);
+    await anna.state((s) => s.game.stage === 'result');
+    assert.equal(anna.chips(), 85);
+    await first.server.saves.flush();
+    assert.equal((await anna.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '85 € · Runde 2 von 20');
+    // Der Münzschieber-Stand desselben Geräts wäre ein anderer
+    assert.deepEqual(await anna.emit('save:info', { game: 'muenzschieber' }), { ok: true, save: null });
+
+    // „Deployment“
+    const second = await boot();
+    const again = await table(second.url, second.server, id, { continue: true });
+    const resumed = await again.state((s) => s.game.phase === 'playing');
+    assert.equal(resumed.game.seats[0].name, 'Anna');
+    assert.equal(resumed.game.stage, 'betting');
+    assert.equal(resumed.game.round, 2);
+    assert.equal(resumed.game.rounds, 20);
+    assert.equal(resumed.game.players[resumed.game.seats[0].id].chips, 85);
+    assert.equal(resumed.game.shoeLeft, 312);
+    assert.deepEqual(resumed.game.dealer.cards, []);
+  });
+
+  test('Einundzwanzig fair: wer mitten in der Hand aussteigt, hat den Einsatz verloren – Neuladen bringt nichts', async () => {
+    const first = await boot();
+    const id = 'geraet-ben-einundzwanzig';
+    const ben = await table(first.url, first.server, id, { name: 'Ben' });
+    await ben.emit('game:start');
+    // Schlechte Hand: 16 gegen eine Zehn, 30 € im Spiel
+    ben.game.stackShoe(['10♠', 'K♥', '6♦', '9♣']);
+    assert.equal((await ben.move('bet', { amount: 30 })).ok, true);
+    await ben.state((s) => s.game.stage === 'turns');
+    await first.server.saves.flush();
+    assert.equal((await ben.emit('save:info', { game: 'einundzwanzig' })).save?.summary,
+      '45 € · Runde 2 von 10 (die begonnene Hand zählt als verloren)');
+
+    // Solange die Partie läuft, führt „Weiterspielen“ genau dorthin zurück – keine zweite Kopie
+    const tab = await device(first.url, id);
+    const same = await tab.emit('room:create', { game: 'einundzwanzig', mode: 'alone', continue: true });
+    assert.equal(same.code, ben.code);
+    const live = (await tab.waitFor((s) => s.game.phase === 'playing')) as unknown as Table;
+    assert.equal(live.game.stage, 'turns', 'die Hand läuft weiter');
+    assert.deepEqual(live.game.players[live.game.seats[0].id].hands[0].cards, ['10♠', '6♦']);
+    assert.equal(first.server.rooms.size, 1);
+
+    // Verlassen und weiterspielen (oder Neustart des Servers): die Hand ist weg, der Einsatz auch
+    tab.socket.emit('room:leave');
+    const again = await table(first.url, first.server, id, { continue: true });
+    assert.notEqual(again.code, ben.code);
+    const resumed = await again.state((s) => s.game.phase === 'playing');
+    assert.equal(resumed.game.stage, 'betting');
+    assert.equal(resumed.game.round, 2);
+    assert.equal(resumed.game.players[resumed.game.seats[0].id].chips, 45);
+    assert.deepEqual(resumed.game.players[resumed.game.seats[0].id].hands, []);
+  });
+
+  test('Einundzwanzig: läuft die letzte Runde oder ist das Geld gesetzt, bleibt kein alter Stand liegen', async () => {
+    const { server, url } = await boot();
+    const id = 'geraet-carla-einundzwanzig';
+    const carla = await table(url, server, id, { name: 'Carla' });
+    await carla.emit('game:setting', { id: 'rounds', value: 0 });
+    await carla.emit('game:start');
+    await server.saves.flush();
+    assert.equal((await carla.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '75 € · Runde 1');
+    // Alles gesetzt: ginge die Hand verloren, wäre Schluss → nichts zum Weiterspielen
+    carla.game.stackShoe(['10♠', '7♥', '9♦', 'K♣']);
+    assert.equal((await carla.move('bet', { amount: 75 })).ok, true);
+    await server.saves.flush();
+    assert.deepEqual(await carla.emit('save:info', { game: 'einundzwanzig' }), { ok: true, save: null });
+    // Gewonnen → es gibt wieder einen Stand
+    assert.equal((await carla.move('stand')).ok, true);
+    await carla.state((s) => s.game.stage === 'result');
+    await server.saves.flush();
+    assert.equal((await carla.emit('save:info', { game: 'einundzwanzig' })).save?.summary, '150 € · Runde 2');
+    // Spiel beendet → Stand weg
+    assert.equal((await carla.emit('game:end')).ok, true);
+    await server.saves.flush();
+    assert.deepEqual(await carla.emit('save:info', { game: 'einundzwanzig' }), { ok: true, save: null });
+  });
+
+  test('Einundzwanzig: ein kaputter Stand wird nicht übernommen – es beginnt ein neues Spiel', async () => {
+    const { server, url } = await boot();
+    const id = 'geraet-dora-einundzwanzig';
+    server.saves.put(id, { game: 'einundzwanzig', name: 'Dora', savedAt: Date.now(), summary: '1000000 € · Runde 1', data: { v: 1, rounds: 10, round: 1, chips: [1e12], shoe: [] } });
+    await server.saves.flush();
+    const dora = await table(url, server, id, { continue: true });
+    const s = await dora.state((st) => st.game.seats.length === 1);
+    assert.equal(s.game.phase, 'setup');
+    assert.equal(s.game.seats[0].name, 'Dora');
   });
 
   test('gespeichert wird nur „Alleine spielen“', async () => {

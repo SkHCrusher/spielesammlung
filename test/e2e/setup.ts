@@ -21,6 +21,11 @@ const random = (min: number, max: number) =>
 const dataDir = mkdtempSync(join(tmpdir(), 'spiele-e2e-'));
 const server = createGameServer({ random, botDelayMs: 120, dataDir });
 export const saves = server.saves;
+
+/** „Deployment“ für einen Raum: Er ist weg, als wäre der Server neu gestartet (Spielstände bleiben). */
+export function dropRoom(code: string) {
+  (server.rooms as unknown as { rooms: Map<string, unknown> }).rooms.delete(code);
+}
 export const env = { url: '', browser: undefined as unknown as Browser };
 
 before(async () => {

@@ -19,8 +19,10 @@
     <ul>
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
+      <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben liegen, bis jemand „Nächste Runde“ wählt – erst dann wird neu gesetzt.</li>
       <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
       <li><b>Karten:</b> Gespielt wird mit 6 Decks (312 Karten). Gezogene Karten bleiben draußen, bis weniger als 78 übrig sind – erst dann wird neu gemischt.</li>
+      <li><b>Spielstand:</b> Beim Alleinespielen wird zwischen den Runden gespeichert – du kannst später weiterspielen. Eine begonnene Hand zählt dabei als verloren.</li>
       <li><b>★ Tipp:</b> Der Stern zeigt, was die bewährte Grundstrategie in deiner Lage empfiehlt.</li>
     </ul>`;
 
@@ -57,6 +59,10 @@
   let lastSeq = null;
   let lastActive = null;
   let lastBetting = null;
+  let lastStage = null;
+  let nextReadyAt = 0; // „Nächste Runde“ ist erst kurz nach dem Ergebnis tippbar (kein Durchtippen)
+  let nextTimer = null;
+  let sending = false; // ein Einsatz ist unterwegs
   let scrollToSpot = null;
   let dropFor = null; // Platz, auf dessen Stapel gerade ein Chip fällt
   const drafts = {}; // Einsatz in Arbeit je Platz
@@ -150,7 +156,8 @@
       let betspot = '';
       if (game.stage === 'betting' && !p.broke && room.game.phase === 'playing') {
         const amount = p.bet ?? (waiting && bettingSeat()?.id === seat.id ? draftFor(seat.id) : 0);
-        betspot = `<div class="ez-betspot ${p.bet !== null ? 'set' : ''}">
+        // Solange nicht gesetzt ist, liegt der Stapel nur als Vorschlag da (blass)
+        betspot = `<div class="ez-betspot ${p.bet !== null ? 'set' : 'draft'}">
           ${amount > 0 ? chipStack(amount, { drop: dropFor?.seatId === seat.id ? dropFor.value : null }) : '<span class="ez-betspot-empty">Einsatz</span>'}
           ${amount > 0 ? `<b class="ez-betspot-amount">${euro(amount)}</b>` : ''}</div>`;
       }
@@ -158,6 +165,10 @@
         status = p.broke ? '<span class="ez-tag out">pleite · setzt aus</span>'
           : waiting ? '<span class="ez-tag">setzt …</span>'
           : '<span class="ez-tag set">✓ gesetzt</span>';
+      }
+      // Runde abgerechnet: Gewinn/Verlust der Runde steht am Platz
+      if (shownResult() && p.lastNet !== null && p.hands.length) {
+        status = `<span class="ez-tag net ${p.lastNet > 0 ? 'win' : p.lastNet < 0 ? 'lose' : ''}">${signed(p.lastNet)}</span>`;
       }
       const hands = p.hands.map((hand, h) => `
         <div class="ez-hand ${active && game.active.hand === h ? 'active' : ''} ${hand.result ?? ''}">
@@ -167,7 +178,7 @@
       return `<div class="ez-spot ${active ? 'active' : ''} ${p.broke ? 'out' : ''}" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
         <div class="ez-spot-head">${app.avatar(seat)}<span class="ez-name">${esc(seat.name)}</span>
           <span class="ez-chips" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i>${euro(p.chips)}</span>${status}</div>
-        ${betspot || hands ? `<div class="ez-spot-body">${betspot}${hands ? `<div class="ez-hands ${betspot ? 'last' : ''}">${hands}</div>` : ''}</div>` : ''}
+        ${betspot || hands ? `<div class="ez-spot-body">${betspot}${hands ? `<div class="ez-hands">${hands}</div>` : ''}</div>` : ''}
       </div>`;
     }).join('');
     seen = next;
@@ -176,6 +187,24 @@
     drawBanner();
     drawControls();
     drawFoot();
+  }
+
+  /** Liegt gerade das Ergebnis einer Runde auf dem Tisch? (auch nach der letzten Runde) */
+  const shownResult = () => game.stage === 'result' || (room.game.phase === 'finished' && game.dealer.cards.length > 0);
+
+  /** Was der Geber am Ende hatte. */
+  function dealerText() {
+    const d = game.dealer;
+    return d.blackjack ? 'Geber hat Blackjack' : d.bust ? `Geber überkauft sich (${d.value})` : `Geber hat ${d.value}`;
+  }
+
+  /** Ergebnis der Runde für die eigenen Plätze, z. B. „Du verlierst 5 €“ oder „Anna +5 € · Ben −3 €“. */
+  function ownResultText() {
+    const own = game.seats.filter((s) => mine(s) && game.players[s.id].lastNet !== null && game.players[s.id].hands.length);
+    if (own.length === 0) return '';
+    if (own.length > 1 || own[0].ownerId !== app.clientId) return own.map((s) => `${esc(s.name)} ${signed(game.players[s.id].lastNet)}`).join(' · ');
+    const net = game.players[own[0].id].lastNet;
+    return net > 0 ? `Du gewinnst ${euro(net)}` : net < 0 ? `Du verlierst ${euro(-net)}` : 'Unentschieden – Einsatz zurück';
   }
 
   function roundText() {
@@ -189,6 +218,9 @@
       const best = room.game.ranking[0];
       main = best ? `🏆 ${esc(app.seatName(best.seatId))} gewinnt mit ${euro(best.total)}` : 'Spiel beendet';
       sub = '';
+    } else if (game.stage === 'result') {
+      main = dealerText();
+      sub = `${roundText()} ist vorbei`;
     } else if (game.stage === 'betting') {
       main = 'Einsätze bitte';
     } else if (game.stage === 'turns' && game.active) {
@@ -224,6 +256,18 @@
         ? '<button class="btn primary big" data-again type="button">Nochmal spielen</button>'
         : `<p class="ez-wait">Warte auf ${esc(app.hostName())} …</p>`;
       el.insertAdjacentHTML('beforeend', '<button class="link ez-show-result" data-result type="button">Ergebnis anzeigen</button>');
+      return;
+    }
+    if (game.stage === 'result') {
+      const seat = game.seats.find(mine);
+      const wait = Math.max(0, nextReadyAt - performance.now());
+      clearTimeout(nextTimer);
+      if (wait > 0) nextTimer = setTimeout(() => { if (game?.stage === 'result') drawControls(); }, wait + 20);
+      const result = ownResultText();
+      el.innerHTML = `<div class="ez-resultbar">
+        <p class="ez-round-result"><b>${result || dealerText()}</b></p>
+        ${seat ? `<button class="btn primary big" type="button" data-next="${seat.id}" ${wait > 0 ? 'disabled' : ''}>Nächste Runde</button>`
+          : '<p class="ez-wait">Gleich geht es weiter …</p>'}</div>`;
       return;
     }
     if (game.stage === 'betting') {
@@ -274,7 +318,7 @@
       parts.push(`Mindesteinsatz ${euro(game.minBet)}`);
     }
     let html = parts.join(' · ');
-    if (room.game.phase === 'playing' && game.stage === 'betting' && app.isHost()) {
+    if (room.game.phase === 'playing' && (game.stage === 'betting' || game.stage === 'result') && app.isHost()) {
       html += ' · <button class="link" type="button" data-end>Spiel beenden</button>';
     }
     $('ez-foot').innerHTML = html;
@@ -287,7 +331,6 @@
     if (a && lastSeq !== null && a.seq !== lastSeq) {
       if (a.type === 'shuffle') app.toast('Neue Karten – der Schlitten wurde gemischt');
       if (ACTION_TEXT[a.type] && a.seatId && !mine(app.seat(a.seatId))) app.toast(`${app.seatName(a.seatId)} ${ACTION_TEXT[a.type]}`);
-      if (a.type === 'settle') announceResults();
       if (a.type === 'deal') {
         // Blackjack direkt beim Austeilen: kleine Feier
         for (const seat of game.seats) {
@@ -303,6 +346,11 @@
     }
     lastSeq = a ? a.seq : (lastSeq ?? 0);
 
+    // Ergebnis liegt neu auf dem Tisch: „Nächste Runde“ erst nach einem Moment freigeben – sonst
+    // räumt ein Doppeltipp auf „Setzen“ (z. B. bei Geber-Blackjack) das Ergebnis sofort wieder ab.
+    if (game.stage === 'result' && lastStage !== 'result') nextReadyAt = lastStage === null ? 0 : performance.now() + 700;
+    lastStage = game.stage;
+
     // Dieses Gerät ist neu dran → eigenen Platz in den Blick holen (nach dem Zeichnen)
     const active = game.active?.seatId ?? null;
     if (active && active !== lastActive && app.canAct()) {
@@ -314,14 +362,6 @@
     const betting = game.stage === 'betting' && room.game.phase === 'playing' ? bettingSeat()?.id ?? null : null;
     if (betting && betting !== lastBetting && game.seats.length > 1) scrollToSpot = betting;
     lastBetting = betting;
-  }
-
-  /** Ergebnis der Runde für die eigenen Plätze. */
-  function announceResults() {
-    const own = game.seats.filter((s) => mine(s) && game.players[s.id].lastNet !== null);
-    if (own.length === 0) return;
-    const text = own.map((s) => `${s.name} ${signed(game.players[s.id].lastNet)}`).join(' · ');
-    app.toast(text, own.some((s) => game.players[s.id].lastNet > 0) ? 'party' : 'info', 3200);
   }
 
   function bind(root) {
@@ -337,15 +377,23 @@
         if (target.hasAttribute('data-clear')) drafts[seatId] = 0;
         if (target.hasAttribute('data-bet')) {
           const amount = drafts[seatId];
-          lastBets[seatId] = amount;
-          delete drafts[seatId];
-          await app.move('bet', { seatId, amount });
+          // Doppeltipp: der erste Einsatz ist noch unterwegs
+          if (sending || !Number.isInteger(amount)) return;
+          sending = true;
+          target.disabled = true;
+          const ok = await app.move('bet', { seatId, amount });
+          sending = false;
+          if (ok) {
+            lastBets[seatId] = amount;
+            if (drafts[seatId] === amount) delete drafts[seatId];
+          } else if (game?.stage === 'betting') draw();
           return;
         }
         if (target.dataset.add) dropFor = { seatId, value: Number(target.dataset.add) };
         return draw();
       }
       if (target.dataset.move) return app.move(target.dataset.move);
+      if (target.dataset.next) return app.move('next', { seatId: target.dataset.next });
       if (target.hasAttribute('data-end')) {
         if (confirm('Spiel jetzt beenden? Wer am meisten Geld hat, gewinnt.')) app.emit('game:end');
         return;
@@ -413,6 +461,10 @@
       lastSeq = null;
       lastActive = null;
       lastBetting = null;
+      lastStage = null;
+      nextReadyAt = 0;
+      clearTimeout(nextTimer);
+      sending = false;
     },
   });
 })();
