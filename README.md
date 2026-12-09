@@ -52,6 +52,8 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
 - Spieldauer 5/10/15 Runden oder „Offen“ (bis die Münzen alle sind bzw. die Spielleitung beendet); wer keine
   Münzen mehr hat, setzt aus. Die meisten Münzen gewinnen. Jedes Spiel bietet „Alleine spielen“ (ohne Mitspieler) und „Gegen den Computer“ (ein Computer sitzt schon da,
   weitere lassen sich dazuholen).
+- „Alleine spielen“ ist ein Endlos-Modus: keine Runden und keine Dreier-Züge, kein Gewinnen oder Verlieren.
+  Sind die Münzen alle, gibt es neue 20 (wird mitgezählt); Schluss ist erst mit „Spiel beenden“.
 - Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
   dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am
   Einwurf) – wer die Nachricht später bekommt, steigt entsprechend später ein.

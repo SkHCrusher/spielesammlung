@@ -126,7 +126,7 @@ describe('Spielstände: über den Server', () => {
     const second = await boot();
     const again = await device(second.url, 'geraet-anna-speichern');
     const info = await again.emit('save:info', { game: 'muenzschieber' });
-    assert.match(info.save?.summary ?? '', /Münzen · Runde 1/);
+    assert.match(info.save?.summary ?? '', /Münzen · \d+ gewonnen/);
     assert.equal((await again.emit('room:create', { game: 'muenzschieber', mode: 'alone', continue: true })).ok, true, 'ohne Namen: der von damals gilt');
     const resumed = await again.waitFor((s) => s.game.phase === 'playing');
     assert.equal(resumed.game.seats[0].name, 'Anna');

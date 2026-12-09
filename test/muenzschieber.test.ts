@@ -282,19 +282,55 @@ describe('Münzschieber: Ablauf', () => {
   });
 
   test('Spieldauer „Offen“: keine Rundengrenze – Schluss, wenn die Münzen alle sind', () => {
-    const game = startedGame(['Anna'], { rounds: 0 });
+    const game = startedGame(['Anna', 'Ben'], { rounds: 0 });
     game.setCoins([]);
-    for (let turn = 0; turn < 7; turn++) for (let d = 0; d < DROPS_PER_TURN; d++) assert.equal(drop(game, 0.5), null);
+    for (let turn = 0; turn < 14; turn++) for (let d = 0; d < DROPS_PER_TURN; d++) assert.equal(drop(game, 0.5), null);
     let v = view(game);
     assert.equal(v.phase, 'playing', 'nach 7 Runden geht es weiter');
     assert.equal(v.rounds, 0);
     assert.equal(v.round, 8);
     game.setCoins([]);
-    game.setSupply(seatId(game), 1);
+    game.setSupply(seatId(game, 0), 1);
+    game.setSupply(seatId(game, 1), 0);
     assert.equal(drop(game, 0.5), null); // letzte Münze, leere Fläche → nichts zurück
     v = view(game);
     assert.equal(v.phase, 'finished');
-    assert.equal(v.ranking.length, 1);
+    assert.equal(v.ranking.length, 2);
+  });
+
+  test('alleine ist Endlos-Modus: keine Rundengrenze, und sind die Münzen alle, gibt es neue', () => {
+    const game = startedGame(['Anna'], { rounds: 5 });
+    assert.equal(view(game).endless, true);
+    game.setCoins([]);
+    for (let i = 0; i < 6 * DROPS_PER_TURN; i++) assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).phase, 'playing', 'die Rundenzahl spielt alleine keine Rolle');
+    assert.match(game.move('refill', {}) ?? '', /noch Münzen/);
+    game.setCoins([]);
+    game.setSupply(seatId(game), 1);
+    assert.equal(drop(game, 0.5), null);
+    let v = view(game);
+    assert.equal(v.phase, 'playing', 'ohne Münzen ist nicht Schluss');
+    assert.equal(v.players[seatId(game)].coins, 0);
+    assert.equal(v.players[seatId(game)].out, false);
+    assert.match(drop(game, 0.5) ?? '', /Keine Münzen/);
+    assert.equal(game.move('refill', {}), null);
+    v = view(game);
+    assert.equal(v.players[seatId(game)].coins, 20);
+    assert.equal(v.players[seatId(game)].refills, 1);
+    assert.equal(drop(game, 0.5), null);
+    // Der Stand ohne Münzen lässt sich speichern und fortsetzen
+    game.setSupply(seatId(game), 0);
+    const resumed = new MuenzschieberGame(first);
+    resumed.addSeat('dev-a', 'Anna');
+    assert.equal(resumed.restore(JSON.parse(JSON.stringify(game.snapshot()!.data))), true);
+    assert.equal(view(resumed).players[seatId(resumed)].refills, 1);
+    assert.equal(resumed.move('refill', {}), null);
+  });
+
+  test('neue Münzen gibt es nur alleine', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    assert.equal(view(game).endless, false);
+    assert.match(game.move('refill', {}) ?? '', /nur beim Alleinespielen/);
   });
 
   test('viele Einwürfe: Münzen schieben sich aufeinander, liegen aber immer auf etwas', () => {
@@ -381,7 +417,7 @@ describe('Münzschieber: Spielstand', () => {
     const before = view(game);
     const saved = game.snapshot();
     assert.ok(saved);
-    assert.match(saved.summary, /^\d+ Münzen · Runde 1$/);
+    assert.match(saved.summary, /^\d+ Münzen · \d+ gewonnen$/);
 
     // Über die Platte: nur was JSON übersteht, zählt
     const data = JSON.parse(JSON.stringify(saved.data));
@@ -437,7 +473,7 @@ describe('Münzschieber: Spielstand', () => {
       { ...good, dropsLeft: 4 },
       { ...good, players: [] },
       { ...good, players: [[-1, 0]] },
-      { ...good, players: [[0, 0]] },
+      { ...good, players: [[20, 0, -1]] },
       { ...good, players: [['20', 0]] },
       { ...good, players: [[1e9, 0]] },
       { ...good, coins: 'viele' },

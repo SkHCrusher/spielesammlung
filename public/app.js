@@ -534,6 +534,7 @@ window.Sammlung = (() => {
     $('shuffle').hidden = n < 2 || !host;
     $('start').hidden = !host;
     renderSettings(game, host);
+    if (games[state.type]?.hideSettings?.(state)) $('lobby-settings').hidden = true;
     $('start').disabled = n < game.minSeats || !game.seats.some((s) => !s.bot);
     const humans = game.seats.filter((s) => !s.bot).length;
     const bots = n - humans;

@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
 import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt } from '../../src/games/muenzschieber/physics.js';
-import { createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
+import { addSeat, createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -49,17 +49,14 @@ describe('Münzschieber im Browser', () => {
     assert.equal(await page.textContent('#lobby-title'), 'Alleine spielen');
     assert.equal(await page.locator('#seat-list .seat').count(), 1, 'allein – ohne Computer');
     assert.equal(await page.locator('#add-bot').isVisible(), false, 'allein heißt allein');
-    assert.match(await page.textContent('#lobby-settings') ?? '', /Runden/);
-    assert.equal(await page.textContent('#lobby-settings .on'), '5');
-    await page.click('#lobby-settings [data-value="0"]');
-    await page.locator('#lobby-settings .on', { hasText: 'Offen' }).waitFor();
+    assert.equal(await page.locator('#lobby-settings').isVisible(), false, 'Endlos-Modus: keine Rundenzahl');
     await startGame(page);
     await page.locator('[data-drop]').waitFor();
     assert.ok(await page.locator('#ms-canvas').isVisible());
     assert.equal(await coinsOf(page, 'Anna'), 20);
-    // Alleine gibt es keine Dreier-Züge: keine Punkte, die Einwürfe zählen einfach durch
+    // Alleine ist Endlos-Modus: keine Dreier-Züge, keine Runden
     assert.equal(await page.locator('.ms-pips').count(), 0);
-    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 1 · Spieldauer offen · Gold zählt 5/);
+    assert.match(await page.textContent('#ms-foot') ?? '', /Endlos · 0 gewonnen · Gold zählt 5/);
     assert.deepEqual(page.errors, []);
   });
 
@@ -79,7 +76,8 @@ describe('Münzschieber im Browser', () => {
     await page.locator('.toast', { hasText: 'Das hat nicht geklappt.' }).waitFor();
     await page.locator('[data-drop]:not([disabled])').waitFor();
     await page.click('[data-drop]');
-    await page.locator('#ms-foot', { hasText: 'Einwurf 2' }).waitFor({ timeout: 20_000 });
+    await page.waitForFunction(() => document.querySelector('[data-drop]')?.hasAttribute('disabled'));
+    assert.ok(game.view(new Set()).lastDrop, 'der zweite Einwurf ist angekommen');
     assert.deepEqual(page.errors, []);
   });
 
@@ -131,7 +129,7 @@ describe('Münzschieber im Browser', () => {
     assert.ok(Math.abs(drop.x - 0.3) < 0.02, `eingeworfen bei ${drop.x}`);
     assert.ok(drop.gain >= 5);
     assert.equal(await coinsOf(page, 'Anna'), 19 + drop.gain);
-    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 2 von 15/, 'ein Platz: die Einwürfe zählen durch');
+    assert.match(await page.textContent('#ms-foot') ?? '', /Endlos/, 'ein Platz: Endlos-Modus');
     // ◀ ▶ verschieben die Einwurfstelle in kleinen Schritten
     await page.click('[data-nudge="1"]');
     await page.click('[data-drop]');
@@ -158,13 +156,34 @@ describe('Münzschieber im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('alleine, Münzen alle: kein Spielende – neue 20 Münzen holen und weiter', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    const game = await machine(page);
+    game.setCoins([]);
+    game.setSupply(game.seats[0].id, 1);
+    game.forceGold(false);
+    await page.click('[data-drop]');
+    await page.locator('[data-refill]').waitFor({ timeout: 20_000 });
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'kein Spielende');
+    assert.equal(await coinsOf(page, 'Anna'), 0);
+    await page.click('[data-refill]');
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    assert.equal(await coinsOf(page, 'Anna'), 20);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Spielende: Ergebnis erst, wenn die letzten Münzen gefallen sind', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await addSeat(page, 'Ben');
     await startGame(page);
     await page.locator('[data-drop]').waitFor();
     const game = await machine(page);
     const anna = game.seats[0].id;
+    game.setSupply(game.seats[1].id, 0);
     game.setSupply(anna, 1);
     game.setCoins(chain(0.5));
     game.forceGold(false);
@@ -329,13 +348,13 @@ describe('Münzschieber: Spielstand', () => {
     await page.goto(`${env.url}/muenzschieber`);
     await page.click('#modes [data-mode="alone"]');
     await page.locator('#save-dialog[open]').waitFor();
-    assert.match(await page.textContent('#save-text') ?? '', new RegExp(`Dein Spielstand vom .+: ${coins} Münzen · Runde 1\\.`));
+    assert.match(await page.textContent('#save-text') ?? '', new RegExp(`Dein Spielstand vom .+: ${coins} Münzen · \\d+ gewonnen\\.`));
     await page.click('#save-dialog [value="continue"]');
     // Ohne Namensfrage und ohne Lobby direkt zurück am Automaten
     await page.locator('[data-drop]:not([disabled])').waitFor();
     assert.equal(await coinsOf(page, 'Anna'), coins);
     assert.equal(((await serverRoom(page)).game as MuenzschieberGame).view(new Set()).coins.length, onBoard);
-    assert.match(await page.textContent('#ms-foot') ?? '', /Einwurf 2 /, 'weiter beim zweiten Einwurf');
+    assert.match(await page.textContent('#ms-foot') ?? '', /Endlos/);
 
     // Neu anfangen: Namensfrage, Lobby, frische 20 Münzen
     page.once('dialog', (dialog) => void dialog.accept());

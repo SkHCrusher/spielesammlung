@@ -41,6 +41,8 @@ interface PlayerState {
   coins: number;
   /** Gewonnene Münzen insgesamt (Gold zählt 5). */
   won: number;
+  /** Wie oft neue Münzen geholt wurden (nur im Endlos-Modus alleine). */
+  refills: number;
 }
 
 interface LastDrop {
@@ -68,6 +70,8 @@ export interface MuenzschieberView {
   now: number;
   round: number;
   rounds: number;
+  /** Alleine am Automaten: keine Runden, kein Spielende – sind die Münzen weg, gibt es neue. */
+  endless: boolean;
   perTurn: number;
   dropsLeft: number;
   goldValue: number;
@@ -151,7 +155,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   }
 
   protected onStart(): void {
-    this.players = new Map(this.seats.map((s) => [s.id, { coins: START_COINS, won: 0 }]));
+    this.players = new Map(this.seats.map((s) => [s.id, { coins: START_COINS, won: 0, refills: 0 }]));
     this.round = 1;
     this.lastDrop = null;
     const mirror = this.random(0, 2) === 1;
@@ -172,14 +176,14 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (this.phase !== 'playing') return null;
     const total = this.seats.reduce((sum, s) => sum + this.player(s.id).coins, 0);
     return {
-      summary: `${total} ${total === 1 ? 'Münze' : 'Münzen'} · Runde ${this.round}`,
+      summary: `${total} ${total === 1 ? 'Münze' : 'Münzen'} · ${this.endless() ? `${this.player(this.seats[0].id).won} gewonnen` : `Runde ${this.round}`}`,
       data: {
         v: 1,
         rounds: this.settings.rounds,
         round: this.round,
         current: this.current,
         dropsLeft: this.dropsLeft,
-        players: this.seats.map((s) => [this.player(s.id).coins, this.player(s.id).won]),
+        players: this.seats.map((s) => [this.player(s.id).coins, this.player(s.id).won, this.player(s.id).refills]),
         // Nach jedem Einwurf liegt alles still – Ort, Gold und Lage genügen
         coins: this.coins.map((c) => [Math.round(c.x * 1e5) / 1e5, Math.round(c.y * 1e5) / 1e5, c.gold ? 1 : 0, c.z ?? 0]),
       },
@@ -196,14 +200,16 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.coins)) return false;
     if (d.players.length !== this.seats.length || d.coins.length > 600) return false;
     if (!whole(d.round, 1, 1e7) || !whole(d.current, 0, this.seats.length - 1) || !whole(d.dropsLeft, 1, DROPS_PER_TURN)) return false;
-    if (!d.players.every((p) => Array.isArray(p) && whole(p[0], 0, 1e7) && whole(p[1], 0, 1e9))) return false;
+    if (!d.players.every((p) => Array.isArray(p) && whole(p[0], 0, 1e7) && whole(p[1], 0, 1e9)
+      && (p[2] === undefined || whole(p[2], 0, 1e6)))) return false;
     if (!d.coins.every((c) => Array.isArray(c) && within(c[0], 0, WIDTH) && within(c[1], 0, EDGE + 1)
       && (c[2] === 0 || c[2] === 1) && whole(c[3], 0, 2))) return false;
     if (typeof d.rounds !== 'number' || this.setSetting('rounds', d.rounds) !== null) return false;
-    const players = d.players as [number, number][];
-    if (players[d.current][0] <= 0) return false;
+    const players = d.players as [number, number, number?][];
+    // Ohne Münzen ist man nur im Endlos-Modus dran (dort gibt es neue)
+    if (players[d.current][0] <= 0 && !this.endless()) return false;
 
-    this.players = new Map(this.seats.map((s, i) => [s.id, { coins: players[i][0], won: players[i][1] }]));
+    this.players = new Map(this.seats.map((s, i) => [s.id, { coins: players[i][0], won: players[i][1], refills: players[i][2] ?? 0 }]));
     this.coins = (d.coins as [number, number, 0 | 1, number][]).map(([x, y, gold, z]) => ({
       id: this.nextId++, x, y, vx: 0, vy: 0, gold: gold === 1, z,
     }));
@@ -231,8 +237,27 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     return this.players.get(seatId)!;
   }
 
+  /** Alleine am Automaten ist Endlos-Modus: keine Runden, kein Gewinnen oder Verlieren. */
+  private endless(): boolean {
+    return this.seats.length === 1;
+  }
+
+  /** Endlos-Modus: Münzen alle? Dann gibt es einen neuen Vorrat. */
+  private refill(): ActionResult {
+    if (!this.endless()) return 'Neue Münzen gibt es nur beim Alleinespielen.';
+    const p = this.player(this.seats[0].id);
+    if (p.coins > 0) return 'Du hast noch Münzen.';
+    p.coins = START_COINS;
+    p.refills++;
+    return null;
+  }
+
   /** Wer keine Münzen mehr hat, setzt aus; haben alle keine mehr, ist das Spiel vorbei. */
   private beginTurn(): void {
+    if (this.endless()) {
+      this.dropsLeft = DROPS_PER_TURN;
+      return;
+    }
     for (let tries = 0; tries < this.seats.length; tries++) {
       const seat = this.seats[this.current];
       if (this.player(seat.id).coins > 0) {
@@ -251,12 +276,13 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (this.current === 0) {
       this.round++;
       const rounds = this.settings.rounds ?? 5;
-      if (rounds > 0 && this.round > rounds) this.phase = 'finished';
+      if (!this.endless() && rounds > 0 && this.round > rounds) this.phase = 'finished';
     }
   }
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
+    if (type === 'refill') return this.refill();
     if (type !== 'drop') return 'Unbekannter Spielzug.';
     const x = payload.x;
     if (typeof x !== 'number' || !Number.isFinite(x)) return 'Wohin soll die Münze?';
@@ -329,14 +355,15 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       now: this.now(),
       round: this.round,
       rounds: this.settings.rounds ?? 5,
+      endless: this.endless(),
       perTurn: DROPS_PER_TURN,
       dropsLeft: this.dropsLeft,
       goldValue: GOLD_VALUE,
       startCoins: START_COINS,
       coins: playing ? this.coins.map((c) => [c.id, Math.round(c.x * 1000), Math.round(c.y * 1000), c.gold ? 1 : 0, c.z ?? 0]) : [],
       players: Object.fromEntries(this.seats.map((s) => {
-        const p = this.players.get(s.id) ?? { coins: START_COINS, won: 0 };
-        return [s.id, { ...p, out: playing && p.coins <= 0 }];
+        const p = this.players.get(s.id) ?? { coins: START_COINS, won: 0, refills: 0 };
+        return [s.id, { ...p, out: playing && p.coins <= 0 && !this.endless() }];
       })),
       lastDrop: this.lastDrop,
       ranking,
