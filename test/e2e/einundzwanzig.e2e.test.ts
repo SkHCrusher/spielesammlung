@@ -703,6 +703,39 @@ describe('Einundzwanzig: zurück in die Partie', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('„Weitermachen“ bei abreißender Verbindung: nach dem Neuverbinden geht es trotzdem zurück an den Tisch', async () => {
+    const page = await phone({ viewport: { width: 1000, height: 700 } });
+    // Die Verbindung der Seite greifbar machen, um gleich eine Nachricht verloren gehen zu lassen
+    await page.addInitScript(() => {
+      type Io = (...args: unknown[]) => unknown;
+      let real: Io | undefined;
+      Object.defineProperty(window, 'io', {
+        configurable: true,
+        set(value: Io) { real = value; },
+        get() { return real && ((...args: unknown[]) => ((window as unknown as { testSocket: unknown }).testSocket = real!(...args))); },
+      });
+    });
+    await playedRound(page);
+    const code = await roomCode(page);
+    await page.goto(env.url);
+    await page.locator('#back-dialog[open]').waitFor();
+    // Funkloch: Die Bitte, zurück in den Raum zu kommen, geht verloren, die Verbindung baut sich neu auf
+    await page.evaluate(() => {
+      const socket = (window as unknown as { testSocket: { emit(...args: unknown[]): unknown; disconnect(): { connect(): void } } }).testSocket;
+      const emit = socket.emit.bind(socket);
+      socket.emit = (...args: unknown[]) => {
+        if (args[0] !== 'room:join') return emit(...args);
+        socket.emit = emit;
+        setTimeout(() => socket.disconnect().connect(), 50);
+        return socket;
+      };
+    });
+    await page.click('#back-dialog [value="continue"]');
+    await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+    assert.equal(await roomCode(page), code);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('App neu geöffnet und „Zur Startseite“: keine Rückkehr, keine zweite Frage – der Stand bleibt für „Alleine spielen“', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await playedRound(page);

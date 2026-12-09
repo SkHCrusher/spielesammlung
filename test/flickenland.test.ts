@@ -268,6 +268,18 @@ describe('Flickenland: Ablauf', () => {
     assert.equal(tileAt(game, 1, 0), '11101-');
   });
 
+  test('wiederholter Zug (schlechte Verbindung): mit der alten Zugnummer wird nichts doppelt gelegt', () => {
+    const game = started(['0000']);
+    const move = (seq: number) => game.move('place', { tile: 0, rotation: 0, cell: '1,0', seq });
+    assert.equal(move(0), null);
+    assert.equal(view(game).board.length, 2);
+    // Dieselbe Nachricht noch einmal – der Server ist schon einen Zug weiter
+    assert.equal(move(0), null);
+    assert.equal(view(game).board.length, 2, 'nichts doppelt');
+    assert.equal(view(game).lastMove?.seq, 1);
+    assert.match(move(1) ?? '', /schon belegt/, 'mit der aktuellen Zugnummer gilt der Zug wieder');
+  });
+
   test('reihum: Hand wird aufgefüllt, nur wer dran ist, darf legen', () => {
     const game = started([], { names: ['Anna', 'Ben'] });
     const [a, b] = game.seats.map((s) => s.id);

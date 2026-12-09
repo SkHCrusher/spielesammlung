@@ -131,6 +131,8 @@ describe('Rostland im Browser', () => {
     assert.equal(await page.locator('#fl-confirm .fl-cbadge.none').count(), 1, 'durchgestrichene Figur = ohne Figur');
     assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
     // Das große Plättchen liegt im Rahmen der Landschaft, die Stellen sind groß genug zum Tippen, nichts läuft über
+    // erst messen, wenn das Häkchen scharf ist – dabei wird die Ansicht noch einmal neu aufgebaut
+    await page.locator('#fl-confirm:not([disabled])').waitFor();
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
     const frame = (await page.locator('.fl-frame').boundingBox())!;
     const big = (await page.locator('#fl-big').boundingBox())!;
@@ -141,10 +143,10 @@ describe('Rostland im Browser', () => {
       assert.ok(box.width >= 36 && box.x >= big.x && box.y >= big.y && box.x + box.width <= big.x + big.width
         && box.y + box.height <= big.y + big.height, JSON.stringify(box));
     }
-    // Das Häkchen sitzt an der unteren rechten Ecke, ist groß genug und liegt im Rahmen
+    // Das Häkchen sitzt knapp außerhalb der unteren rechten Ecke, ist groß genug und liegt im Rahmen
     const check = (await page.locator('#fl-confirm').boundingBox())!;
-    assert.ok(check.width >= 40 && check.height >= 40 && check.x + check.width <= frame.x + frame.width && check.y + check.height <= frame.y + frame.height
-      && Math.abs(check.x + check.width / 2 - (big.x + big.width)) <= 2 && Math.abs(check.y + check.height / 2 - (big.y + big.height)) <= 2, JSON.stringify([check, big, frame]));
+    assert.ok(check.width >= 50 && check.height >= 50 && check.x + check.width <= frame.x + frame.width && check.y + check.height <= frame.y + frame.height
+      && Math.abs(check.x + check.width / 2 - (big.x + big.width + 12)) <= 2 && Math.abs(check.y + check.height / 2 - (big.y + big.height + 12)) <= 2, JSON.stringify([check, big, frame]));
     await noHorizontalOverflow(page);
     // Antippen setzt die Figur nur vorläufig: Stelle, Titel, Knopf und Vorrat zeigen es – gelegt ist noch nichts
     await spot(page, 'Ödland').click();
@@ -310,6 +312,69 @@ describe('Rostland im Browser', () => {
     assert.deepEqual(await figs(page, 'Anna'), [4, 1]);
     assert.equal(await reserve(page).textContent(), '4 frei · 1 gesetzt · +1 Zuzug');
     assert.equal(await player(page, 'Anna').locator('.fl-figs').getAttribute('aria-label'), '4 Figuren frei, 1 gesetzt, 1 zugewandert');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('schlechte Verbindung: Bestätigen zeigt sofort „unterwegs“, wiederholt still und legt nur ein Plättchen', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    await stack(page, '0000', '0001', '0000', '0000');
+    await startGame(page);
+    // Der erste Versuch kommt beim Server an, aber die Antwort geht verloren – das Gerät versucht es noch einmal
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move(type: string, payload: object, options: object): Promise<boolean | null> } }).Sammlung;
+      const move = app.move.bind(app);
+      let lost = false;
+      app.move = async (type, payload, options) => {
+        if (lost) return move(type, payload, options);
+        lost = true;
+        void move(type, payload, options);
+        await new Promise((r) => setTimeout(r, 1200));
+        return null;
+      };
+      // der neue Stand kommt erst mit der zweiten Antwort an (das Funkloch hält auch ihn auf)
+    });
+    await cell(page, '-1,0').click();
+    await page.click('#fl-place');
+    await zoomed(page).waitFor();
+    await spot(page, 'Stadt').click();
+    // Der Häkchen-Knopf ist groß und liegt neben dem Plättchen – nicht auf einer Stelle für eine Figur
+    const confirm = (await page.locator('#fl-confirm').boundingBox())!;
+    assert.ok(confirm.width >= 50 && confirm.height >= 50, `Häkchen ${confirm.width}×${confirm.height}`);
+    for (const mark of await page.locator('.fl-spot').all()) {
+      const box = (await mark.boundingBox())!;
+      const gap = Math.hypot(box.x + box.width / 2 - confirm.x - confirm.width / 2, box.y + box.height / 2 - confirm.y - confirm.height / 2) - box.width / 2 - confirm.width / 2;
+      assert.ok(gap >= 16, `Abstand zur Stelle: ${gap.toFixed(1)}px`);
+    }
+    await page.click('#fl-confirm:not([disabled])');
+    await zoomed(page).waitFor({ state: 'detached' });
+    await page.waitForTimeout(1500);
+    const game = (await serverRoom(page)).game as FlickenlandGame;
+    const view = game.view(new Set());
+    assert.equal(view.board.length, 2, 'genau ein Plättchen gelegt');
+    assert.equal(view.lastMove?.seq, 1);
+    assert.equal(await page.locator('.toast.error').count(), 0, 'kein Fehlerhinweis');
+    assert.equal(await page.locator('#fl-place').textContent(), 'Legen');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('keine Antwort vom Server: der Knopf zeigt den Zug als unterwegs, danach ein Hinweis und er ist wieder frei', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    await stack(page, '0000', '0001', '0000', '0000');
+    await startGame(page);
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move(): Promise<null> } }).Sammlung;
+      app.move = () => new Promise((r) => setTimeout(() => r(null), 300));
+    });
+    await cell(page, '-1,0').click();
+    await page.click('#fl-place');
+    await zoomed(page).waitFor();
+    await page.click('#fl-confirm:not([disabled])');
+    await page.locator('#fl-confirm.busy[disabled]').waitFor();
+    await page.locator('.toast.error', { hasText: 'das Plättchen wurde nicht gelegt' }).waitFor();
+    await page.locator('#fl-confirm:not(.busy):not([disabled])').waitFor();
+    assert.equal(((await serverRoom(page)).game as FlickenlandGame).view(new Set()).board.length, 1);
     assert.deepEqual(page.errors, []);
   });
 
