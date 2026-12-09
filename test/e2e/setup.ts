@@ -19,7 +19,7 @@ const random = (min: number, max: number) =>
   min === 1 && max === 7 && dice.remaining() === 0 ? randomInt(min, max) : dice(min, max);
 // Spielstände („Weiterspielen?“) landen in einem eigenen Ordner je Testlauf
 const dataDir = mkdtempSync(join(tmpdir(), 'spiele-e2e-'));
-const server = createGameServer({ random, botDelayMs: 120, dataDir });
+const server = createGameServer({ random, botDelayMs: 120, dataDir, maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000 });
 export const saves = server.saves;
 
 /** „Deployment“ für einen Raum: Er ist weg, als wäre der Server neu gestartet (Spielstände bleiben). */

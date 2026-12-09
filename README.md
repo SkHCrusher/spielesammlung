@@ -220,6 +220,8 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
   eine abgeleitete öffentliche Kennung (`publicId`) – niemand kann sich als Spielleitung oder Mitspieler ausgeben.
 - **Eingaben:** Texte aus Nachrichten laufen durch `text()`/`sanitizeName()`; Fehler in einer Nachricht werden
   abgefangen und beenden nie den Server. Pakete über 16 KB werden abgewiesen.
+- **Verbindungen:** je Adresse höchstens 60 gleichzeitig und 300 neue pro Minute – sonst ließe sich die
+  Nachrichten-Bremse mit vielen Verbindungen umgehen. Gespeicherte Stände sind auf 20 000 begrenzt (älteste weichen).
 - **Grenzen:** Nachrichten je Verbindung (Bremse), Fehlversuche beim Beitreten je Adresse (Raumcodes raten),
   neue Räume je Adresse und insgesamt (`MAX_ROOMS`, verlassene Räume werden zuerst geräumt).
 - **Browser:** Content-Security-Policy (nur eigene Skripte, kein Inline-Skript), nicht einbettbar, `nosniff`;

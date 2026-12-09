@@ -26,7 +26,7 @@ interface RoomState {
 }
 
 const dice = scriptedDice();
-const server = createGameServer({ random: dice, build: 'test-build' });
+const server = createGameServer({ random: dice, build: 'test-build', maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000 });
 let url = '';
 const sockets: Socket[] = [];
 
@@ -190,6 +190,7 @@ describe('Sicherheit', () => {
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
     assert.equal(res.headers.get('x-powered-by'), null);
+    assert.match(res.headers.get('strict-transport-security') ?? '', /max-age=\d{7,}/);
     assert.equal(/<script>(?!\s*<)/.test(await res.text()), false, 'kein Inline-Skript in der Seite');
   });
 
@@ -211,6 +212,39 @@ describe('Sicherheit', () => {
     anna.socket.disconnect();
     own.io.close();
     await new Promise((resolve) => own.httpServer.close(resolve));
+  });
+
+  test('Verbindungen je Adresse sind begrenzt – gleichzeitig und pro Minute', async () => {
+    const serve = async (options: Parameters<typeof createGameServer>[0]) => {
+      const own = createGameServer(options);
+      await new Promise<void>((resolve) => own.httpServer.listen(0, '127.0.0.1', resolve));
+      return { own, base: `http://127.0.0.1:${(own.httpServer.address() as AddressInfo).port}` };
+    };
+    const refused = (base: string) => new Promise<string>((resolve) => {
+      const d = new Device(`flut-${++counter}-test`, base);
+      d.socket.once('connect_error', (e: Error) => resolve(e.message));
+      d.socket.once('connect', () => resolve('verbunden'));
+    });
+
+    // gleichzeitig: die dritte Verbindung wird abgewiesen, bis eine frei wird
+    const a = await serve({ maxConnectionsPerIp: 2 });
+    const first = await new Device(`flut-${++counter}-test`, a.base).ready();
+    await new Device(`flut-${++counter}-test`, a.base).ready();
+    assert.match(await refused(a.base), /Zu viele Verbindungen/);
+    first.socket.disconnect();
+    const deadline = Date.now() + 2000;
+    let again = '';
+    while (again !== 'verbunden' && Date.now() < deadline) again = await refused(a.base);
+    assert.equal(again, 'verbunden');
+    a.own.io.close();
+    await new Promise((resolve) => a.own.httpServer.close(resolve));
+
+    // pro Minute: auch wer immer wieder trennt und neu verbindet, wird gebremst
+    const b = await serve({ maxConnectsPerMinute: 3 });
+    for (let i = 0; i < 3; i++) (await new Device(`flut-${++counter}-test`, b.base).ready()).socket.disconnect();
+    assert.match(await refused(b.base), /Zu viele Verbindungen/);
+    b.own.io.close();
+    await new Promise((resolve) => b.own.httpServer.close(resolve));
   });
 
   test('übergroße Nachrichten und Unsinn werden abgewiesen', async () => {

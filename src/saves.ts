@@ -20,6 +20,9 @@ export interface SaveRecord {
 /** Stände, die so lange niemand angefasst hat, werden gelöscht. */
 export const SAVE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 
+/** Mehr Stände werden nicht aufbewahrt – die ältesten weichen zuerst (Schutz vor vollgeschriebener Platte). */
+export const MAX_SAVES = 20_000;
+
 export class SaveStore {
   private dir: string | null;
   /** Laufende Schreibvorgänge je Datei – nacheinander, damit der neueste Stand gewinnt. */
@@ -88,14 +91,21 @@ export class SaveStore {
     await Promise.all(this.writes.values());
   }
 
-  /** Löscht lange nicht mehr benutzte Stände. */
-  sweep(now = Date.now()): void {
+  /** Löscht lange nicht mehr benutzte Stände – und die ältesten, wenn es zu viele werden. */
+  sweep(now = Date.now(), max = MAX_SAVES): void {
     if (!this.dir) return;
     try {
+      const kept: { file: string; mtime: number }[] = [];
       for (const name of readdirSync(this.dir)) {
         if (!name.endsWith('.json')) continue;
         const file = join(this.dir, name);
-        if (now - statSync(file).mtimeMs > SAVE_TTL_MS) unlinkSync(file);
+        const mtime = statSync(file).mtimeMs;
+        if (now - mtime > SAVE_TTL_MS) unlinkSync(file);
+        else kept.push({ file, mtime });
+      }
+      if (kept.length > max) {
+        kept.sort((a, b) => a.mtime - b.mtime);
+        for (const { file } of kept.slice(0, kept.length - max)) unlinkSync(file);
       }
     } catch (error) {
       console.error('Aufräumen der Spielstände fehlgeschlagen:', error);

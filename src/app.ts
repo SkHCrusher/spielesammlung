@@ -4,7 +4,7 @@ import express from 'express';
 import { Server, type Socket } from 'socket.io';
 import { catalog, getGame } from './games/registry.js';
 import type { Random } from './games/table.js';
-import { Lobby, roomState } from './lobby.js';
+import { Limiter, Lobby, roomState } from './lobby.js';
 import { SaveStore } from './saves.js';
 import { publicId, RoomStore, sanitizeClientId } from './rooms.js';
 
@@ -20,6 +20,10 @@ export interface GameServerOptions {
   build?: string;
   /** Ordner für gespeicherte Spielstände; Standard ist DATA_DIR. Ohne Ordner wird nichts gespeichert. */
   dataDir?: string | null;
+  /** Wie viele Verbindungen eine Adresse gleichzeitig offen haben darf (Standard 60). */
+  maxConnectionsPerIp?: number;
+  /** Wie viele neue Verbindungen eine Adresse pro Minute aufbauen darf (Standard 300). */
+  maxConnectsPerMinute?: number;
 }
 
 /** Baut HTTP-Server, Socket.IO und Lobby auf – ohne zu lauschen (praktisch für Tests). */
@@ -43,6 +47,9 @@ export function createGameServer(options: GameServerOptions = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    // Ausgeliefert wird über HTTPS (Proxy davor): Browser sollen künftig nur noch so kommen
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
@@ -96,7 +103,19 @@ export function createGameServer(options: GameServerOptions = {}) {
     lobby.stop();
   });
 
+  // Hinter dem Proxy (Coolify) steht die echte Adresse als letzter Eintrag in X-Forwarded-For
+  const addressOf = (socket: Socket): string =>
+    String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() || socket.handshake.address;
+  // Grenzen je Adresse: Jede Verbindung hat ihre eigene Nachrichten-Bremse – ohne diese Grenzen
+  // ließe sie sich mit beliebig vielen Verbindungen umgehen.
+  const maxOpen = options.maxConnectionsPerIp ?? 60;
+  const connects = new Limiter(options.maxConnectsPerMinute ?? 300, 60_000);
+  const open = new Map<string, number>();
+
   io.use((socket, next) => {
+    const ip = addressOf(socket);
+    if (connects.blocked(ip) || (open.get(ip) ?? 0) >= maxOpen) return next(new Error('Zu viele Verbindungen – bitte warte einen Moment.'));
+    connects.note(ip);
     const clientId = sanitizeClientId(socket.handshake.auth?.clientId);
     if (!clientId) return next(new Error('Ungültige Geräte-ID'));
     socket.data.clientId = clientId;
@@ -106,10 +125,10 @@ export function createGameServer(options: GameServerOptions = {}) {
   io.on('connection', (socket: Socket) => {
     // id = öffentliche Kennung dieses Geräts: daran erkennt es sich im Raumzustand wieder
     socket.emit('app:hello', { build, id: publicId(socket.data.clientId) });
-    // Hinter dem Proxy (Coolify) steht die echte Adresse als letzter Eintrag in X-Forwarded-For
-    const forwarded = String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim();
+    const ip = addressOf(socket);
+    open.set(ip, (open.get(ip) ?? 0) + 1);
     const client = lobby.connect(socket.data.clientId, {
-      ip: forwarded || socket.handshake.address,
+      ip,
       join: (code) => socket.join(code),
       leave: (code) => socket.leave(code),
       kicked: (code) => socket.emit('room:kicked', { code }),
@@ -128,7 +147,12 @@ export function createGameServer(options: GameServerOptions = {}) {
     socket.on('app:time', (ack: unknown) => {
       if (typeof ack === 'function' && ++timeAsked <= 200) ack(Date.now());
     });
-    socket.on('disconnect', () => client.disconnect());
+    socket.on('disconnect', () => {
+      const left = (open.get(ip) ?? 1) - 1;
+      if (left > 0) open.set(ip, left);
+      else open.delete(ip);
+      client.disconnect();
+    });
   });
 
   return { app, httpServer, io, rooms, lobby, saves };
