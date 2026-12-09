@@ -131,6 +131,8 @@ describe('Rostland im Browser', () => {
     assert.equal(await page.locator('#fl-confirm .fl-cbadge.none').count(), 1, 'durchgestrichene Figur = ohne Figur');
     assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
     // Das große Plättchen liegt im Rahmen der Landschaft, die Stellen sind groß genug zum Tippen, nichts läuft über
+    // erst messen, wenn das Häkchen scharf ist – dabei wird die Ansicht noch einmal neu aufgebaut
+    await page.locator('#fl-confirm:not([disabled])').waitFor();
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
     const frame = (await page.locator('.fl-frame').boundingBox())!;
     const big = (await page.locator('#fl-big').boundingBox())!;
