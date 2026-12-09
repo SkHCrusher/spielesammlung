@@ -66,6 +66,26 @@ describe('Spielstände: Ablage', () => {
     store.sweep();
     assert.equal(readdirSync(dir).length, 1);
   });
+
+  test('zu viele Stände: die ältesten weichen zuerst', async () => {
+    const dir = tempDir();
+    const store = new SaveStore(dir);
+    for (const id of ['geraet-a', 'geraet-b', 'geraet-c', 'geraet-d']) store.put(id, record({ summary: id }));
+    await store.flush();
+    // a und b zuletzt vor langer Zeit benutzt (aber noch nicht abgelaufen)
+    const files = readdirSync(dir);
+    for (const id of ['geraet-a', 'geraet-b']) {
+      const file = files.find((f) => readFileSync(join(dir, f), 'utf8').includes(id))!;
+      const then = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      utimesSync(join(dir, file), then, then);
+    }
+    store.sweep(Date.now(), 2);
+    assert.equal(readdirSync(dir).length, 2);
+    assert.equal(store.get('geraet-a', 'muenzschieber'), null);
+    assert.equal(store.get('geraet-b', 'muenzschieber'), null);
+    assert.equal(store.get('geraet-c', 'muenzschieber')?.summary, 'geraet-c');
+    assert.equal(store.get('geraet-d', 'muenzschieber')?.summary, 'geraet-d');
+  });
 });
 
 describe('Spielstände: über den Server', () => {
