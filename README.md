@@ -54,6 +54,11 @@ was über die Kante fällt, gehört dir. Was du nur nach vorne schiebst, räumt 
   weitere lassen sich dazuholen).
 - „Alleine spielen“ ist ein Endlos-Modus: keine Runden und keine Dreier-Züge, kein Gewinnen oder Verlieren.
   Sind die Münzen alle, gibt es neue 20 (wird mitgezählt); Schluss ist erst mit „Spiel beenden“.
+- Bonus-Leiste im Endlos-Modus: nach je 25 Einwürfen zufällig Münzregen (6 Münzen fallen zusätzlich auf die
+  Fläche), Goldrausch (die nächsten 5 Einwürfe sind golden) oder Kraftschub (ein Hub des Schiebers reicht 1,5-mal
+  so weit – beginnt und endet ganz hinten, damit nichts springt).
+- Münzen mit Bildchen (🎉 🌈 🐸 🚀 👻 💎 🍀; 1 zu 15 je Einwurf, 3 liegen zu Beginn da): Fällt eine vorne, gibt es
+  eine kleine Einlage über dem Automaten. 💎 zählt 10, nach 🍀 ist die nächste eingeworfene Münze golden.
 - Gleiches Ergebnis und gleiches Bild auf allen Geräten: gerechnet wird nur auf dem Server, alle spielen
   dieselbe Aufzeichnung ab. Schieber und Wiedergabe hängen an der Serverzeit (`now` in der Ansicht, `at` am
   Einwurf) – wer die Nachricht später bekommt, steigt entsprechend später ein.

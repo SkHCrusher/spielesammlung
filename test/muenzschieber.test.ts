@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { DROPS_PER_TURN, GOLD_VALUE, MuenzschieberGame, START_COINS } from '../src/games/muenzschieber/game.js';
+import {
+  BONUS_EVERY, DIAMOND_VALUE, DROPS_PER_TURN, GOLD_RUSH, GOLD_VALUE, MuenzschieberGame, POWER_BOOST, RAIN_COINS, START_COINS,
+} from '../src/games/muenzschieber/game.js';
 import {
   COIN_R, DROP_Y, EDGE, FPS, landsOnBar, MAX_Z, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, simulate, TEETER,
   type Coin,
@@ -494,5 +496,148 @@ describe('Münzschieber: Spielstand', () => {
     two.addSeat('dev-b', 'Ben');
     assert.equal(two.restore(good), false);
     assert.equal(startedGame().restore(good), false);
+  });
+});
+
+describe('Münzschieber: Münzen mit Bildchen und Bonus-Ereignisse', () => {
+  /** Alleine, Schieber ganz hinten, Kette bei 0,5 – die vorderste Münze trägt das Bildchen. */
+  function withEmojiFront(emoji: string) {
+    const game = startedGame(['Anna']);
+    game.now = () => 0;
+    const coins: { x: number; y: number; gold: boolean; emoji?: string }[] = chain(0.5);
+    coins[coins.length - 1].emoji = emoji;
+    game.setCoins(coins);
+    game.forceGold(false);
+    game.forceEmoji(null);
+    return game;
+  }
+
+  test('Münze mit Bildchen fällt vorne: zählt 1 und wird gemeldet', () => {
+    const game = withEmojiFront('🚀');
+    assert.deepEqual(Object.values(view(game).emojis), ['🚀']);
+    assert.equal(drop(game, 0.5), null);
+    const d = view(game).lastDrop!;
+    assert.equal(d.gain, 1);
+    assert.equal(d.emojis.length, 1);
+    assert.equal(d.emojis[0][1], '🚀');
+    assert.deepEqual(view(game).emojis, {}, 'liegt nicht mehr auf der Fläche');
+  });
+
+  test('💎 zählt 10; nach 🍀 ist die nächste eingeworfene Münze golden', () => {
+    const diamond = withEmojiFront('💎');
+    assert.equal(drop(diamond, 0.5), null);
+    assert.equal(view(diamond).lastDrop!.gain, DIAMOND_VALUE);
+    assert.equal(view(diamond).players[seatId(diamond)].coins, START_COINS - 1 + DIAMOND_VALUE);
+
+    const clover = withEmojiFront('🍀');
+    assert.equal(drop(clover, 0.5), null);
+    assert.equal(view(clover).bonus!.goldRush, 1);
+    clover.forceGold(false);
+    clover.forceEmoji(null);
+    assert.equal(drop(clover, 0.2), null);
+    assert.equal(view(clover).lastDrop!.gold, true);
+    assert.equal(view(clover).bonus!.goldRush, 0);
+  });
+
+  test('eingeworfene Münzen tragen ab und zu ein Bildchen – goldene nie', () => {
+    const game = startedGame(['Anna']);
+    game.setCoins([]);
+    game.forceGold(false, true);
+    game.forceEmoji('🐸', '🐸');
+    assert.equal(drop(game, 0.3), null);
+    assert.deepEqual(Object.values(view(game).emojis), ['🐸']);
+    assert.equal(drop(game, 0.7), null);
+    assert.deepEqual(Object.values(view(game).emojis), ['🐸'], 'die goldene bleibt ohne Bildchen');
+  });
+
+  test('zum Start liegen ein paar Münzen mit Bildchen auf der Fläche', () => {
+    const game = startedGame(['Anna']);
+    assert.equal(Object.keys(view(game).emojis).length, 3);
+  });
+
+  test('Bonus-Leiste: nur alleine, füllt sich mit jedem Einwurf und beginnt nach dem Bonus neu', () => {
+    assert.equal(view(startedGame(['Anna', 'Ben'])).bonus, null);
+    const game = startedGame(['Anna']);
+    game.setCoins([]);
+    assert.deepEqual(view(game).bonus, { count: 0, every: BONUS_EVERY, goldRush: 0 });
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).bonus!.count, 1);
+    assert.equal(view(game).lastDrop!.bonus, null);
+    game.forceBonus('gold');
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).lastDrop!.bonus, 'gold');
+    assert.equal(view(game).bonus!.count, 0);
+  });
+
+  test('Goldrausch: die nächsten fünf Einwürfe sind golden', () => {
+    const game = startedGame(['Anna']);
+    game.setCoins([]);
+    game.forceBonus('gold');
+    game.forceGold(false);
+    assert.equal(drop(game, 0.5), null);
+    assert.equal(view(game).lastDrop!.gold, false, 'der auslösende Einwurf selbst noch nicht');
+    assert.equal(view(game).bonus!.goldRush, GOLD_RUSH);
+    for (let i = 0; i < GOLD_RUSH; i++) {
+      game.forceGold(false);
+      assert.equal(drop(game, 0.1 + i * 0.15), null);
+      assert.equal(view(game).lastDrop!.gold, true);
+    }
+    game.forceGold(false);
+    assert.equal(drop(game, 0.9), null);
+    assert.equal(view(game).lastDrop!.gold, false);
+  });
+
+  test('Münzregen: sechs Münzen fallen zusätzlich auf die Fläche, ohne den Vorrat zu kosten', () => {
+    const game = startedGame(['Anna']);
+    game.now = () => 0;
+    game.setCoins([]);
+    game.forceBonus('rain');
+    game.forceGold(false);
+    game.forceEmoji(null);
+    assert.equal(drop(game, 0.5), null);
+    const v = view(game);
+    assert.equal(v.lastDrop!.bonus, 'rain');
+    assert.equal(v.coins.length + v.lastDrop!.recording.falls.length, 1 + RAIN_COINS);
+    assert.equal(v.players[seatId(game)].coins, START_COINS - 1 + v.lastDrop!.gain);
+  });
+
+  test('Kraftschub: ein Hub reicht weiter – er beginnt und endet ganz hinten', () => {
+    const plain = startedGame(['Anna']);
+    plain.now = () => 0;
+    plain.setCoins([]);
+    plain.forceGold(false);
+    plain.forceEmoji(null);
+    assert.equal(drop(plain, 0.5), null);
+    const strong = startedGame(['Anna']);
+    strong.now = () => 0;
+    strong.setCoins([]);
+    strong.forceBonus('power');
+    strong.forceGold(false);
+    strong.forceEmoji(null);
+    assert.equal(drop(strong, 0.5), null);
+    const d = view(strong).lastDrop!;
+    assert.equal(d.bonus, 'power');
+    assert.deepEqual(d.boost, { from: 0, to: PERIOD * 1000, factor: POWER_BOOST });
+    assert.equal(view(plain).lastDrop!.boost, null);
+    const y = (g: MuenzschieberGame) => view(g).coins[0][2] / 1000;
+    assert.ok(Math.abs(y(plain) - (PUSHER_BACK + PUSHER_STROKE + COIN_R)) < 0.02, `ohne Schub bei ${y(plain)}`);
+    assert.ok(Math.abs(y(strong) - (PUSHER_BACK + PUSHER_STROKE * POWER_BOOST + COIN_R)) < 0.02, `mit Schub bei ${y(strong)}`);
+  });
+
+  test('Spielstand: Bildchen, Bonus-Leiste und Goldrausch bleiben', () => {
+    const game = withEmojiFront('👻');
+    game.forceBonus('gold', 10);
+    assert.equal(drop(game, 0.1), null); // Leiste 11, nichts fällt
+    const data = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    const resumed = new MuenzschieberGame(first);
+    resumed.addSeat('dev-a', 'Anna');
+    assert.equal(resumed.restore(data), true);
+    assert.deepEqual(Object.values(view(resumed).emojis), ['👻']);
+    assert.equal(view(resumed).bonus!.count, 11);
+    assert.equal(new MuenzschieberGame(first).restore({ ...data, bonus: [99, 0] }), false);
+    const odd = { ...data, coins: [[0.5, 0.9, 0, 0, '🦄']] };
+    const other = new MuenzschieberGame(first);
+    other.addSeat('dev-a', 'Anna');
+    assert.equal(other.restore(odd), false, 'unbekanntes Bildchen');
   });
 });

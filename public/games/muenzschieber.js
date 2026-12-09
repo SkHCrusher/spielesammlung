@@ -11,6 +11,8 @@
       <li><b>Alleine spielen:</b> Endlos-Modus – keine Runden, kein Gewinnen oder Verlieren. Du wirfst eine Münze nach der anderen ein; sind alle weg, holst du dir neue 20. Schluss ist, wenn du „Spiel beenden“ wählst. Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
       <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
+      <li><b>Münzen mit Bildchen</b> (🎉 🌈 🐸 🚀 👻 💎 🍀) tauchen ab und zu auf. Fällt eine vorne in den Gewinn, gibt es eine kleine Überraschung – 💎 zählt 10, nach 🍀 ist deine nächste Münze golden.</li>
+      <li><b>Bonus</b> (alleine): Jeder Einwurf füllt die Bonus-Leiste. Nach 25 Einwürfen passiert etwas: <b>Münzregen</b> (6 Münzen fallen zusätzlich auf die Fläche), <b>Goldrausch</b> (deine nächsten 5 Münzen sind golden) oder <b>Kraftschub</b> (der Schieber fährt einmal viel weiter vor).</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
       <li><b>Spielende</b> (mit mehreren): nach der eingestellten Rundenzahl. Wer keine Münzen mehr hat, setzt aus.</li>
     </ul>`;
@@ -21,6 +23,7 @@
       <div class="ms-cabinet" id="ms-cabinet">
         <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
         <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
+        <div class="ms-fxs" id="ms-fxs" aria-hidden="true"></div>
       </div>
       <div class="ms-controls" id="ms-controls"></div>
       <p class="ms-foot" id="ms-foot"></p>
@@ -38,6 +41,14 @@
   let ctx;
   let size = { w: 0, h: 0, scale: 1, dpr: 1 };
   const aims = {}; // Einwurfstelle je Platz (0–1)
+  /** Bildchen je Münze (id → Emoji) – bleibt bekannt, auch wenn die Münze schon gefallen ist. */
+  const emojiOf = new Map();
+  const FX = { '🎉': 'burst', '🌈': 'sweep', '🐸': 'hop', '🚀': 'launch', '👻': 'float', '💎': 'shine', '🍀': 'shine' };
+  const BONUS_TEXT = {
+    rain: '🌧️ Münzregen! Sechs Münzen extra',
+    gold: '✨ Goldrausch! Die nächsten fünf Münzen sind golden',
+    power: '💪 Kraftschub! Der Schieber räumt ab',
+  };
   /** Abzuspielende Einwürfe: { drop, coins } – coins = Lage nach dem Einwurf (für ruhende Münzen). */
   let queue = [];
   let playing = null; // { drop, coins, start, positions, falls, done }
@@ -94,11 +105,65 @@
 
   function pusherAt(t) {
     const b = game.board;
-    return b.pusherBack + (b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
+    // Kraftschub: einen Hub lang reicht der Schieber weiter (beginnt und endet ganz hinten)
+    const boost = (playing?.drop ?? game.lastDrop)?.boost;
+    const now = boost ? serverNow() : 0;
+    const reach = boost && now >= boost.from && now <= boost.to ? boost.factor : 1;
+    return b.pusherBack + (reach * b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
+  }
+
+  const stamps = new Map();
+  /**
+   * Bildchen als Prägung: das Emoji einmal klein zeichnen und einfärben – `face` in Lila-Tönen nach
+   * Helligkeit (so bleiben Augen, Kanten usw. erkennbar), `light`/`dark` als einfarbige Umrisse für
+   * den Rand der Prägung.
+   */
+  function embossed(emoji, px) {
+    const key = `${emoji}:${px}`;
+    if (stamps.has(key)) return stamps.get(key);
+    const make = () => Object.assign(document.createElement('canvas'), { width: px, height: px });
+    const face = make();
+    const c = face.getContext('2d', { willReadFrequently: true });
+    c.font = `${Math.round(px * 0.8)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(emoji, px / 2, px / 2 + px * 0.05);
+    const img = c.getImageData(0, 0, px, px);
+    const d = img.data;
+    // Helligkeit auf den Bereich des Bildchens spreizen, damit jedes genug Zeichnung behält
+    let lo = 255;
+    let hi = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 40) continue;
+      const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+      lo = Math.min(lo, l);
+      hi = Math.max(hi, l);
+    }
+    const span = Math.max(1, hi - lo);
+    for (let i = 0; i < d.length; i += 4) {
+      const k = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] - lo) / span;
+      // dunkel (#2c1560) → hell (#b79cf5): bleibt im Ton der Münze
+      d[i] = 44 + k * 139;
+      d[i + 1] = 21 + k * 135;
+      d[i + 2] = 96 + k * 149;
+    }
+    c.putImageData(img, 0, 0);
+    const solid = (color) => {
+      const s = make();
+      const sc = s.getContext('2d');
+      sc.drawImage(face, 0, 0);
+      sc.globalCompositeOperation = 'source-in';
+      sc.fillStyle = color;
+      sc.fillRect(0, 0, px, px);
+      return s;
+    };
+    const stamp = { px, face, light: solid('rgba(214, 196, 255, .75)'), dark: solid('rgba(18, 6, 44, .8)') };
+    stamps.set(key, stamp);
+    return stamp;
   }
 
   /** z = Lage: obere Münzen liegen etwas höher (nach oben versetzt, minimal größer) und werfen einen Schatten. */
-  function drawCoin(x, y, gold, alpha = 1, scale = 1, z = 0) {
+  function drawCoin(x, y, gold, alpha = 1, scale = 1, z = 0, emoji = null) {
     const r = X(game.board.coinR) * scale * (1 + z * 0.04);
     const cx = X(x);
     const cy = Y(y) - z * r * 0.22;
@@ -110,18 +175,21 @@
       ctx.fill();
     }
     // Kante (etwas dicker nach unten – wirkt wie eine liegende Münze)
-    ctx.fillStyle = gold ? '#9a6a12' : '#6d7480';
+    const marked = !!emoji && !gold;
+    ctx.fillStyle = gold ? '#9a6a12' : marked ? '#241046' : '#6d7480';
     ctx.beginPath();
     ctx.arc(cx, cy + r * 0.16, r, 0, Math.PI * 2);
     ctx.fill();
     const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
     if (gold) { g.addColorStop(0, '#fff3b0'); g.addColorStop(0.55, '#f2c14e'); g.addColorStop(1, '#c48a1a'); }
+    // Münzen mit Bildchen sind dunkel-lila
+    else if (marked) { g.addColorStop(0, '#9a7be0'); g.addColorStop(0.55, '#5b3aa8'); g.addColorStop(1, '#371f72'); }
     else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#c9ced6'); g.addColorStop(1, '#8b939f'); }
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = gold ? 'rgba(120, 80, 0, .55)' : 'rgba(60, 66, 76, .45)';
+    ctx.strokeStyle = gold ? 'rgba(120, 80, 0, .55)' : marked ? 'rgba(22, 8, 52, .6)' : 'rgba(60, 66, 76, .45)';
     ctx.lineWidth = Math.max(1, r * 0.1);
     ctx.beginPath();
     ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
@@ -132,6 +200,15 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(game.goldValue), cx, cy + r * 0.05);
+    }
+    if (marked && r > 5) {
+      // Das Bildchen ist in die Münze geprägt: einfarbig, mit hellem Rand oben links und Schatten unten rechts
+      const stamp = embossed(emoji, Math.round(r * 1.2 * size.dpr));
+      const w = stamp.px / size.dpr;
+      const o = Math.max(0.6, r * 0.05);
+      ctx.drawImage(stamp.dark, cx - w / 2 + o, cy - w / 2 + o, w, w);
+      ctx.drawImage(stamp.light, cx - w / 2 - o, cy - w / 2 - o, w, w);
+      ctx.drawImage(stamp.face, cx - w / 2, cy - w / 2, w, w);
     }
     ctx.globalAlpha = 1;
   }
@@ -190,14 +267,14 @@
     const wobble = reduced() ? 0 : Math.sin(serverNow() / 55);
     for (const c of order) {
       const teeter = c.y > b.edge - b.teeter;
-      drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, 1, 1, c.z);
+      drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, 1, 1, c.z, emojiOf.get(c.id));
     }
     // Fallende Münzen rutschen in die Schale bzw. Rinne
     if (playing) {
       for (const f of playing.fallen) {
         const k = Math.min(1, (playing.t - f.at) / 0.45);
         if (k >= 1) continue;
-        drawCoin(f.x, b.edge + TRAY * 0.15 + k * TRAY * 0.55, f.gold, 1 - k * 0.7, 1 - k * 0.25);
+        drawCoin(f.x, b.edge + TRAY * 0.15 + k * TRAY * 0.55, f.gold, 1 - k * 0.7, 1 - k * 0.25, 0, f.emoji);
       }
     }
 
@@ -225,7 +302,7 @@
     ctx.fillRect(0, rail - 5, X(b.width), 5);
     ctx.fillStyle = 'rgba(255, 236, 170, .55)';
     ctx.fillRect(0, rail - 5, X(b.width), 1.5);
-    for (const c of coins) if (c.onBar && !c.fallen) drawCoin(c.x, c.y, c.gold);
+    for (const c of coins) if (c.onBar && !c.fallen) drawCoin(c.x, c.y, c.gold, 1, 1, 0, emojiOf.get(c.id));
 
     // Zielhilfe: wo die nächste Münze landet
     const aim = currentAim();
@@ -329,6 +406,10 @@
       drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
       t: 0, view: still, fallen: [], counted: new Set(),
     };
+    if (drop.bonus) {
+      app.toast(BONUS_TEXT[drop.bonus], 'party', 3500);
+      if (!reduced()) app.confetti($('ms-cabinet'), { count: 50 });
+    }
     if (reduced()) {
       finishPlaying();
       return;
@@ -356,7 +437,7 @@
       const y = (p.frames[i][2 * n + 1] * (1 - k) + p.frames[j][2 * n + 1] * k) / 1000;
       if (fallen && !p.counted.has(id)) {
         p.counted.add(id);
-        p.fallen.push({ x, gold: p.gold.has(id), at: p.t });
+        p.fallen.push({ x, gold: p.gold.has(id), at: p.t, emoji: emojiOf.get(id) });
         celebrate(fall, x);
       }
       let z = 0;
@@ -389,11 +470,28 @@
       if (!silent && x !== null) pop(x, '✕', 'lost');
       return;
     }
-    const value = fall.gold ? game.goldValue : 1;
+    const emoji = fall.gold ? null : emojiOf.get(fall.id);
+    const value = fall.gold ? game.goldValue : emoji === '💎' ? game.diamondValue : 1;
     const seatId = playing.drop.seatId;
     pending[seatId] = (pending[seatId] ?? 0) + value;
-    if (!silent && x !== null) pop(x, `+${value}`, fall.gold ? 'gold' : '');
+    if (!silent && x !== null) pop(x, `+${value}`, fall.gold || emoji === '💎' ? 'gold' : '');
+    if (emoji) surprise(emoji, silent);
     drawPlayers();
+  }
+
+  /** Eine Münze mit Bildchen ist vorne gefallen: kleine Einlage über dem Automaten. */
+  function surprise(emoji, silent) {
+    if (emoji === '🍀') app.toast('🍀 Glück gehabt: Deine nächste Münze ist golden');
+    if (emoji === '💎') app.toast(`💎 Ein Diamant: +${game.diamondValue}`, 'party', 2600);
+    const layer = $('ms-fxs');
+    if (silent || reduced() || !layer) return;
+    if (emoji === '🎉') app.confetti($('ms-cabinet'), { count: 70 });
+    const el = document.createElement('span');
+    el.className = `ms-fx fx-${FX[emoji] ?? 'shine'}`;
+    el.dataset.emoji = emoji;
+    el.textContent = emoji;
+    layer.append(el);
+    setTimeout(() => el.remove(), 2400);
   }
 
   function pop(x, text, kind) {
@@ -425,7 +523,19 @@
         ${app.avatar(seat, 'sm')}<span class="ms-pname">${esc(seat.name)}</span>
         <span class="ms-pcoins" title="Münzen"><i class="ms-coin" aria-hidden="true"></i><b>${shownCoins(seat.id)}</b></span>
       </div>`;
-    }).join('');
+    }).join('') + bonusBar();
+  }
+
+  /** Endlos-Modus: Leiste, die sich mit jedem Einwurf füllt – voll gibt es ein Bonus-Ereignis. */
+  function bonusBar() {
+    const bonus = game.bonus;
+    if (!bonus || room.game.phase !== 'playing') return '';
+    const left = bonus.every - bonus.count;
+    return `<div class="ms-bonus" role="img" aria-label="Bonus in ${left} Einwürfen">
+      <span class="ms-bonus-label">Bonus</span>
+      <span class="ms-bonus-track"><i style="width:${Math.round((bonus.count / bonus.every) * 100)}%"></i></span>
+      <span class="ms-bonus-left">noch ${left}</span>
+      ${bonus.goldRush > 0 ? `<span class="ms-bonus-gold" title="Goldene Einwürfe">✨ ${bonus.goldRush}</span>` : ''}</div>`;
   }
 
   function currentAim() {
@@ -597,6 +707,8 @@
       room = state;
       game = state.game;
       if (typeof game.now === 'number') syncClock(game.now);
+      for (const [id, emoji] of Object.entries(game.emojis ?? {})) emojiOf.set(Number(id), emoji);
+      for (const [id, emoji] of game.lastDrop?.emojis ?? []) emojiOf.set(id, emoji);
       const d = game.lastDrop;
       if (d && lastSeq !== null && d.seq !== lastSeq) enqueue(d, game.coins);
       lastSeq = d ? d.seq : (lastSeq ?? 0);
@@ -626,6 +738,7 @@
       game = null;
       queue = [];
       playing = null;
+      emojiOf.clear();
       lastSeq = null;
       for (const k of Object.keys(pending)) delete pending[k];
       size = { w: 0, h: 0, scale: 1, dpr: 1 };

@@ -52,6 +52,68 @@ body[data-game="muenzschieber"][data-view="play"] main { padding-bottom: 12px; }
 }
 .ms-pop.gold { color: var(--theme-accent); font-size: 1.35rem; }
 .ms-pop.lost { color: #ff6b81; font-size: .95rem; }
+/* Bonus-Leiste (Endlos-Modus): füllt sich mit jedem Einwurf */
+/* steht neben dem Namen in derselben Zeile – kostet dem Automaten keine Höhe */
+.ms-players:has(.ms-bonus) { flex-wrap: nowrap; align-items: center; }
+.ms-players:has(.ms-bonus) .ms-player { min-width: 0; }
+.ms-players:has(.ms-bonus) .ms-pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ms-bonus { flex: 1 1 110px; min-width: 0; max-width: 320px; display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--muted); padding: 0 2px; }
+.ms-bonus-label { font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--theme-accent); }
+.ms-bonus-track { flex: 1; min-width: 30px; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.ms-bonus-track i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f2c14e, #ff9f5a); transition: width .4s; }
+.ms-bonus-left { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ms-bonus-gold { color: var(--theme-accent); font-weight: 800; white-space: nowrap; }
+
+/* Überraschung, wenn eine Münze mit Bildchen vorne fällt */
+.ms-fxs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 22px; }
+.ms-fx { position: absolute; font-size: 3.2rem; line-height: 1; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); animation: 2.2s ease-in-out forwards; }
+.ms-fx.fx-burst { left: 50%; top: 30%; animation-name: ms-fx-burst; }
+.ms-fx.fx-shine { left: 50%; top: 45%; animation-name: ms-fx-shine; }
+.ms-fx.fx-sweep { left: 0; top: 22%; font-size: 4.5rem; animation-name: ms-fx-sweep; }
+.ms-fx.fx-hop { left: 0; bottom: 12%; animation: ms-fx-hop 2.2s linear forwards; }
+.ms-fx.fx-launch { left: 50%; bottom: 0; animation: ms-fx-launch 1.8s cubic-bezier(.5, 0, .9, .4) forwards; }
+.ms-fx.fx-float { right: 0; top: 35%; animation-name: ms-fx-float; }
+@keyframes ms-fx-burst {
+  0% { transform: translate(-50%, 0) scale(.2); opacity: 0; }
+  25% { transform: translate(-50%, 0) scale(1.8); opacity: 1; }
+  70% { transform: translate(-50%, -10%) scale(1.5); opacity: 1; }
+  100% { transform: translate(-50%, -20%) scale(2.2); opacity: 0; }
+}
+@keyframes ms-fx-shine {
+  0% { transform: translate(-50%, -50%) scale(.2) rotate(-20deg); opacity: 0; }
+  30% { transform: translate(-50%, -50%) scale(1.9) rotate(8deg); opacity: 1; }
+  50% { transform: translate(-50%, -50%) scale(1.5) rotate(-6deg); }
+  75% { transform: translate(-50%, -50%) scale(1.8) rotate(4deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; }
+}
+@keyframes ms-fx-sweep {
+  0% { left: -30%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 110%; opacity: 0; }
+}
+@keyframes ms-fx-hop {
+  0% { left: -15%; transform: translateY(0); }
+  12% { transform: translateY(-90px); }
+  25% { left: 20%; transform: translateY(0); }
+  37% { transform: translateY(-110px); }
+  50% { left: 48%; transform: translateY(0); }
+  62% { transform: translateY(-90px); }
+  75% { left: 76%; transform: translateY(0); }
+  87% { transform: translateY(-110px); }
+  100% { left: 110%; transform: translateY(0); }
+}
+@keyframes ms-fx-launch {
+  0% { transform: translate(-50%, 0) rotate(-45deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -700px) rotate(-45deg) scale(1.6); opacity: .9; }
+}
+@keyframes ms-fx-float {
+  0% { right: -15%; transform: translateY(0); opacity: 0; }
+  20% { opacity: .9; transform: translateY(-20px); }
+  50% { transform: translateY(20px); opacity: .9; }
+  80% { transform: translateY(-20px); opacity: .7; }
+  100% { right: 110%; transform: translateY(0); opacity: 0; }
+}
 @keyframes ms-pop {
   0% { transform: translate(-50%, 0) scale(.6); opacity: 0; }
   20% { transform: translate(-50%, -14px) scale(1.15); opacity: 1; }
@@ -98,4 +160,6 @@ body[data-game="muenzschieber"][data-view="play"] main { padding-bottom: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ms-pop { animation: none; opacity: 0; }
+  .ms-fx { display: none; }
+  .ms-bonus-track i { transition: none; }
 }

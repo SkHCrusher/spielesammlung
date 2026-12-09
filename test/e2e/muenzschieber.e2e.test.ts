@@ -30,6 +30,12 @@ async function settled(page: Page) {
   });
 }
 
+/** Tippt bei diesem Anteil der Breite auf den Automaten – dort landet die nächste Münze. */
+async function aim(page: Page, x: number) {
+  const box = (await page.locator('#ms-canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.5);
+}
+
 const coinsOf = async (page: Page, name: string) =>
   Number(await page.locator('.ms-player', { hasText: name }).locator('.ms-pcoins b').textContent());
 
@@ -172,6 +178,70 @@ describe('Münzschieber im Browser', () => {
     await page.click('[data-refill]');
     await page.locator('[data-drop]:not([disabled])').waitFor();
     assert.equal(await coinsOf(page, 'Anna'), 20);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Bonus-Leiste alleine: füllt sich, Münzregen und Goldrausch werden angekündigt', async () => {
+    const shot = process.env.SHOT;
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    assert.match(await page.textContent('.ms-bonus') ?? '', /Bonus\s*noch 25/);
+    const game = await machine(page);
+    game.forceGold(false);
+    game.forceEmoji(null);
+    await page.click('[data-drop]');
+    await page.locator('.ms-bonus', { hasText: 'noch 24' }).waitFor();
+    await settled(page);
+    game.forceBonus('rain');
+    const before = game.view(new Set()).coins.length;
+    await page.click('[data-drop]');
+    await page.locator('.toast', { hasText: 'Münzregen' }).waitFor();
+    const d = game.view(new Set()).lastDrop!;
+    assert.equal(game.view(new Set()).coins.length + d.recording.falls.length, before + 7);
+    await page.locator('.ms-bonus', { hasText: 'noch 25' }).waitFor();
+    await settled(page);
+    game.forceBonus('gold');
+    await page.click('[data-drop]');
+    await page.locator('.toast', { hasText: 'Goldrausch' }).waitFor();
+    await page.locator('.ms-bonus-gold', { hasText: '5' }).waitFor();
+    await settled(page);
+    game.forceBonus('power');
+    await page.click('[data-drop]');
+    await page.locator('.toast', { hasText: 'Kraftschub' }).waitFor();
+    if (shot) await page.screenshot({ path: `${shot}/ms-bonus.png` });
+    await settled(page);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Münze mit Bildchen fällt vorne: Überraschung über dem Automaten, 💎 zählt 10', async () => {
+    const shot = process.env.SHOT;
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local', 'muenzschieber');
+    await addSeat(page, 'Ben');
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    assert.equal(await page.locator('.ms-bonus').count(), 0, 'Bonus-Leiste nur alleine');
+    const game = await machine(page);
+    const frog = chain(0.5).map((c, i, all) => ({ ...c, emoji: i === all.length - 1 ? '🐸' : undefined }));
+    const gem = chain(0.3).map((c, i, all) => ({ ...c, emoji: i === all.length - 1 ? '💎' : undefined }));
+    game.setCoins([...frog, ...gem]);
+    game.forceGold(false, false);
+    game.forceEmoji(null, null);
+    await aim(page, 0.5);
+    await page.click('[data-drop]');
+    await page.locator('.ms-fx.fx-hop[data-emoji="🐸"]').waitFor();
+    if (shot) await page.screenshot({ path: `${shot}/ms-frog.png` });
+    await settled(page);
+    if (shot) await page.screenshot({ path: `${shot}/ms-emoji.png` });
+    assert.equal(await coinsOf(page, 'Anna'), 20);
+    await aim(page, 0.3);
+    await page.click('[data-drop]');
+    await page.locator('.ms-fx[data-emoji="💎"]').waitFor();
+    await page.locator('.ms-pop.gold', { hasText: '+10' }).waitFor();
+    await settled(page);
+    assert.equal(await coinsOf(page, 'Anna'), 29);
     assert.deepEqual(page.errors, []);
   });
 
