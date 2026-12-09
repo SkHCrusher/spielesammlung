@@ -5,6 +5,7 @@ import { Server, type Socket } from 'socket.io';
 import { catalog, getGame } from './games/registry.js';
 import type { Random } from './games/table.js';
 import { Lobby, roomState } from './lobby.js';
+import { SaveStore } from './saves.js';
 import { publicId, RoomStore, sanitizeClientId } from './rooms.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
@@ -17,6 +18,8 @@ export interface GameServerOptions {
   botDelayMs?: number;
   /** Kennung der laufenden Version; ändert sie sich, laden offene Seiten neu. */
   build?: string;
+  /** Ordner für gespeicherte Spielstände; Standard ist DATA_DIR. Ohne Ordner wird nichts gespeichert. */
+  dataDir?: string | null;
 }
 
 /** Baut HTTP-Server, Socket.IO und Lobby auf – ohne zu lauschen (praktisch für Tests). */
@@ -64,6 +67,7 @@ export function createGameServer(options: GameServerOptions = {}) {
   // Nachrichten sind winzig (Name, Raumcode, Spielzug) – große Pakete gar nicht erst annehmen
   const io = new Server(httpServer, { maxHttpBufferSize: 16 * 1024 });
   const rooms = new RoomStore(options.random);
+  const saves = new SaveStore(options.dataDir === undefined ? process.env.DATA_DIR : options.dataDir);
   const lobby = new Lobby(rooms, (room) => {
     if (!room.game.privateViews) return void io.to(room.code).emit('room:state', roomState(room, rooms));
     // Verdeckte Spiele (z. B. Schiffe versenken): jedes Gerät bekommt nur, was es sehen darf
@@ -73,9 +77,14 @@ export function createGameServer(options: GameServerOptions = {}) {
     }
   }, {
     botDelayMs: options.botDelayMs,
+    saves,
   });
 
-  const sweeper = setInterval(() => rooms.sweep(), 10 * 60 * 1000);
+  saves.sweep();
+  const sweeper = setInterval(() => {
+    rooms.sweep();
+    saves.sweep();
+  }, 10 * 60 * 1000);
   sweeper.unref();
   httpServer.on('close', () => {
     clearInterval(sweeper);
@@ -117,5 +126,5 @@ export function createGameServer(options: GameServerOptions = {}) {
     socket.on('disconnect', () => client.disconnect());
   });
 
-  return { app, httpServer, io, rooms, lobby };
+  return { app, httpServer, io, rooms, lobby, saves };
 }

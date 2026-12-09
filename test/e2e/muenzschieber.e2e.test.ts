@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
 import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt } from '../../src/games/muenzschieber/physics.js';
-import { createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -288,4 +288,56 @@ describe('Münzschieber im Browser', () => {
       assert.deepEqual(page.errors, []);
     });
   }
+});
+
+describe('Münzschieber: Spielstand', () => {
+  test('alleine: Spiel verlassen, später weiterspielen oder neu anfangen', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'muenzschieber');
+    await startGame(page);
+    await page.locator('[data-drop]:not([disabled])').click();
+    // Wiedergabe abwarten, dann steht der neue Münzstand fest
+    await page.locator('[data-drop]:not([disabled])').waitFor({ timeout: 20_000 });
+    const coins = await coinsOf(page, 'Anna');
+    assert.notEqual(coins, 20);
+    const onBoard = ((await serverRoom(page)).game as MuenzschieberGame).view(new Set()).coins.length;
+    await saves.flush();
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(`${env.url}/muenzschieber`);
+    await page.click('#modes [data-mode="alone"]');
+    await page.locator('#save-dialog[open]').waitFor();
+    assert.match(await page.textContent('#save-text') ?? '', new RegExp(`Dein Spielstand vom .+: ${coins} Münzen · Runde 1\\.`));
+    await page.click('#save-dialog [value="continue"]');
+    // Ohne Namensfrage und ohne Lobby direkt zurück am Automaten
+    await page.locator('[data-drop]:not([disabled])').waitFor();
+    assert.equal(await coinsOf(page, 'Anna'), coins);
+    assert.equal(((await serverRoom(page)).game as MuenzschieberGame).view(new Set()).coins.length, onBoard);
+    assert.equal(await page.locator('.ms-pips i').count(), 3);
+
+    // Neu anfangen: Namensfrage, Lobby, frische 20 Münzen
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(`${env.url}/muenzschieber`);
+    await page.click('#modes [data-mode="alone"]');
+    await page.locator('#save-dialog[open]').waitFor();
+    await page.click('#save-dialog [value="new"]');
+    await page.locator('#name-dialog[open]').waitFor();
+    await page.press('#name-input', 'Enter');
+    await page.locator('#lobby:not([hidden])').waitFor();
+    await startGame(page);
+    await page.locator('[data-drop]').waitFor();
+    assert.equal(await coinsOf(page, 'Anna'), 20);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('ohne Spielstand kommt keine Frage', async () => {
+    const page = await phone();
+    await page.goto(`${env.url}/muenzschieber`);
+    await page.click('#modes [data-mode="alone"]');
+    await page.locator('#name-dialog[open]').waitFor();
+    assert.equal(await page.locator('#save-dialog[open]').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
 });

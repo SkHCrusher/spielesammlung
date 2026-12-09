@@ -329,13 +329,37 @@ window.Sammlung = (() => {
     });
   }
 
+  /** Gibt es für „Alleine spielen“ einen gespeicherten Stand? Dann fragen: weiterspielen oder neu? */
+  function askContinue(gameId) {
+    return new Promise((resolve) => {
+      socket.timeout(3000).emit('save:info', { game: gameId }, (error, response) => {
+        const save = !error && response?.ok ? response.save : null;
+        if (!save) return resolve('new');
+        const day = new Date(save.savedAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+        $('save-text').textContent = `Dein Spielstand vom ${day}: ${save.summary}.`;
+        const dialog = $('save-dialog');
+        dialog.returnValue = '';
+        dialog.showModal();
+        // Esc schließt ohne Auswahl → nichts tun
+        dialog.addEventListener('close', () => resolve(dialog.returnValue || null), { once: true });
+      });
+    });
+  }
+
   async function createRoom(gameId, mode) {
     let name = null;
-    if (mode !== 'local') {
+    let resume = false;
+    if (mode === 'alone') {
+      const choice = await askContinue(gameId);
+      if (!choice) return;
+      resume = choice === 'continue';
+    }
+    // Beim Weiterspielen gilt der Name von damals
+    if (mode !== 'local' && !resume) {
       name = await askName();
       if (!name) return;
     }
-    socket.emit('room:create', { game: gameId, mode, name }, (response) => {
+    socket.emit('room:create', { game: gameId, mode, name, continue: resume }, (response) => {
       if (!response.ok) return app.toast(response.error, 'error');
       enteredRoom(response.code, response.game);
     });
