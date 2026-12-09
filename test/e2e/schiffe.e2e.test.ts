@@ -74,6 +74,9 @@ async function touchDrag(page: Page, from: [number, number], to: [number, number
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
+  // Die künstliche Geste ist so schnell, dass Chromium sie als Schwung wertet und das nächste Tippen
+  // verschluckt – ausklingen lassen
+  await page.waitForTimeout(1500);
 }
 
 /** Alles Wichtige liegt ganz im sichtbaren Bereich, nichts läuft seitlich über, die Seite scrollt nicht. */
