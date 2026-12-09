@@ -784,10 +784,13 @@ window.Sammlung = (() => {
 
   /** Erster Verbindungsaufbau nach dem Laden der Seite? */
   let freshStart = true;
+  /** „Weitermachen“ wurde gewählt, die Antwort des Servers steht noch aus – reißt die Verbindung, wird neu gefragt. */
+  let returning = null;
 
   /** Raum, in den das Gerät beim (Wieder-)Verbinden direkt zurück soll. */
   function resumeCode() {
     if (app.roomCode) return app.roomCode;
+    if (returning) return returning;
     const { invite } = route();
     const last = store.get('letzter-raum');
     if (invite) return last === invite ? invite : null;
@@ -818,7 +821,10 @@ window.Sammlung = (() => {
       dialog.returnValue = '';
       dialog.showModal();
       dialog.addEventListener('close', () => {
-        if (dialog.returnValue === 'continue') return join(code, store.get('spieler-name'), { silent: true, resume: true });
+        if (dialog.returnValue === 'continue') {
+          returning = code;
+          return join(code, store.get('spieler-name'), { silent: true, resume: true, done: () => { returning = null; } });
+        }
         // Nein (oder Esc): die Partie vergessen, damit die Frage nicht bei jedem Öffnen wiederkommt.
         // Ein Spiel alleine bleibt gespeichert und wird beim nächsten „Alleine spielen“ wieder angeboten.
         forgetRoom(code);
@@ -902,7 +908,7 @@ window.Sammlung = (() => {
       freshStart = false;
       if (asked) return offerReturn(asked);
       if (!code) return setSynced(true);
-      join(code, store.get('spieler-name'), { silent: true, done: () => setSynced(true) });
+      join(code, store.get('spieler-name'), { silent: true, done: () => { returning = null; setSynced(true); } });
     });
     socket.on('disconnect', () => {
       setSynced(false);
