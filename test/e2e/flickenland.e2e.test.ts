@@ -227,6 +227,39 @@ describe('Flickenland im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Kreuzung und Wiesen: jeder Weg und jede Wiese ist eine eigene Stelle, die Figur steht auf ihrem Gelände', async () => {
+    const page = await phone();
+    await page.goto(`${env.url}/flickenland`);
+    await createRoom(page, 'Anna', 'alone', 'flickenland');
+    // Start: Weg endet nach rechts. Hand: Kreuzung (Wege oben, rechts, links), Wiese, Wiese
+    await stack(page, '0200', '2202', '0000', '0000');
+    await startGame(page);
+    await cell(page, '1,0').click();
+    await page.click('#fl-place');
+    await zoomed(page).waitFor();
+    assert.deepEqual(await spotLabels(page), ['Figur auf den Weg (oben)', 'Figur auf den Weg (rechts)', 'Figur auf den Weg (links)',
+      'Figur auf die Wiese (oben links)', 'Figur auf die Wiese (oben rechts)', 'Figur auf die Wiese (unten)']);
+    // Keine Stelle liegt auf der Kreuzung in der Mitte, und keine zwei überdecken sich
+    await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
+    const big = (await page.locator('#fl-big').boundingBox())!;
+    const centres: [number, number][] = [];
+    for (const mark of await page.locator('.fl-spot').all()) {
+      const box = (await mark.boundingBox())!;
+      const centre: [number, number] = [(box.x + box.width / 2 - big.x) / big.width, (box.y + box.height / 2 - big.y) / big.height];
+      assert.ok(Math.hypot(centre[0] - 0.5, centre[1] - 0.5) > 0.2, `Stelle in der Mitte: ${centre}`);
+      for (const other of centres) assert.ok(Math.hypot(centre[0] - other[0], centre[1] - other[1]) * big.width >= box.width, `Stellen überdecken sich: ${JSON.stringify([centre, other])}`);
+      centres.push(centre);
+    }
+    if (process.env.FL_SHOT) await page.screenshot({ path: process.env.FL_SHOT });
+    // Der Weg nach links endet an der Kreuzung: 2 Plättchen, 2 Punkte – die Figur kommt gleich zurück
+    await page.locator('.fl-spot[aria-label="Figur auf den Weg (links)"]').click();
+    assert.equal(await page.textContent('#fl-zask'), 'Figur steht auf dem Weg (links)');
+    await page.click('#fl-confirm');
+    await zoomed(page).waitFor({ state: 'detached' });
+    assert.equal(await player(page, 'Anna').locator('b').textContent(), '2');
+    assert.deepEqual(await figs(page, 'Anna'), [5, 0]);
+  });
+
   test('nichts hängt: passendes Plättchen ist vorgewählt, Drehen überspringt Unpassendes, Hinweis ist sichtbar', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'alone', 'flickenland');

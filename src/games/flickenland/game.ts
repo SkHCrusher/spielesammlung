@@ -26,7 +26,7 @@ export interface Tile {
 
 /** Die Landschaft: Plättchen nach Ort („x,y“; das Startplättchen liegt auf 0,0, y wächst nach unten). */
 export type Board = Map<string, Tile>;
-/** Figuren nach Ort des Plättchens: wem sie gehört und worauf sie steht (Kantengruppe oder -1 = Kloster). */
+/** Figuren nach Ort des Plättchens: wem sie gehört und worauf sie steht (Nummer aus `features` oder -1 = Kloster). */
 export type Figures = Map<string, { seatId: string; spot: number }>;
 
 const STEP: readonly [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -63,24 +63,84 @@ export function rotate(tile: Tile, turns: number): Tile {
 }
 
 /**
- * Welche Kanten eines Plättchens hängen zusammen? Liefert je Kante eine Gruppennummer.
- * Kanten im Gelände der Mitte gehören zusammen (Gruppe 0); sonst nur gleiche Kanten, die über Eck
- * benachbart sind.
+ * Ein Stück Gelände auf einem Plättchen, auf dem eine Figur stehen kann.
+ * Weg und Burg hängen an ganzen Kanten; Wiesen an halben Kanten – neben einem Weg liegt auf jeder
+ * Seite Wiese. Halbe Kanten im Uhrzeigersinn: 0 oben links, 1 oben rechts, 2 rechts oben,
+ * 3 rechts unten, 4 unten rechts, 5 unten links, 6 links unten, 7 links oben.
  */
-export function groups(tile: Tile): number[] {
-  const group = [-1, -1, -1, -1];
-  let fresh = 1;
-  for (let i = 0; i < 4; i++) {
-    if (tile.edges[i] === tile.center) group[i] = 0;
-    else if (i > 0 && tile.edges[i - 1] === tile.edges[i]) group[i] = group[i - 1];
-    else group[i] = fresh++;
-  }
-  if (tile.edges[0] !== tile.center && tile.edges[0] === tile.edges[3]) {
-    const old = group[3];
-    for (let i = 0; i < 4; i++) if (group[i] === old) group[i] = group[0];
-  }
-  return group;
+export interface Feature {
+  kind: Terrain;
+  /** Weg, Burg: Kanten (0 oben, 1 rechts, 2 unten, 3 links). Wiese: halbe Kanten (0–7). */
+  where: number[];
+  /** Burg, die durch die Mitte des Plättchens reicht (dort steht der Turm). */
+  central: boolean;
 }
+
+const featureCache = new WeakMap<Tile, Feature[]>();
+
+/**
+ * Das Gelände eines Plättchens.
+ * - Wege: Zwei Wegkanten sind ein durchgehender Weg; ein einzelner Weg endet auf dem Plättchen;
+ *   ab drei Wegkanten ist es eine Kreuzung – dort endet jeder Weg.
+ * - Burgen: Reicht die Burg durch die Mitte, gehören alle Burgkanten zusammen; sonst nur über Eck.
+ * - Wiesen: alles, was rund um das Plättchen zusammenhängt. Durchgehende Wege und Kreuzungen
+ *   trennen; eine Burg trennt nur, wenn sie durch die Mitte reicht.
+ */
+export function features(tile: Tile): Feature[] {
+  const cached = featureCache.get(tile);
+  if (cached) return cached;
+  const list: Feature[] = [];
+  const sides = [0, 1, 2, 3];
+  const roads = sides.filter((i) => tile.edges[i] === 2);
+  if (roads.length === 2) list.push({ kind: 2, where: roads, central: false });
+  else for (const i of roads) list.push({ kind: 2, where: [i], central: false });
+
+  const castles = sides.filter((i) => tile.edges[i] === 1);
+  if (tile.center === 1) list.push({ kind: 1, where: castles, central: true });
+  else {
+    const parts: number[][] = [];
+    for (const i of castles) {
+      const before = parts.find((part) => part.includes((i + 3) % 4));
+      if (before) before.push(i);
+      else parts.push([i]);
+    }
+    // links und oben liegen auch über Eck
+    if (parts.length > 1 && parts[0].includes(0) && parts[parts.length - 1].includes(3)) parts[0].push(...parts.pop()!);
+    for (const part of parts) list.push({ kind: 1, where: part, central: false });
+  }
+
+  const has = (slot: number) => tile.edges[slot >> 1] !== 1;
+  const group = [0, 1, 2, 3, 4, 5, 6, 7];
+  const join = (a: number, b: number) => {
+    const [from, to] = [group[a], group[b]];
+    for (let i = 0; i < 8; i++) if (group[i] === from) group[i] = to;
+  };
+  const cutting = roads.length >= 2;
+  for (let slot = 0; slot < 8; slot++) {
+    if (!has(slot)) continue;
+    let other = (slot + 1) % 8;
+    // zwei Hälften derselben Kante: ein Weg dazwischen trennt, wenn er weiterführt
+    if (slot % 2 === 0) {
+      if (!(tile.edges[slot >> 1] === 2 && cutting)) join(slot, other);
+      continue;
+    }
+    // über die Ecke – und um Burgen am Rand herum, solange die Burg nicht durch die Mitte reicht
+    let skipped = false;
+    while (!has(other) && other !== slot) {
+      other = (other + 1) % 8;
+      skipped = true;
+    }
+    if (has(other) && other !== slot && !(skipped && tile.center === 1)) join(slot, other);
+  }
+  for (const id of new Set(group.filter((_, slot) => has(slot)))) {
+    list.push({ kind: 0, where: group.flatMap((g, slot) => (g === id && has(slot) ? [slot] : [])), central: false });
+  }
+  featureCache.set(tile, list);
+  return list;
+}
+
+/** Die halbe Kante, die auf dem Nachbarplättchen an diese halbe Kante grenzt. */
+const SLOT_MATE = [5, 4, 7, 6, 1, 0, 3, 2];
 
 /** Darf das Plättchen auf dieses Feld? Frei, mit Nachbar, und alle berührenden Kanten passen. */
 export function fitsAt(board: Board, cell: string, tile: Tile): boolean {
@@ -120,27 +180,32 @@ export interface Region {
   figures: string[];
 }
 
-/** Das Gebiet, zu dem eine Kantengruppe eines liegenden Plättchens gehört. */
-export function region(board: Board, figures: Figures, cell: string, group: number): Region {
+/** Das Gebiet, zu dem ein Stück Gelände (Nummer aus `features`) eines liegenden Plättchens gehört. */
+export function region(board: Board, figures: Figures, cell: string, feature: number): Region {
   const seen = new Set<string>();
-  const start = board.get(cell)!;
-  const result: Region = { terrain: start.edges[groups(start).indexOf(group)], cells: new Set(), open: false, towers: 0, figures: [] };
-  const stack: [string, number][] = [[cell, group]];
+  const kind = features(board.get(cell)!)[feature].kind;
+  const result: Region = { terrain: kind, cells: new Set(), open: false, towers: 0, figures: [] };
+  const stack: [string, number][] = [[cell, feature]];
   while (stack.length) {
-    const [here, g] = stack.pop()!;
-    if (seen.has(`${here}:${g}`)) continue;
-    seen.add(`${here}:${g}`);
+    const [here, index] = stack.pop()!;
+    if (seen.has(`${here}:${index}`)) continue;
+    seen.add(`${here}:${index}`);
     const tile = board.get(here)!;
-    if (!result.cells.has(here) && tile.extra === 'T' && result.terrain === 1) result.towers++;
+    const part = features(tile)[index];
+    if (part.central && tile.extra === 'T') result.towers++;
     result.cells.add(here);
-    if (figures.get(here)?.spot === g) result.figures.push(here);
-    const own = groups(tile);
-    for (let side = 0; side < 4; side++) {
-      if (own[side] !== g) continue;
+    if (figures.get(here)?.spot === index) result.figures.push(here);
+    for (const place of part.where) {
+      const side = kind === 0 ? place >> 1 : place;
+      const mate = kind === 0 ? SLOT_MATE[place] : (side + 2) % 4;
       const beside = next(here, side);
       const other = board.get(beside);
-      if (!other) result.open = true;
-      else stack.push([beside, groups(other)[(side + 2) % 4]]);
+      if (!other) {
+        result.open = true;
+        continue;
+      }
+      const match = features(other).findIndex((f) => f.kind === kind && f.where.includes(mate));
+      if (match >= 0) stack.push([beside, match]);
     }
   }
   return result;
@@ -164,21 +229,20 @@ export function worth(r: Region): number {
   return Math.floor(r.cells.size / 2);
 }
 
-/** Wo auf einem Plättchen eine Figur stehen kann: [Kantengruppe oder -1 = Kloster, Wertungsart, Kante oder -1 = Mitte]. */
-export type Spot = [group: number, kind: number, side: number];
+/**
+ * Wo auf einem Plättchen eine Figur stehen kann: [Nummer des Geländes oder -1 = Kloster, Wertungsart,
+ * Lage – bei Weg und Burg die Kanten, bei Wiese die halben Kanten, beim Kloster leer].
+ */
+export type Spot = [id: number, kind: number, where: number[]];
 
 /** Alle Stellen eines liegenden Plättchens, an denen noch keine Figur im selben Gebiet steht. */
 export function freeSpots(board: Board, figures: Figures, cell: string): Spot[] {
   const tile = board.get(cell)!;
-  const own = groups(tile);
   const spots: Spot[] = [];
-  if (tile.extra === 'K') spots.push([-1, CLOISTER, -1]);
-  for (const group of new Set(own)) {
-    if (region(board, figures, cell, group).figures.length) continue;
-    // Die Gruppe der Mitte steht in der Mitte – außer dort steht schon das Kloster
-    const side = group === 0 && tile.extra !== 'K' ? -1 : own.indexOf(group);
-    spots.push([group, tile.edges[own.indexOf(group)], side]);
-  }
+  if (tile.extra === 'K') spots.push([-1, CLOISTER, []]);
+  features(tile).forEach((part, index) => {
+    if (!region(board, figures, cell, index).figures.length) spots.push([index, part.kind, part.where]);
+  });
   return spots;
 }
 
@@ -203,8 +267,8 @@ export interface LastMove {
 export interface FlickenlandView {
   /** Liegende Plättchen: [x, y, sechs Zeichen] – Kanten oben, rechts, unten, links, Mitte, Zusatz. */
   board: [number, number, string][];
-  /** Figuren: [x, y, Platz, Kante oder -1 = Mitte]. */
-  figures: [number, number, string, number][];
+  /** Figuren: [x, y, Platz, Wertungsart, Lage wie bei `Spot`]. */
+  figures: [number, number, string, number, number[]][];
   hands: Record<string, string[]>;
   scores: Record<string, number>;
   figuresLeft: Record<string, number>;
@@ -381,10 +445,11 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   /** Nach dem Legen: geschlossene Burgen und Wege des Plättchens und rundum umbaute Klöster werten. */
   private settle(cell: string): Gain[] {
     const gains: Gain[] = [];
-    for (const group of new Set(groups(this.board.get(cell)!))) {
-      const r = region(this.board, this.figures, cell, group);
-      if (r.terrain !== 0 && !r.open) this.award(r, gains);
-    }
+    features(this.board.get(cell)!).forEach((part, index) => {
+      if (part.kind === 0) return;
+      const r = region(this.board, this.figures, cell, index);
+      if (!r.open) this.award(r, gains);
+    });
     const [x, y] = xy(cell);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -414,7 +479,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const whole = (value: unknown, min: number, max: number): number | null =>
       typeof value === 'number' && Number.isInteger(value) && value >= min && value < max ? value : null;
     const cell = typeof payload.cell === 'string' && /^-?\d{1,2},-?\d{1,2}$/.test(payload.cell) ? payload.cell : null;
-    const figure = payload.figure === undefined || payload.figure === null ? null : whole(payload.figure, -1, 4);
+    const figure = payload.figure === undefined || payload.figure === null ? null : whole(payload.figure, -1, 11);
     if (figure === null && payload.figure !== undefined && payload.figure !== null) return 'Dort kann keine Figur stehen.';
     return this.place(whole(payload.tile, 0, HAND), whole(payload.rotation, 0, 4), cell, figure);
   }
@@ -457,7 +522,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     let value = 0;
     const pretend: Figures = new Map(this.figures);
     if (spot !== null) pretend.set(cell, { seatId: seat.id, spot });
-    for (const group of new Set(groups(tile))) {
+    for (let group = 0; group < features(tile).length; group++) {
       const r = region(this.board, pretend, cell, group);
       const mine = r.figures.filter((c) => pretend.get(c)!.seatId === seat.id).length;
       const theirs = r.figures.length - mine;
@@ -500,9 +565,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     return {
       board: [...this.board].map(([cell, tile]) => [...xy(cell), codeOf(tile)] as [number, number, string]),
       figures: [...this.figures].map(([cell, f]) => {
-        const tile = this.board.get(cell)!;
-        const side = f.spot === -1 || (f.spot === 0 && tile.extra !== 'K') ? -1 : groups(tile).indexOf(f.spot);
-        return [...xy(cell), f.seatId, side] as [number, number, string, number];
+        const part = f.spot === -1 ? null : features(this.board.get(cell)!)[f.spot];
+        return [...xy(cell), f.seatId, part ? part.kind : CLOISTER, part ? part.where : []] as [number, number, string, number, number[]];
       }),
       hands: Object.fromEntries(this.seats.map((s) => [s.id, (this.hands.get(s.id) ?? []).map(codeOf)])),
       scores: record(this.scores, 0),
