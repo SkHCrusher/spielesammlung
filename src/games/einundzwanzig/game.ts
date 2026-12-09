@@ -40,12 +40,13 @@ export const SETTINGS: readonly SettingSpec[] = [
 ];
 
 /**
- * betting: alle setzen · turns: reihum ziehen · dealer: Geber deckt auf und zieht ·
+ * betting: alle setzen · insurance: Geber zeigt ein Ass, wer will, versichert sich ·
+ * turns: reihum ziehen · dealer: Geber deckt auf und zieht ·
  * result: abgerechnet – Karten und Ergebnis bleiben liegen, bis jemand die nächste Runde beginnt.
  */
-export type Stage = 'betting' | 'turns' | 'dealer' | 'result';
-export type HandStatus = 'playing' | 'stand' | 'bust' | 'blackjack';
-export type HandResult = 'win' | 'lose' | 'push' | 'blackjack';
+export type Stage = 'betting' | 'insurance' | 'turns' | 'dealer' | 'result';
+export type HandStatus = 'playing' | 'stand' | 'bust' | 'blackjack' | 'surrender';
+export type HandResult = 'win' | 'lose' | 'push' | 'blackjack' | 'surrender';
 
 interface Hand {
   cards: Card[];
@@ -57,6 +58,8 @@ interface Hand {
   result: HandResult | null;
   /** Ausgezahlte Chips (inkl. Einsatz), sobald abgerechnet. */
   payout: number;
+  /** Schon ausgezahlt (Blackjack gleich nach dem Austeilen) – beim Abrechnen nicht noch einmal. */
+  paid?: boolean;
 }
 
 interface Player {
@@ -66,12 +69,20 @@ interface Player {
   hands: Hand[];
   /** Gewinn/Verlust der letzten abgerechneten Runde. */
   lastNet: number | null;
+  /** Setzt diese Runde aus (z. B. offline, als gesetzt wurde). */
+  out: boolean;
+  /** Versicherung gegen einen Blackjack des Gebers: null = noch nicht entschieden, 0 = keine, sonst der Betrag. */
+  insurance: number | null;
+  /** Wie oft neues Startgeld geholt wurde (nur beim Alleinespielen). */
+  rebuys: number;
 }
+
+const newPlayer = (chips: number, rebuys = 0): Player => ({ chips, bet: null, hands: [], lastNet: null, out: false, insurance: null, rebuys });
 
 export interface LastAction {
   seq: number;
   seatId: string | null; // null = Geber
-  type: 'bet' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'reveal' | 'draw' | 'settle' | 'shuffle' | 'next';
+  type: 'bet' | 'rebuy' | 'sitout' | 'insure' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'surrender' | 'reveal' | 'draw' | 'settle' | 'shuffle' | 'next';
 }
 
 export interface EinundzwanzigView {
@@ -85,6 +96,12 @@ export interface EinundzwanzigView {
     chips: number;
     bet: number | null;
     broke: boolean;
+    /** Setzt diese Runde aus. */
+    out: boolean;
+    /** Versicherung dieser Runde (null = keine Angabe, 0 = abgelehnt). */
+    insurance: number | null;
+    /** Wie oft neues Startgeld geholt wurde. */
+    rebuys: number;
     lastNet: number | null;
     hands: {
       cards: Card[];
@@ -97,12 +114,14 @@ export interface EinundzwanzigView {
       payout: number;
     }[];
   }>;
+  /** Was der Geber in den letzten Runden hatte (älteste zuerst, höchstens 20). */
+  dealerHistory: { round: number; cards: Card[]; value: number; blackjack: boolean; bust: boolean }[];
   /** Wer gerade spielt (und welche Hand). */
   active: { seatId: string; hand: number } | null;
-  options: { hit: boolean; stand: boolean; double: boolean; split: boolean } | null;
+  options: { hit: boolean; stand: boolean; double: boolean; split: boolean; surrender: boolean } | null;
   /** ★ Tipp nach der Grundstrategie – nur für Menschen. */
   hint: Decision | null;
-  /** Plätze, die noch setzen müssen. */
+  /** Plätze, die noch setzen bzw. über die Versicherung entscheiden müssen. */
   waitingFor: string[];
   lastAction: LastAction | null;
   shoeLeft: number;
@@ -118,6 +137,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   private players = new Map<string, Player>();
   private dealer: Card[] = [];
   private holeRevealed = false;
+  private history: EinundzwanzigView['dealerHistory'] = [];
   private shoe: Card[] = [];
   /** Für Tests: diese Karten kommen als nächstes (vorne zuerst). */
   private stacked: Card[] = [];
@@ -137,9 +157,10 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   // ---- Ablauf --------------------------------------------------------------------------------
 
   protected onStart(): void {
-    this.players = new Map(this.seats.map((s) => [s.id, { chips: START_CHIPS, bet: null, hands: [], lastNet: null }]));
+    this.players = new Map(this.seats.map((s) => [s.id, newPlayer(START_CHIPS)]));
     this.shoe = freshShoe(this.random);
     this.dealer = [];
+    this.history = [];
     this.holeRevealed = false;
     this.round = 1;
     this.stage = 'betting';
@@ -168,16 +189,32 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   }
 
   protected override actingSeat(payload: Record<string, unknown>): Seat | undefined {
-    // Setzen und „Nächste Runde“ gehen für jeden eigenen Platz, nicht nur für den, der dran ist
-    if (this.phase === 'playing' && (this.stage === 'betting' || this.stage === 'result')) {
+    // Setzen, Versichern und „Nächste Runde“ gehen für jeden eigenen Platz, nicht nur für den, der dran ist
+    if (this.phase === 'playing' && (this.stage === 'betting' || this.stage === 'insurance' || this.stage === 'result')) {
       return this.seats.find((s) => s.id === payload.seatId);
     }
     return this.currentSeat();
   }
 
+  /**
+   * Geld setzt und Karten zieht nur, wem der Platz gehört: Ist jemand offline, dürfen die anderen nicht
+   * für ihn setzen, versichern oder spielen – nur aussetzen lassen, die Versicherung ablehnen oder die
+   * Hand halten, damit nichts hängt.
+   */
+  override canControl(clientId: string, connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
+    // Auch die eigene Hand spielt nur, wem der Platz gehört – für Abwesende geht höchstens „Halten“
+    const own = ['bet', 'rebuy', 'hit', 'double', 'split', 'surrender'];
+    if (own.includes(payload.type as string) || (payload.type === 'insure' && payload.take === true)) {
+      const seat = this.actingSeat(payload);
+      return !!seat && !seat.bot && seat.ownerId === clientId;
+    }
+    return super.canControl(clientId, connected, payload);
+  }
+
   override isBotTurn(): boolean {
     if (this.phase !== 'playing') return false;
     if (this.stage === 'dealer') return true;
+    if (this.stage === 'insurance') return false;
     if (this.stage === 'betting') return this.seats.some((s) => s.bot && this.needsBet(s.id));
     return super.isBotTurn();
   }
@@ -188,7 +225,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
 
   private needsBet(seatId: string): boolean {
     const p = this.player(seatId);
-    return p.bet === null && p.chips >= MIN_BET;
+    return p.bet === null && !p.out && p.chips >= MIN_BET;
   }
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
@@ -197,7 +234,20 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       const seat = this.actingSeat(payload);
       return seat ? this.bet(seat.id, payload.amount) : 'Diesen Platz gibt es nicht.';
     }
+    if (type === 'rebuy') {
+      const seat = this.actingSeat(payload);
+      return seat ? this.rebuy(seat.id) : 'Diesen Platz gibt es nicht.';
+    }
+    if (type === 'sitout') {
+      const seat = this.actingSeat(payload);
+      return seat ? this.sitOut(seat.id) : 'Diesen Platz gibt es nicht.';
+    }
+    if (type === 'insure') {
+      const seat = this.actingSeat(payload);
+      return seat ? this.insure(seat.id, payload.take === true) : 'Diesen Platz gibt es nicht.';
+    }
     if (type === 'next') return this.nextRound();
+    if (this.stage === 'insurance') return 'Erst entscheiden alle über die Versicherung.';
     if (this.stage === 'result') return 'Die Runde ist vorbei – weiter mit „Nächste Runde“.';
     if (this.stage !== 'turns') return this.stage === 'betting' ? 'Erst setzen alle ihren Einsatz.' : 'Der Geber ist dran.';
     switch (type) {
@@ -205,6 +255,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       case 'stand': return this.stand();
       case 'double': return this.double();
       case 'split': return this.split();
+      case 'surrender': return this.surrender();
       default: return 'Unbekannter Spielzug.';
     }
   }
@@ -224,12 +275,64 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     return null;
   }
 
+  /** Alleine spielen: Ist das Geld weg, gibt es neues Startgeld – so läuft derselbe Stand über Tage weiter. */
+  rebuy(seatId: string): ActionResult {
+    if (this.seats.length !== 1) return 'Neues Startgeld gibt es nur beim Alleinespielen.';
+    if (this.stage !== 'betting') return 'Das geht nur vor dem Setzen.';
+    const p = this.players.get(seatId);
+    if (!p) return 'Diesen Platz gibt es nicht.';
+    if (p.chips >= MIN_BET) return 'Du hast noch Geld.';
+    p.chips = START_CHIPS;
+    p.rebuys++;
+    this.note(seatId, 'rebuy');
+    return null;
+  }
+
+  /** Ein Platz setzt diese Runde aus (z. B. weil die Person offline ist) – die anderen spielen weiter. */
+  sitOut(seatId: string): ActionResult {
+    if (this.stage !== 'betting') return 'Gerade wird nicht gesetzt.';
+    const p = this.players.get(seatId);
+    if (!p) return 'Diesen Platz gibt es nicht.';
+    if (p.bet !== null) return 'Der Einsatz steht schon.';
+    if (!this.needsBet(seatId)) return null;
+    const others = this.seats.filter((s) => s.id !== seatId);
+    if (!others.some((s) => this.player(s.id).bet !== null || this.needsBet(s.id))) return 'Mindestens eine Person muss mitspielen.';
+    p.out = true;
+    this.note(seatId, 'sitout');
+    if (!this.seats.some((s) => this.needsBet(s.id))) this.deal();
+    return null;
+  }
+
+  private needsInsurance(seatId: string): boolean {
+    const p = this.player(seatId);
+    return this.stage === 'insurance' && p.bet !== null && p.insurance === null;
+  }
+
+  /** Der Geber zeigt ein Ass: für den halben Einsatz versichern (zahlt 2:1, wenn er Blackjack hat) – oder nicht. */
+  insure(seatId: string, take: boolean): ActionResult {
+    if (this.stage !== 'insurance') return 'Gerade gibt es nichts zu versichern.';
+    const p = this.players.get(seatId);
+    if (!p || p.bet === null) return 'Dieser Platz spielt nicht mit.';
+    if (p.insurance !== null) return 'Das ist schon entschieden.';
+    const price = p.bet / 2;
+    if (take && p.chips < price) return 'Dafür reicht dein Geld nicht.';
+    p.insurance = take ? price : 0;
+    if (take) p.chips -= price;
+    this.note(seatId, 'insure');
+    if (!this.seats.some((s) => this.needsInsurance(s.id))) this.peek();
+    return null;
+  }
+
   /** Nach dem Ergebnis: Tisch abräumen, neue Einsätze. */
   nextRound(): ActionResult {
     // Zwei Geräte tippen gleichzeitig auf „Nächste Runde“: das zweite ändert nichts mehr
     if (this.stage === 'betting') return null;
     if (this.stage !== 'result') return 'Die Runde läuft noch.';
-    for (const p of this.players.values()) p.hands = [];
+    for (const p of this.players.values()) {
+      p.hands = [];
+      p.out = false;
+      p.insurance = null;
+    }
     this.dealer = [];
     this.holeRevealed = false;
     this.round++;
@@ -265,12 +368,35 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       if (isBlackjack(hand.cards)) hand.status = 'blackjack';
     }
     this.note(null, 'deal');
-    // Geber schaut bei Ass oder Zehn unter die verdeckte Karte: Blackjack → Runde sofort vorbei.
-    if (cardValue(this.dealer[0]) >= 10 || rankOf(this.dealer[0]) === 'A') {
-      if (isBlackjack(this.dealer)) {
-        this.holeRevealed = true;
-        this.settle();
-        return;
+    for (const p of this.players.values()) p.insurance = null;
+    // Zeigt der Geber ein Ass, dürfen sich alle erst versichern. Computer tun das nie; wer es sich
+    // nicht leisten kann, wird nicht gefragt.
+    if (rankOf(this.dealer[0]) === 'A') {
+      this.stage = 'insurance';
+      for (const seat of inRound) {
+        const p = this.player(seat.id);
+        if (seat.bot || p.chips < p.bet! / 2) p.insurance = 0;
+      }
+      if (this.seats.some((s) => this.needsInsurance(s.id))) return;
+    }
+    this.peek();
+  }
+
+  /** Geber schaut bei Ass oder Zehn unter die verdeckte Karte: Blackjack → Runde sofort vorbei. */
+  private peek(): void {
+    if ((cardValue(this.dealer[0]) >= 10 || rankOf(this.dealer[0]) === 'A') && isBlackjack(this.dealer)) {
+      this.holeRevealed = true;
+      this.settle();
+      return;
+    }
+    // Kein Geber-Blackjack: Ein Blackjack der Spieler steht damit fest und wird sofort ausgezahlt (3:2)
+    for (const p of this.players.values()) {
+      for (const hand of p.hands) {
+        if (hand.status !== 'blackjack' || hand.fromSplit) continue;
+        hand.result = 'blackjack';
+        hand.payout = hand.bet + (hand.bet * 3) / 2;
+        hand.paid = true;
+        p.chips += hand.payout;
       }
     }
     this.stage = 'turns';
@@ -308,6 +434,22 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   private canSplit(hand: Hand, p: Player): boolean {
     return hand.cards.length === 2 && cardValue(hand.cards[0]) === cardValue(hand.cards[1]) &&
       p.hands.length < MAX_HANDS && p.chips >= hand.bet;
+  }
+
+  /** Aufgeben geht nur als allererste Entscheidung: mit den zwei ausgeteilten Karten, nicht nach dem Teilen. */
+  private canSurrender(hand: Hand): boolean {
+    return hand.cards.length === 2 && !hand.fromSplit;
+  }
+
+  /** Aufgeben: Die Hand ist vorbei, der halbe Einsatz kommt zurück. */
+  surrender(): ActionResult {
+    const hand = this.activeHand();
+    if (!hand) return 'Gerade ist keine Hand dran.';
+    if (!this.canSurrender(hand)) return 'Aufgeben geht nur gleich am Anfang, mit den ersten zwei Karten.';
+    hand.status = 'surrender';
+    this.note(this.currentSeat()!.id, 'surrender');
+    this.proceed();
+    return null;
   }
 
   hit(): ActionResult {
@@ -433,11 +575,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       }
       let staked = 0;
       let returned = 0;
+      let already = 0;
       for (const hand of p.hands) {
         const natural = hand.status === 'blackjack' && !hand.fromSplit;
         const total = handValue(hand.cards).total;
         let result: HandResult;
-        if (hand.status === 'bust') result = 'lose';
+        if (hand.status === 'surrender') result = 'surrender';
+        else if (hand.status === 'bust') result = 'lose';
         else if (natural) result = dealerBlackjack ? 'push' : 'blackjack';
         else if (dealerBlackjack) result = 'lose';
         else if (dealer > 21 || total > dealer) result = 'win';
@@ -447,18 +591,27 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
         hand.payout = result === 'blackjack' ? hand.bet + (hand.bet * 3) / 2
           : result === 'win' ? hand.bet * 2
           : result === 'push' ? hand.bet
+          : result === 'surrender' ? hand.bet / 2
           : 0;
         if (hand.status === 'playing') hand.status = 'stand';
         staked += hand.bet;
         returned += hand.payout;
+        if (hand.paid) already += hand.payout;
       }
-      p.chips += returned;
+      // Versicherung: zahlt 2:1, wenn der Geber Blackjack hat – sonst ist sie weg
+      const insured = p.insurance ?? 0;
+      staked += insured;
+      if (dealerBlackjack) returned += insured * 3;
+      p.chips += returned - already;
       p.lastNet = returned - staked;
       p.bet = null;
     }
+    this.history.push({ round: this.round, cards: [...this.dealer], value: dealer, blackjack: dealerBlackjack, bust: dealer > 21 });
+    if (this.history.length > 20) this.history.shift();
     this.note(null, 'settle');
     const rounds = this.settings.rounds ?? 0;
-    const anyoneCanBet = this.seats.some((s) => this.player(s.id).chips >= MIN_BET);
+    // Wer alleine spielt, kann sich neues Startgeld holen – dann ist bei 0 € nicht Schluss
+    const anyoneCanBet = this.seats.length === 1 || this.seats.some((s) => this.player(s.id).chips >= MIN_BET);
     if ((rounds > 0 && this.round >= rounds) || !anyoneCanBet) {
       this.stage = 'result';
       this.phase = 'finished';
@@ -483,12 +636,12 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     const rounds = this.settings.rounds ?? 0;
     // Beim Setzen ist noch nichts passiert: ein schon gelegter Einsatz geht zurück
     const chips = this.seats.map((s) => this.player(s.id).chips + (betting ? this.player(s.id).bet ?? 0 : 0));
-    if ((rounds > 0 && round > rounds) || !chips.some((c) => c >= MIN_BET)) return null;
-    const abandoned = this.stage === 'turns' || this.stage === 'dealer';
+    if ((rounds > 0 && round > rounds) || (this.seats.length > 1 && !chips.some((c) => c >= MIN_BET))) return null;
+    const abandoned = this.stage === 'insurance' || this.stage === 'turns' || this.stage === 'dealer';
     return {
       summary: `${chips.map(euro).join(' / ')} · Runde ${round}${rounds ? ` von ${rounds}` : ''}`
         + (abandoned ? ' (die begonnene Hand zählt als verloren)' : ''),
-      data: { v: 1, rounds, round, chips, shoe: [...this.shoe] },
+      data: { v: 1, rounds, round, chips, rebuys: this.seats.map((s) => this.player(s.id).rebuys), shoe: [...this.shoe] },
     };
   }
 
@@ -500,7 +653,9 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     // Geld: in halben Euro (Blackjack zahlt 3:2), nie negativ
     const money = (v: unknown): v is number =>
       typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e7 && Number.isInteger(v * 2);
-    if (!d.chips.every(money) || !d.chips.some((c) => c >= MIN_BET)) return false;
+    if (!d.chips.every(money) || (d.chips.length > 1 && !d.chips.some((c) => c >= MIN_BET))) return false;
+    const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 1e6;
+    const rebuys = Array.isArray(d.rebuys) && d.rebuys.length === d.chips.length && d.rebuys.every(count) ? (d.rebuys as number[]) : [];
     if (typeof d.round !== 'number' || !Number.isInteger(d.round) || d.round < 1 || d.round > 1e7) return false;
     const spec = this.settingSpecs.find((s) => s.id === 'rounds');
     if (typeof d.rounds !== 'number' || !spec?.options.some((o) => o.value === d.rounds)) return false;
@@ -517,7 +672,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
 
     this.settings.rounds = d.rounds;
     const chips = d.chips as number[];
-    this.players = new Map(this.seats.map((s, i) => [s.id, { chips: chips[i], bet: null, hands: [], lastNet: null }]));
+    this.players = new Map(this.seats.map((s, i) => [s.id, newPlayer(chips[i], rebuys[i] ?? 0)]));
     // Dieselben Karten, aber neu gemischt: aus einem Spielstand lässt sich keine Reihenfolge ablesen
     const shoe = [...(d.shoe as Card[])];
     for (let i = shoe.length - 1; i > 0; i--) {
@@ -527,6 +682,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     this.shoe = shoe;
     this.stacked = [];
     this.dealer = [];
+    this.history = [];
     this.holeRevealed = false;
     this.round = d.round;
     this.stage = 'betting';
@@ -551,7 +707,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     let options: EinundzwanzigView['options'] = null;
     if (seat && hand) {
       const p = this.player(seat.id);
-      options = { hit: true, stand: true, double: this.canDouble(hand, p), split: this.canSplit(hand, p) };
+      options = { hit: true, stand: true, double: this.canDouble(hand, p), split: this.canSplit(hand, p), surrender: this.canSurrender(hand) };
     }
     return {
       stage: playing ? this.stage : null,
@@ -568,11 +724,14 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
         bust: dealerValue.total > 21,
       },
       players: Object.fromEntries(this.seats.map((s) => {
-        const p = this.players.get(s.id) ?? { chips: START_CHIPS, bet: null, hands: [], lastNet: null };
+        const p = this.players.get(s.id) ?? newPlayer(START_CHIPS);
         return [s.id, {
           chips: p.chips,
           bet: p.bet,
           broke: playing && this.stage === 'betting' && p.bet === null && p.chips < MIN_BET,
+          out: p.out,
+          rebuys: p.rebuys,
+          insurance: p.insurance,
           lastNet: p.lastNet,
           hands: p.hands.map((h) => {
             const v = handValue(h.cards);
@@ -580,10 +739,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
           }),
         }];
       })),
+      dealerHistory: this.history,
       active: seat && hand ? { seatId: seat.id, hand: this.player(seat.id).hands.indexOf(hand) } : null,
       options,
       hint: seat && !seat.bot ? this.advice(seat.id) : null,
-      waitingFor: playing && this.stage === 'betting' ? this.seats.filter((s) => this.needsBet(s.id)).map((s) => s.id) : [],
+      waitingFor: !playing ? []
+        : this.stage === 'betting' ? this.seats.filter((s) => this.needsBet(s.id)).map((s) => s.id)
+        : this.stage === 'insurance' ? this.seats.filter((s) => this.needsInsurance(s.id)).map((s) => s.id) : [],
       lastAction: this.lastAction,
       shoeLeft: this.shoe.length,
       ranking: this.phase === 'finished'

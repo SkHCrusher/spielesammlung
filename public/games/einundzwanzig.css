@@ -40,6 +40,19 @@
 .ez-dealer-head { display: flex; align-items: center; gap: 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .14em; color: rgba(255, 255, 255, .75); font-weight: 700; }
 .ez-dealer-head .ez-value b { letter-spacing: 0; font-size: .95rem; }
 
+.ez-hist-toggle {
+  appearance: none; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .25); color: rgba(255, 255, 255, .8);
+  font: inherit; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700;
+  padding: 4px 9px; border-radius: 999px; cursor: pointer; min-height: 26px;
+}
+.ez-hist-toggle[aria-expanded="true"] { background: rgba(242, 193, 78, .22); border-color: rgba(242, 193, 78, .6); color: var(--ez-gold); }
+.ez-history { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 100%; }
+.ez-history li { min-width: 26px; padding: 2px 6px; border-radius: 999px; background: rgba(0, 0, 0, .35); font-size: .75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.ez-history li.bj { color: var(--ez-gold); }
+.ez-history li.bust { color: #ff9aa9; text-decoration: line-through; }
+.ez-history li:last-child { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.ez-hold { margin-left: 8px; padding: 0; font-size: .8rem; font-weight: 400; white-space: nowrap; }
+
 .ez-banner {
   display: grid; justify-items: center; gap: 2px; margin: 12px auto 12px; padding: 8px 16px;
   width: fit-content; max-width: 100%; border-radius: 999px; text-align: center;
@@ -60,9 +73,10 @@
 }
 .ez-card + .ez-card { margin-left: calc(var(--w) * -.38); }
 .ez-card.red { color: #c8213d; }
-.ez-corner { position: absolute; top: 4px; left: 5px; font-size: .8rem; line-height: .95; text-align: center; }
-.ez-corner.br { top: auto; left: auto; bottom: 4px; right: 5px; transform: rotate(180deg); }
-.ez-pip { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.55rem; }
+/* Ecke: Wert und kleine Farbe – bleibt auch unter der nächsten Karte sichtbar; groß die Farbe unten rechts */
+.ez-corner { position: absolute; top: 8%; left: 9%; display: grid; justify-items: center; gap: 1px; font-size: calc(var(--w) * .34); line-height: .9; letter-spacing: -.04em; }
+.ez-suit { width: calc(var(--w) * .26); height: calc(var(--w) * .26); fill: currentColor; }
+.ez-pip { position: absolute; right: 9%; bottom: 8%; width: calc(var(--w) * .5); height: calc(var(--w) * .5); fill: currentColor; }
 .ez-card.back {
   background:
     repeating-linear-gradient(45deg, rgba(242, 193, 78, .28) 0 2px, transparent 2px 9px),
@@ -157,7 +171,7 @@
 .ez-result.win, .ez-result.blackjack { background: #2f9e62; color: #fff; }
 .ez-result.blackjack { background: linear-gradient(90deg, #f2c14e, #ff9f5a); color: #2a1f04; }
 .ez-result.push { background: rgba(255, 255, 255, .2); }
-.ez-result.lose { background: rgba(0, 0, 0, .4); color: #ff9aa9; }
+.ez-result.lose, .ez-result.surrender { background: rgba(0, 0, 0, .4); color: #ff9aa9; }
 .ez-hand.lose .ez-cards { opacity: .65; }
 @keyframes ez-pop { from { transform: scale(.4); opacity: 0; } }
 
@@ -170,6 +184,12 @@
 }
 .ez-wait { margin: 0; text-align: center; color: var(--muted); }
 .ez-show-result { justify-self: center; margin-top: 8px; }
+.ez-waitbar { display: grid; gap: 8px; justify-items: center; }
+.ez-away { min-height: 44px; padding: 6px 14px; font-size: .9rem; }
+/* Versicherung: Erklärung über die ganze Breite, darunter Nein/Ja */
+.ez-insbar { display: grid; gap: 8px; }
+.ez-insbar .ez-turn-head { flex-wrap: wrap; }
+.ez-insbar .ez-turn-stake { flex-basis: 100%; white-space: normal; font-size: .82rem; }
 /* Guthaben der Person, die gerade setzt oder dran ist */
 .ez-purse { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ez-purse b { color: var(--ez-gold); font-weight: 800; }
@@ -182,10 +202,11 @@
 .ez-bet-who { display: grid; gap: 1px; min-width: 0; }
 .ez-bet-who .ez-purse { font-size: .8rem; color: var(--muted); }
 /* Knopfbeschriftung passt sich der Leistenbreite an, damit „Verdoppeln“ nie herausragt */
-.ez-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; container-type: inline-size; }
+.ez-actions { display: grid; grid-template-columns: 1fr 1fr 1.45fr 1fr 1.25fr; gap: 5px; container-type: inline-size; }
+.ez-actions > * { min-width: 0; }
 .ez-action {
   position: relative; min-width: 0; min-height: 52px; padding: 6px 2px;
-  font-size: clamp(.68rem, 4cqi, .95rem); white-space: nowrap; line-height: 1.15; overflow: visible;
+  font-size: clamp(.64rem, 3.5cqi, .95rem); white-space: nowrap; line-height: 1.15; overflow: visible;
 }
 .ez-action.hit { background: linear-gradient(180deg, #ffe08a, #f2c14e); color: #2a1f04; border-color: transparent; }
 .ez-action.tip { box-shadow: 0 0 0 2px var(--ez-gold), 0 0 16px rgba(242, 193, 78, .45); }
@@ -226,6 +247,24 @@
 .ez-foot { margin: 0; text-align: center; font-size: .82rem; color: var(--muted); }
 
 /* Sehr schmale Handys */
+/* Handy hochkant mit mehreren am Tisch: kleine Karten, Wert und Einsatz neben der Hand – alle Plätze auf einen Blick */
+@media (max-width: 560px) and (orientation: portrait) {
+  .ez-layout.many .ez-table { gap: 8px; }
+  .ez-layout.many .ez-dealer { gap: 4px; padding-top: 0; }
+  .ez-layout.many .ez-dealer .ez-card { --w: 44px; }
+  .ez-layout.many .ez-cards { min-height: 0; }
+  .ez-layout.many .ez-banner { padding: 5px 14px; }
+  .ez-layout.many .ez-spots { gap: 6px; }
+  .ez-layout.many .ez-spot { padding: 6px 10px; border-radius: 14px; }
+  .ez-layout.many .ez-spot-body { margin-top: 4px; }
+  .ez-layout.many .ez-spots .ez-card { --w: 36px; border-radius: 5px; }
+  .ez-layout.many .ez-hand { display: flex; align-items: center; gap: 8px; padding: 3px; }
+  .ez-layout.many .ez-hand-meta { gap: 4px 6px; }
+  .ez-layout.many .ez-betspot { min-height: 56px; padding: 6px 12px; }
+  .ez-layout.many .ez-resultbar { gap: 6px; }
+  .ez-layout.many .ez-resultbar .btn { min-height: 48px; padding-block: 8px; }
+}
+
 @media (max-width: 360px) {
   .ez-card { --w: 44px; }
   .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 36px; }
@@ -254,9 +293,10 @@
   body[data-game="einundzwanzig"][data-view="play"] main { padding-bottom: 8px; }
   .ez-layout {
     position: relative; max-width: none;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "dealer spots" "banner spots" "foot spots" "controls controls";
+    /* oben Geber und Ansage, darunter alle Plätze nebeneinander – in der Reihenfolge, in der sie am Tisch sitzen */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "dealer banner" "spots spots" "foot foot" "controls controls";
     gap: 6px 12px; padding: 10px 12px;
     /* Höhe: Bildschirm minus Kopfzeile und Abstände */
     height: calc(100dvh - 64px - env(safe-area-inset-top));
@@ -269,14 +309,24 @@
   }
   /* Der Filz liegt jetzt auf dem ganzen Layout; die Tisch-Hülle gibt ihre Teile ans Raster ab */
   .ez-table { display: contents; }
-  .ez-dealer { grid-area: dealer; padding-top: 2px; gap: 4px; }
-  .ez-banner { grid-area: banner; margin: 0 auto; padding: 5px 12px; }
+  .ez-dealer { grid-area: dealer; padding-top: 0; gap: 8px; grid-auto-flow: column; justify-content: center; align-items: center; }
+  .ez-banner { grid-area: banner; margin: 0 auto; padding: 5px 12px; align-self: center; }
   .ez-banner-sub { font-size: .72rem; }
   .ez-spots {
-    grid-area: spots; align-content: start; overflow-y: auto; overscroll-behavior: contain;
-    padding: 2px 2px 2px 0; border-radius: 16px; gap: 6px;
+    grid-area: spots; display: flex; align-items: stretch; justify-content: safe center;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
+    padding: 2px; border-radius: 16px; gap: 6px;
   }
-  .ez-spot { padding: 6px 8px 8px; }
+  .ez-spot { flex: 1 1 0; min-width: 150px; max-width: 260px; padding: 5px 8px 6px; overflow: hidden; }
+  .ez-spot-head { gap: 5px; }
+  .ez-spot-head .avatar { width: 22px; height: 22px; font-size: .72rem; }
+  .ez-spot-head .ez-name { font-size: .88rem; }
+  .ez-spot-head .ez-tag { font-size: .68rem; padding: 2px 6px; }
+  .ez-spot-body { margin-top: 4px; gap: 8px; }
+  /* Wert und Einsatz neben der Hand statt darunter – spart die Höhe */
+  .ez-hand { display: flex; align-items: center; gap: 6px; padding: 2px; }
+  .ez-hand-meta { display: grid; gap: 3px; justify-items: start; font-size: .74rem; }
+  .ez-betspot { min-width: 70px; min-height: 52px; padding: 4px 10px; }
   .ez-hands { margin-top: 4px; }
   .ez-card { --w: 40px; }
   .ez-hands:has(.ez-hand + .ez-hand) .ez-card { --w: 34px; }
@@ -305,14 +355,16 @@
   .ez-bet-actions .btn { min-height: 44px; padding: 6px 12px; }
   .ez-resultbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .ez-resultbar .btn { min-height: 44px; padding: 6px 18px; }
-  .ez-foot { grid-area: foot; font-size: .72rem; align-self: end; }
+  .ez-foot { grid-area: foot; font-size: .68rem; line-height: 1.2; align-self: end; }
+  .ez-insbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .ez-show-result { margin-top: 4px; }
 }
 /* Sehr flach (z. B. iPhone SE quer): linke Spalte enger, damit Geber, Ansage und Fußzeile übereinander passen */
 @media (orientation: landscape) and (max-height: 380px) and (min-width: 560px) {
   .ez-layout { padding: 8px 10px; gap: 4px 10px; }
   .ez-dealer { gap: 2px; }
-  .ez-dealer .ez-card { --w: 38px; }
+  .ez-dealer .ez-card { --w: 34px; }
+  .ez-card { --w: 34px; }
   .ez-banner { padding: 3px 10px; }
   .ez-banner-main .avatar { width: 22px; height: 22px; }
   .ez-foot { font-size: .68rem; line-height: 1.25; }
