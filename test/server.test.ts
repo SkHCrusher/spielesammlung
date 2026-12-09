@@ -131,6 +131,12 @@ describe('HTTP', () => {
 });
 
 describe('Spieleregal', () => {
+  test('/api/version nennt die laufende Version, ohne Zwischenspeicher', async () => {
+    const response = await fetch(`${url}/api/version`);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { build: 'test-build' });
+  });
+
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
     assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland']);
