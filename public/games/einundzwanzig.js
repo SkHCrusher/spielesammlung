@@ -14,11 +14,14 @@
       <dt>Karte</dt><dd>Noch eine Karte nehmen. Über 21 hast du verloren („überkauft“).</dd>
       <dt>Halten</dt><dd>Keine Karte mehr – der Nächste ist dran.</dd>
       <dt>Verdoppeln</dt><dd>Nur mit den ersten zwei Karten: Einsatz verdoppeln, genau eine Karte bekommen.</dd>
+      <dt>Aufgeben</dt><dd>Nur als allererste Entscheidung: Die Hand ist vorbei, du bekommst den halben Einsatz zurück.</dd>
       <dt>Teilen</dt><dd>Zwei gleichwertige Karten (z. B. 8 und 8) auf zwei Hände aufteilen, mit gleichem Einsatz für die zweite. Bis zu vier Hände. Geteilte Asse bekommen nur je eine Karte.</dd>
     </dl>
     <ul>
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
+      <li><b>Versicherung:</b> Zeigt der Geber ein Ass, darfst du dich für den halben Einsatz versichern. Hat er Blackjack, zahlt die Versicherung 2:1 – sonst ist sie weg und die Runde läuft normal weiter.</li>
+      <li><b>Offline:</b> Für jemanden, der gerade nicht verbunden ist, kann niemand setzen oder versichern – die anderen können die Person nur eine Runde aussetzen lassen.</li>
       <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben liegen, bis jemand „Nächste Runde“ wählt – erst dann wird neu gesetzt.</li>
       <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
       <li><b>Karten:</b> Gespielt wird mit 6 Decks (312 Karten). Gezogene Karten bleiben draußen, bis weniger als 78 übrig sind – erst dann wird neu gemischt.</li>
@@ -47,8 +50,9 @@
     { type: 'stand', label: 'Halten' },
     { type: 'double', label: 'Verdoppeln' },
     { type: 'split', label: 'Teilen' },
+    { type: 'surrender', label: 'Aufgeben' },
   ];
-  const ACTION_TEXT = { double: 'verdoppelt', split: 'teilt' };
+  const ACTION_TEXT = { double: 'verdoppelt', split: 'teilt', surrender: 'gibt auf', sitout: 'setzt diese Runde aus' };
   const CHIPS = [1, 2, 5, 10];
 
   const $ = (id) => document.getElementById(id);
@@ -97,6 +101,17 @@
   /** Darf dieses Gerät für den Platz handeln? (eigener Platz oder Besitzer offline – wie der Server) */
   const mine = (seat) => !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
 
+  /** Gehört der Platz diesem Gerät? Geld setzt nur, wem der Platz gehört – auch wenn jemand offline ist. */
+  const own = (seat) => !!seat && !seat.bot && seat.ownerId === app.clientId;
+  /** Kartenfarben selbst gezeichnet – Schriftzeichen sehen je nach Gerät sehr unterschiedlich aus. */
+  const SUITS = {
+    '♥': '<path d="M12 21C5.5 15.5 2 12 2 8.2a5 5 0 0 1 10-1.6A5 5 0 0 1 22 8.2C22 12 18.5 15.5 12 21z"/>',
+    '♦': '<path d="M12 2l7.5 10L12 22 4.5 12z"/>',
+    '♠': '<path d="M12 2C8.5 6.5 3 9.5 3 14.2a4.4 4.4 0 0 0 7.9 2.7C10.7 19.3 10 20.8 8.4 22h7.2c-1.6-1.2-2.3-2.7-2.5-5.1A4.4 4.4 0 0 0 21 14.2C21 9.5 15.500 6.5 12 2z"/>',
+    '♣': '<circle cx="12" cy="6.8" r="4.6"/><circle cx="6.4" cy="14" r="4.6"/><circle cx="17.600" cy="14" r="4.6"/><path d="M12 9.500l2.200 4-1.100 0c.1 3.700.9 6.600 2.500 8.500H8.400c1.600-1.900 2.400-4.800 2.500-8.500l-1.100 0z"/>',
+  };
+  const suitSvg = (suit, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${SUITS[suit] ?? ''}</svg>`;
+
   /** Eine Karte; neue fliegen herein, eine eben aufgedeckte dreht sich um (flipped). */
   function cardHtml(card, key, order, flipped) {
     const fresh = !seen.has(key);
@@ -105,7 +120,7 @@
     const rank = card.slice(0, -1);
     const suit = card.slice(-1);
     return `<span class="ez-card ${isRed(card) ? 'red' : ''}${anim}" aria-label="${rank} ${suit}">
-      <span class="ez-corner">${rank}<br>${suit}</span><span class="ez-pip">${suit}</span><span class="ez-corner br">${rank}<br>${suit}</span></span>`;
+      <span class="ez-corner">${rank}${suitSvg(suit, 'ez-suit')}</span>${suitSvg(suit, 'ez-pip')}</span>`;
   }
 
   /** Karten zeichnen und merken, welche neu sind. */
@@ -120,12 +135,14 @@
   function resultBadge(hand) {
     if (!hand.result) return '';
     const net = hand.payout - hand.bet;
-    const text = hand.result === 'blackjack' ? `Blackjack ${signed(net)}` : hand.result === 'push' ? 'Unentschieden' : signed(net);
+    const text = hand.result === 'blackjack' ? `Blackjack ${signed(net)}` : hand.result === 'push' ? 'Unentschieden'
+      : hand.result === 'surrender' ? `Aufgegeben ${signed(net)}` : signed(net);
     return `<span class="ez-result ${hand.result}">${text}</span>`;
   }
 
   function valueBadge(hand) {
     if (hand.status === 'blackjack' && !hand.result) return '<span class="ez-value bj">Blackjack!</span>';
+    if (hand.status === 'surrender' && !hand.result) return `<span class="ez-value bust">${hand.value} · aufgegeben</span>`;
     if (hand.status === 'bust') return `<span class="ez-value bust">${hand.value} · überkauft</span>`;
     return `<span class="ez-value">${hand.soft && hand.value < 21 ? `${hand.value - 10}/${hand.value}` : hand.value}</span>`;
   }
@@ -146,6 +163,8 @@
       : d.bust ? `<b class="bust">${d.value} · überkauft</b>`
       : `<b>${d.value}</b>`;
 
+    // Mehrere am Tisch: auf dem Handy rücken die Plätze zusammen, damit alle Hände ohne Scrollen zu sehen sind
+    document.querySelector('.ez-layout').classList.toggle('many', game.seats.length > 1);
     // Plätze
     $('ez-spots').innerHTML = game.seats.map((seat) => {
       const p = game.players[seat.id];
@@ -163,9 +182,13 @@
       }
       if (game.stage === 'betting') {
         status = p.broke ? '<span class="ez-tag out">pleite · setzt aus</span>'
+          : p.out ? '<span class="ez-tag out">setzt aus</span>'
           : waiting ? '<span class="ez-tag">setzt …</span>'
           : '<span class="ez-tag set">✓ gesetzt</span>';
       }
+      if (game.stage === 'insurance' && p.hands.length) {
+        status = waiting ? '<span class="ez-tag">Versichern?</span>' : p.insurance > 0 ? '<span class="ez-tag set">versichert</span>' : '';
+      } else if (p.insurance > 0 && p.hands.length) status = `<span class="ez-tag set">versichert ${euro(p.insurance)}</span>`;
       // Runde abgerechnet: Gewinn/Verlust der Runde steht am Platz
       if (shownResult() && p.lastNet !== null && p.hands.length) {
         status = `<span class="ez-tag net ${p.lastNet > 0 ? 'win' : p.lastNet < 0 ? 'lose' : ''}">${signed(p.lastNet)}</span>`;
@@ -223,6 +246,9 @@
       sub = `${roundText()} ist vorbei`;
     } else if (game.stage === 'betting') {
       main = 'Einsätze bitte';
+    } else if (game.stage === 'insurance') {
+      main = 'Geber zeigt ein Ass';
+      sub = 'Versichern gegen Blackjack?';
     } else if (game.stage === 'turns' && game.active) {
       const seat = app.seat(game.active.seatId);
       const hands = game.players[seat.id].hands.length;
@@ -239,7 +265,16 @@
   /** Erster Platz, für den dieses Gerät gerade setzen kann. */
   function bettingSeat() {
     if (game.stage !== 'betting') return null;
-    return game.waitingFor.map((id) => app.seat(id)).find(mine) ?? null;
+    return game.waitingFor.map((id) => app.seat(id)).find(own) ?? null;
+  }
+
+  /** „Warte auf …“ – und für alle, die offline sind, ein Knopf, damit die Runde nicht hängt. */
+  function waitHtml(attr, label) {
+    const seats = game.waitingFor.map((id) => app.seat(id));
+    const names = seats.map((s) => esc(s.name));
+    const away = seats.filter((s) => !s.bot && !s.ownerConnected);
+    return `<div class="ez-waitbar"><p class="ez-wait">${names.length ? `Warte auf ${names.join(', ')} …` : 'Gleich geht es weiter …'}</p>
+      ${away.map((s) => `<button class="btn ghost ez-away" type="button" ${attr}="${s.id}">${esc(s.name)} ist offline – ${label}</button>`).join('')}</div>`;
   }
 
   /** Einsatz in Arbeit: zuletzt gesetzt oder 5 €, höchstens das Guthaben. */
@@ -273,8 +308,7 @@
     if (game.stage === 'betting') {
       const seat = bettingSeat();
       if (!seat) {
-        const names = game.waitingFor.map((id) => esc(app.seatName(id)));
-        el.innerHTML = `<p class="ez-wait">${names.length ? `Warte auf ${names.join(', ')} …` : 'Gleich wird ausgeteilt …'}</p>`;
+        el.innerHTML = waitHtml('data-sitout', 'aussetzen lassen');
         return;
       }
       const p = game.players[seat.id];
@@ -292,6 +326,22 @@
             <button class="btn primary" type="button" data-bet ${draft < game.minBet ? 'disabled' : ''}>Setzen</button>
           </div>
         </div>`;
+      return;
+    }
+    if (game.stage === 'insurance') {
+      const seat = game.waitingFor.map((id) => app.seat(id)).find(own);
+      if (!seat) {
+        el.innerHTML = waitHtml('data-noins', 'ohne Versicherung weiter');
+        return;
+      }
+      const p = game.players[seat.id];
+      el.innerHTML = `<div class="ez-insbar" style="--c:${app.seatColor(seat.id)}">
+        <div class="ez-turn-head">${app.avatar(seat, 'sm')}<b class="ez-turn-name">${esc(seat.name)}</b>${purse(p.chips)}
+          <span class="ez-turn-stake">Der Geber zeigt ein Ass. Die Versicherung kostet ${euro(p.bet / 2)} und zahlt 2:1, wenn er Blackjack hat.</span></div>
+        <div class="ez-bet-actions">
+          <button class="btn ghost" type="button" data-insure="${seat.id}" data-take="0">Nein danke</button>
+          <button class="btn primary" type="button" data-insure="${seat.id}" data-take="1">Versichern (${euro(p.bet / 2)})</button>
+        </div></div>`;
       return;
     }
     if (game.stage === 'turns' && game.active && app.canAct()) {
@@ -392,6 +442,9 @@
         if (target.dataset.add) dropFor = { seatId, value: Number(target.dataset.add) };
         return draw();
       }
+      if (target.dataset.sitout) return app.move('sitout', { seatId: target.dataset.sitout });
+      if (target.dataset.noins) return app.move('insure', { seatId: target.dataset.noins, take: false });
+      if (target.dataset.insure) return app.move('insure', { seatId: target.dataset.insure, take: target.dataset.take === '1' });
       if (target.dataset.move) return app.move(target.dataset.move);
       if (target.dataset.next) return app.move('next', { seatId: target.dataset.next });
       if (target.hasAttribute('data-end')) {
@@ -446,7 +499,7 @@
         const spot = document.querySelector(`.ez-spot[data-seat="${scrollToSpot}"]`);
         scrollToSpot = null;
         // Platz mittig zwischen Kopfzeile und Bedienleiste
-        spot?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        spot?.scrollIntoView({ block: 'center', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
     },
 

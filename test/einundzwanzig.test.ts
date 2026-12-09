@@ -18,7 +18,12 @@ function startedGame(names = ['Anna'], { rounds = 10, bots = 0 } = {}) {
 
 const view = (game: EinundzwanzigGame) => game.view(ONLINE);
 const seatId = (game: EinundzwanzigGame, i = 0) => game.seats[i].id;
-const bet = (game: EinundzwanzigGame, i: number, amount: number) => game.move('bet', { seatId: seatId(game, i), amount });
+/** Setzen; zeigt der Geber danach ein Ass, lehnen hier alle die Versicherung ab (eigene Tests dafür weiter unten). */
+function bet(game: EinundzwanzigGame, i: number, amount: number, { insurance = false } = {}) {
+  const result = game.move('bet', { seatId: seatId(game, i), amount });
+  if (!insurance && view(game).stage === 'insurance') for (const id of view(game).waitingFor) assert.equal(game.move('insure', { seatId: id, take: false }), null);
+  return result;
+}
 
 /** Runde mit einer Person: Karten in Ausgabereihenfolge Spieler, Geber, Spieler, Geber, danach Nachzieher. */
 function dealOne(game: EinundzwanzigGame, cards: string[], amount = 10) {
@@ -98,8 +103,10 @@ describe('Einundzwanzig: Ablauf', () => {
     // Ben (dev-b) darf für sich setzen, auch wenn Anna noch nicht gesetzt hat
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 1) }), true);
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 0) }), false);
-    // Ist Anna offline, darf Ben für sie setzen, damit nichts hängt
-    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { seatId: seatId(game, 0) }), true);
+    // Ist Anna offline, darf Ben trotzdem nicht für sie setzen – nur aussetzen lassen
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'bet', seatId: seatId(game, 0) }), false);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'sitout', seatId: seatId(game, 0) }), true);
+    assert.equal(game.canControl('dev-b', ONLINE, { type: 'sitout', seatId: seatId(game, 0) }), false);
     assert.match(bet(game, 0, 2) ?? '', /mindestens 3 €/);
     assert.match(bet(game, 0, 500) ?? '', /So viel Geld/);
     assert.match(bet(game, 1, 4.5) ?? '', /ganzen Euro/);
@@ -121,7 +128,7 @@ describe('Einundzwanzig: Ablauf', () => {
     assert.equal(v.dealer.value, 7);
     assert.deepEqual(v.players[seatId(game)].hands[0].cards, ['10♠', '6♦']);
     assert.deepEqual(v.active, { seatId: seatId(game), hand: 0 });
-    assert.deepEqual(v.options, { hit: true, stand: true, double: true, split: false });
+    assert.deepEqual(v.options, { hit: true, stand: true, double: true, split: false, surrender: true });
     assert.equal(v.hint, 'hit');
     assert.equal(v.currentSeatId, seatId(game));
   });
@@ -571,6 +578,126 @@ describe('Einundzwanzig: Spielstand', () => {
   });
 });
 
+describe('Einundzwanzig: Aufgeben, Versicherung, Aussetzen', () => {
+  const chips = (game: EinundzwanzigGame, i = 0) => view(game).players[seatId(game, i)].chips;
+  const insure = (game: EinundzwanzigGame, i: number, take: boolean) => game.move('insure', { seatId: seatId(game, i), take });
+
+  test('Aufgeben: nur als erste Entscheidung, der halbe Einsatz kommt zurück', () => {
+    const game = startedGame();
+    dealOne(game, ['10♠', '10♥', '6♦', '7♣']); // Anna 16 gegen 10
+    assert.equal(view(game).options?.surrender, true);
+    assert.equal(game.move('surrender', {}), null);
+    assert.equal(view(game).players[seatId(game)].hands[0].status, 'surrender');
+    runDealer(game);
+    const p = view(game).players[seatId(game)];
+    assert.equal(p.hands[0].result, 'surrender');
+    assert.equal(p.lastNet, -5);
+    assert.equal(p.chips, START_CHIPS - 5);
+    // Nach einer Karte geht es nicht mehr
+    assert.equal(next(game), null);
+    dealOne(game, ['5♠', '10♥', '4♦', '7♣', '2♣']);
+    assert.equal(game.move('hit', {}), null);
+    assert.equal(view(game).options?.surrender, false);
+    assert.match(game.move('surrender', {}) ?? '', /nur gleich am Anfang/);
+  });
+
+  test('Aufgeben geht nicht nach dem Teilen', () => {
+    const game = startedGame();
+    dealOne(game, ['8♠', '10♥', '8♦', '7♣', '3♣', '4♣']);
+    assert.equal(game.move('split', {}), null);
+    assert.equal(view(game).options?.surrender, false);
+    assert.match(game.move('surrender', {}) ?? '', /nur gleich am Anfang/);
+  });
+
+  test('Versicherung: Geber zeigt ein Ass – wer versichert, bekommt bei Geber-Blackjack 2:1', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.stackShoe(['10♠', '9♠', 'A♥', '8♦', '9♦', 'K♣']); // Anna 18, Ben 18, Geber Ass + König
+    assert.equal(bet(game, 0, 10, { insurance: true }), null);
+    assert.equal(bet(game, 1, 10, { insurance: true }), null);
+    let v = view(game);
+    assert.equal(v.stage, 'insurance');
+    assert.deepEqual(v.waitingFor, [seatId(game, 0), seatId(game, 1)]);
+    assert.deepEqual(v.dealer.cards, ['A♥', null], 'die zweite Karte bleibt verdeckt');
+    assert.match(game.move('hit', {}) ?? '', /Versicherung/);
+    // Nur wem der Platz gehört, darf versichern; ablehnen dürfen andere, wenn die Person offline ist
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'insure', seatId: seatId(game, 0), take: true }), false);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'insure', seatId: seatId(game, 0), take: false }), true);
+    assert.equal(game.canControl('dev-b', ONLINE, { type: 'insure', seatId: seatId(game, 0), take: false }), false);
+    assert.equal(insure(game, 0, true), null);
+    assert.equal(chips(game, 0), START_CHIPS - 15);
+    assert.match(insure(game, 0, false) ?? '', /schon entschieden/);
+    assert.deepEqual(view(game).waitingFor, [seatId(game, 1)]);
+    assert.equal(insure(game, 1, false), null);
+    v = view(game);
+    assert.equal(v.stage, 'result');
+    assert.equal(v.dealer.blackjack, true);
+    // Anna: Einsatz weg, Versicherung 5 € zahlt 10 € → plus/minus null. Ben verliert 10 €.
+    assert.equal(v.players[seatId(game, 0)].lastNet, 0);
+    assert.equal(chips(game, 0), START_CHIPS);
+    assert.equal(v.players[seatId(game, 1)].lastNet, -10);
+  });
+
+  test('Versicherung ohne Geber-Blackjack ist verloren; danach geht die Runde normal weiter', () => {
+    const game = startedGame();
+    game.stackShoe(['10♠', 'A♥', '9♦', '6♣', '10♦']); // Anna 19, Geber Ass + 6, zieht 10 → 17
+    assert.equal(bet(game, 0, 10, { insurance: true }), null);
+    assert.equal(view(game).stage, 'insurance');
+    assert.equal(insure(game, 0, true), null);
+    assert.equal(view(game).stage, 'turns');
+    assert.equal(view(game).players[seatId(game)].insurance, 5);
+    assert.equal(game.move('stand', {}), null);
+    runDealer(game);
+    assert.equal(view(game).players[seatId(game)].lastNet, 5, '10 € gewonnen, 5 € Versicherung weg');
+    assert.equal(chips(game), START_CHIPS + 5);
+  });
+
+  test('Versicherung: Computer lehnen ab; wer sie sich nicht leisten kann, wird nicht gefragt', () => {
+    const game = startedGame(['Anna'], { bots: 1 });
+    game.stackShoe(['10♠', '9♠', 'A♥', '8♦', '9♦', '6♣']);
+    assert.equal(game.botStep(), null);
+    assert.equal(bet(game, 0, START_CHIPS, { insurance: true }), null);
+    // Anna hat alles gesetzt, der Computer versichert nie → niemand wird gefragt
+    assert.equal(view(game).stage, 'turns');
+    assert.equal(view(game).players[seatId(game, 0)].insurance, 0);
+  });
+
+  test('Geber-Historie: was der Geber in den letzten Runden hatte', () => {
+    const game = startedGame();
+    assert.deepEqual(view(game).dealerHistory, []);
+    dealOne(game, ['10♠', '6♥', '9♦', '5♣', 'K♦']); // Geber 6+5+König = 21
+    assert.equal(game.move('stand', {}), null);
+    runDealer(game);
+    assert.equal(next(game), null);
+    dealOne(game, ['10♠', 'K♥', '9♦', 'A♣']); // Geber-Blackjack
+    assert.deepEqual(view(game).dealerHistory, [
+      { round: 1, cards: ['6♥', '5♣', 'K♦'], value: 21, blackjack: false, bust: false },
+      { round: 2, cards: ['K♥', 'A♣'], value: 21, blackjack: true, bust: false },
+    ]);
+  });
+
+  test('Aussetzen: ein Platz ohne Einsatz hält die Runde nicht auf und ist nächste Runde wieder dabei', () => {
+    const game = startedGame(['Anna', 'Ben']);
+    game.stackShoe(['10♠', '7♥', '9♦', 'K♣']);
+    assert.equal(bet(game, 1, 5), null);
+    assert.equal(game.move('sitout', { seatId: seatId(game, 0) }), null);
+    let v = view(game);
+    assert.equal(v.stage, 'turns');
+    assert.equal(v.players[seatId(game, 0)].out, true);
+    assert.deepEqual(v.players[seatId(game, 0)].hands, []);
+    assert.equal(v.currentSeatId, seatId(game, 1));
+    assert.equal(game.move('stand', {}), null);
+    runDealer(game);
+    assert.equal(view(game).players[seatId(game, 0)].lastNet, null);
+    assert.equal(next(game, 1), null);
+    v = view(game);
+    assert.equal(v.players[seatId(game, 0)].out, false);
+    assert.deepEqual(v.waitingFor, [seatId(game, 0), seatId(game, 1)]);
+    // Alle können nicht aussetzen
+    assert.equal(game.move('sitout', { seatId: seatId(game, 0) }), null);
+    assert.match(game.move('sitout', { seatId: seatId(game, 1) }) ?? '', /Mindestens eine Person/);
+  });
+});
+
 describe('Einundzwanzig: Kartenschlitten', () => {
   test('6 Decks bleiben im Spiel, bis weniger als 78 Karten übrig sind – erst dann wird neu gemischt', () => {
     let seed = 42; // fest, damit der Test immer gleich läuft
@@ -592,6 +719,7 @@ describe('Einundzwanzig: Kartenschlitten', () => {
       if (v.phase !== 'playing') break;
       if (v.stage === 'betting' && v.waitingFor.includes(anna)) assert.equal(bet(game, 0, MIN_BET), null);
       else if (v.stage === 'turns' && v.active?.seatId === anna) assert.equal(game.move('stand', {}), null);
+      else if (v.stage === 'insurance') assert.equal(game.move('insure', { seatId: anna, take: false }), null);
       else if (v.stage === 'result') assert.equal(next(game), null);
       else assert.equal(game.botStep(), null);
       const now = view(game).shoeLeft;
