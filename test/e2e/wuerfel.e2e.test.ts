@@ -366,4 +366,36 @@ describe('Würfelglück im Browser', () => {
     await page.waitForFunction(() => !document.querySelector('.confetti'), null, { timeout: 5000 });
     assert.deepEqual(page.errors, []);
   });
+
+  test('aufgeklapptes Falt-Handy: Tisch und Bogen nebeneinander, alles ohne Scrollen sichtbar', async () => {
+    for (const viewport of [{ width: 1000, height: 700 }, { width: 720, height: 760 }]) {
+      const page = await phone({ viewport, hasTouch: true });
+      await createRoom(page, 'Anna');
+      await addSeat(page, 'Ben');
+      await startGame(page);
+      await roll(page, [4, 4, 4, 4, 4]);
+      await page.waitForFunction(() => [...document.querySelectorAll('#dice .die')].every((el) => el.getAnimations().length === 0));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const box = (selector: string) => page.$eval(selector, (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      });
+      const felt = await box('#felt');
+      const sheet = await box('#sheet');
+      const where = `${viewport.width}×${viewport.height}`;
+      assert.ok(felt.right <= sheet.left, `${where}: Bogen steht rechts neben dem Tisch`);
+      assert.ok(Math.abs(felt.top - sheet.top) < 12, `${where}: beide beginnen auf gleicher Höhe`);
+      assert.ok(sheet.bottom <= viewport.height + 2, `${where}: Bogen ragt ${Math.round(sheet.bottom - viewport.height)}px unten heraus`);
+      assert.ok(felt.bottom <= viewport.height, `${where}: Tisch ganz sichtbar`);
+      const cell = await box('#sheet [data-pick="fuenferpasch"]');
+      assert.ok(cell.bottom - cell.top >= 26, `${where}: Bogenfeld zu niedrig (${cell.bottom - cell.top}px)`);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 0, `${where}: ${overflow}px seitlicher Überlauf`);
+      // Fünf Gleiche: der Tipp steht beim Fünferpasch, nicht beim oberen Feld
+      assert.match(await page.textContent('#option-chips .opt:has(.star)') ?? '', /Fünferpasch\s*50/);
+      assert.equal(await page.locator('#sheet .opt-cell.tip [data-pick="fuenferpasch"]').count(), 1);
+      assert.deepEqual(page.errors, []);
+      await page.context().close();
+    }
+  });
 });

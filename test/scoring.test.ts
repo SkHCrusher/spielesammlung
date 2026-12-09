@@ -251,6 +251,22 @@ describe('suggestCategory – Tipp', () => {
     assert.equal(tip(sheet, [6, 6, 6, 1, 2]), 'sechser');
   });
 
+  test('fünf Gleiche: der Fünferpasch geht vor, auch wenn das obere Feld den Bonus brächte', () => {
+    // 43 Punkte oben, fünf Vieren brächten mit 20 den Bonus – 50 Punkte sind trotzdem mehr wert
+    const sheet: Sheet = { einser: 3, zweier: 6, dreier: 9, fuenfer: 25 };
+    assert.equal(tip(sheet, [4, 4, 4, 4, 4]), 'fuenferpasch');
+    for (let face = 1; face <= 6; face++) {
+      assert.equal(tip({ chance: 20 }, [face, face, face, face, face]), 'fuenferpasch');
+      assert.equal(tip({ einser: 4, zweier: 8, dreier: 12, fuenfer: 20, sechser: 18 }, Array(5).fill(face)), 'fuenferpasch');
+    }
+  });
+
+  test('große Straße schlägt einen Bonus, der später noch leicht zu holen ist', () => {
+    // 61 oben, Einser und Sechser noch offen: der Bonus kommt ohnehin
+    const sheet: Sheet = { zweier: 10, dreier: 15, vierer: 16, fuenfer: 20 };
+    assert.equal(tip(sheet, [2, 3, 4, 5, 6]), 'grosseStrasse');
+  });
+
   test('beim Streichen wird ein Feld vorgeschlagen', () => {
     const sheet = sheetWith(CATEGORIES.filter((c) => c !== 'fuenferpasch' && c !== 'grosseStrasse'));
     const pick = tip(sheet, [1, 1, 2, 3, 6]);
