@@ -515,6 +515,9 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   }
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
+    // Wiederholung bei schlechter Verbindung: `seq` nennt den Zug, den das Gerät zuletzt gesehen hat. War der
+    // erste Versuch doch schon angekommen, ist das Spiel weiter – dann wird nichts doppelt gelegt.
+    if (typeof payload.seq === 'number' && payload.seq !== this.seq) return null;
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type !== 'place') return 'Diesen Zug gibt es nicht.';
     const whole = (value: unknown, min: number, max: number): number | null =>

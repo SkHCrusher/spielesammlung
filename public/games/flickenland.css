@@ -170,9 +170,20 @@
 }
 .fl-corner:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .fl-corner:disabled { opacity: .5; cursor: default; }
-.fl-zturn { top: 0; }
+/* ein Stück außerhalb der Ecke – so liegt kein Knopf dicht an einer Stelle für eine Figur */
+.fl-zturn { top: -8px; margin-left: 8px; }
 /* Häkchen: immer in der aktiven Farbe; das Abzeichen zeigt die Figur in Platzfarbe – oder durchgestrichen = ohne Figur */
-.fl-confirm { top: 100%; box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .55); }
+.fl-confirm { top: calc(100% + 12px); margin-left: 12px; width: 54px; height: 54px; box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .55); }
+/* größere Tippfläche als der sichtbare Knopf */
+.fl-confirm::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; }
+/* Zug ist unterwegs: Der Knopf bleibt deutlich sichtbar und dreht einen Ring statt des Häkchens */
+.fl-confirm.busy:disabled { opacity: 1; }
+.fl-confirm.busy .fl-check, .fl-confirm.busy .fl-cbadge { display: none; }
+.fl-confirm.busy::after {
+  content: ""; width: 26px; height: 26px; border-radius: 50%; border: 4px solid rgba(17, 21, 28, .25); border-top-color: #11151c;
+  animation: fl-wait .8s linear infinite;
+}
+@keyframes fl-wait { to { transform: rotate(360deg); } }
 .fl-check { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .fl-cbadge {
   position: absolute; left: -11px; top: -11px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;

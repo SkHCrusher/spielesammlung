@@ -66,7 +66,10 @@
   /** Ab wann Bestätigen/„Zurück“ reagieren – ein Doppeltipp auf „Legen“ soll nicht gleich weiterschalten. */
   let armedAt = 0;
   const ARM_MS = 300;
-  let sentAt = 0;
+  /** Der Zug ist unterwegs zum Server (Objekt) – bis der neue Stand da ist oder es aufgegeben wird. */
+  let sending = null;
+  /** So oft wird ein Zug bei fehlender Antwort still wiederholt. */
+  const SEND_TRIES = 4;
   /** Letzte Drehung des gewählten Plättchens: welches, um wie viele Vierteldrehungen, wann – für die Animation */
   let spun = { index: -1, steps: 0, at: 0 };
   const SPIN_MS = 240;
@@ -437,7 +440,7 @@
           aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
       }).join('') + (canTurn ? '<button type="button" class="fl-corner fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '')
         // Bestätigen als Häkchen an der Ecke; das Abzeichen zeigt die Figur – durchgestrichen = ohne Figur
-        + `<button type="button" class="fl-corner fl-confirm ${set ? 'with' : ''}" id="fl-confirm" ${armed ? '' : 'disabled'}
+        + `<button type="button" class="fl-corner fl-confirm ${set ? 'with' : ''} ${sending ? 'busy' : ''}" id="fl-confirm" ${armed && !sending ? '' : 'disabled'}
           aria-label="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}" title="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}">
           <svg class="fl-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="fl-cbadge ${set ? '' : 'none'}">${pawnIcon()}</span></button>`;
       let cells = '';
@@ -458,7 +461,7 @@
       }
       const html = `<div class="fl-zgrid in" style="--z:${size}px;--c:${app.seatColor(game.currentSeatId)};${from}">${cells}</div>`;
       // Nur neu aufbauen, wenn sich etwas geändert hat – sonst finge das Heranzoomen von vorn an
-      const key = JSON.stringify([target, chosen, spots, figure, canTurn, armed, size, game.board.length, game.figures.length]);
+      const key = JSON.stringify([target, chosen, spots, figure, canTurn, armed, size, game.board.length, game.figures.length, Boolean(sending)]);
       if (zoomIn || zoom.dataset.key !== key) {
         // der Fokus bleibt auf demselben Knopf (Tastatur, Screenreader)
         const active = zoom.contains(document.activeElement) ? document.activeElement : null;
@@ -510,7 +513,7 @@
         <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask" style="--c:${app.seatColor(game.currentSeatId)}">${set ? pawnIcon() : ''}<span>${
           set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots, chosen)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei'}</span></p>`
         : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
-        <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>Legen</button>`}
+        <button class="btn primary" id="fl-place" ${target === null || sending ? 'disabled' : ''}>${sending ? 'Wird gelegt …' : 'Legen'}</button>`}
       </div>
       <p class="hint fl-hint">${hint}</p>
       <div class="fl-reserve">
@@ -581,12 +584,27 @@
     draw();
   }
 
-  /** Schickt den Zug: gewähltes Plättchen aufs Zielfeld, mit der vorgemerkten Figur oder ohne (null). */
-  function send() {
-    // nicht doppelt schicken, falls zweimal getippt wird, bevor die Antwort da ist
-    if (Date.now() < sentAt + 1000) return;
-    sentAt = Date.now();
-    app.move('place', { tile: selected, rotation: turns[selected], cell: target, figure });
+  /**
+   * Schickt den Zug: gewähltes Plättchen aufs Zielfeld, mit der vorgemerkten Figur oder ohne (null).
+   * Der Knopf zeigt sofort, dass der Zug unterwegs ist. Kommt keine Antwort (Funkloch), wird still
+   * wiederholt – der Server erkennt an `seq`, ob der erste Versuch doch schon angekommen war.
+   */
+  async function send() {
+    if (sending) return;
+    const mine = { tile: selected, rotation: turns[selected], cell: target, figure, seq: game.lastMove?.seq ?? 0 };
+    sending = mine;
+    draw();
+    let ok = null;
+    for (let i = 0; i < SEND_TRIES && ok === null && sending === mine; i++) ok = await app.move('place', mine, { quiet: true });
+    if (sending !== mine) return; // der neue Stand ist schon da
+    if (ok) {
+      // angenommen – der neue Stand räumt auf (Sicherheitsnetz, falls er ausbleibt)
+      setTimeout(() => { if (sending === mine) { sending = null; if (game) draw(); } }, 8000);
+      return;
+    }
+    sending = null;
+    if (ok === null) app.toast('Keine Verbindung – das Plättchen wurde nicht gelegt. Bitte nochmal versuchen.', 'error', 4000);
+    if (game && document.body.contains($('fl-map'))) draw();
   }
 
   /** Figurenwahl verlassen: Das Plättchen ist wieder in der Hand, Feld und Drehung lassen sich ändern. */
@@ -600,6 +618,7 @@
     root.addEventListener('click', (event) => {
       if (!game) return;
       oneWay = null;
+      if (sending) return;
       if (choosing) {
         // Ein Tipp auf eine Stelle setzt die Figur nur vorläufig: andere Stelle = versetzen, dieselbe = wegnehmen
         const mark = event.target.closest('.fl-spot');
@@ -695,7 +714,7 @@
         figure = null;
         oneWay = null;
         spun = { index: -1, steps: 0, at: 0 };
-        sentAt = 0;
+        sending = null;
         if (myTurn()) preselect();
       }
       if (seq !== lastSeq) {
@@ -713,6 +732,7 @@
 
     reset() {
       game = null;
+      sending = null;
       turnKey = null;
       revealKey = null;
       overview = false;
