@@ -103,6 +103,8 @@ export interface MuenzschieberView {
   coins: [number, number, number, 0 | 1, number][];
   /** Münzen mit Bildchen auf der Fläche: id → Bildchen. */
   emojis: Record<number, string>;
+  /** Die Münze, die als nächste eingeworfen wird (golden? mit Bildchen?) – beim Zielen schon zu sehen. */
+  next: { gold: boolean; emoji: string | null } | null;
   /** Bonus-Leiste (nur im Endlos-Modus): Einwürfe seit dem letzten Bonus, Ziel, noch goldene Einwürfe. */
   bonus: { count: number; every: number; goldRush: number } | null;
   players: Record<string, PlayerState & { out: boolean }>;
@@ -157,6 +159,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   private bonusCount = 0;
   /** So viele Einwürfe sind noch garantiert golden (Goldrausch, 🍀). */
   private goldRush = 0;
+  /** Die Münze, die als nächste eingeworfen wird – steht vorher fest, damit man sie beim Zielen sieht. */
+  private upcoming: { gold: boolean; emoji?: string } = { gold: false };
   /** Uhr des Schiebers (Millisekunden) – in Tests ersetzbar. */
   now: () => number = Date.now;
   /** Bis dahin (Uhrzeit) läuft die Wiedergabe des letzten Einwurfs beim Client. */
@@ -178,6 +182,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
 
   /** Für Tests: Bildchen der nächsten Einwürfe (null = keins), statt Zufall. */
   forceEmoji(...emoji: (string | null)[]): void {
+    // Die nächste Münze steht im laufenden Spiel schon fest – der erste Wert ersetzt ihr Bildchen
+    if (this.phase === 'playing' && emoji.length > 0) this.upcoming.emoji = emoji.shift() ?? undefined;
     this.forcedEmoji.push(...emoji);
   }
 
@@ -189,7 +195,23 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
 
   /** Für Tests: legt fest, ob die nächsten Einwürfe golden sind. */
   forceGold(...gold: boolean[]): void {
+    if (this.phase === 'playing' && gold.length > 0) this.upcoming.gold = gold.shift()!;
     this.forcedGold.push(...gold);
+  }
+
+  /** Würfelt die nächste Münze aus: ab und zu golden, ab und zu mit Bildchen (nie beides). */
+  private rollNext(): void {
+    const gold = this.forcedGold.length > 0 ? this.forcedGold.shift()! : this.random(0, GOLD_CHANCE) === 0;
+    let emoji: string | undefined;
+    if (this.forcedEmoji.length > 0) emoji = this.forcedEmoji.shift() ?? undefined;
+    else if (!gold && this.random(0, EMOJI_CHANCE) === EMOJI_CHANCE - 1) emoji = EMOJIS[this.random(0, EMOJIS.length)];
+    this.upcoming = { gold, emoji };
+  }
+
+  /** Die nächste Münze, wie sie eingeworfen wird (Goldrausch und 🍀 machen sie golden). */
+  private nextCoin(): { gold: boolean; emoji: string | null } {
+    const gold = this.upcoming.gold || this.goldRush > 0;
+    return { gold, emoji: gold ? null : this.upcoming.emoji ?? null };
   }
 
   /** Für Tests: Münzvorrat eines Platzes setzen. */
@@ -221,6 +243,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     this.bonusCount = 0;
     this.goldRush = 0;
     this.current = 0;
+    this.rollNext();
     this.beginTurn();
   }
 
@@ -243,6 +266,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
           return coin;
         }),
         bonus: [this.bonusCount, this.goldRush],
+        next: [this.upcoming.gold ? 1 : 0, this.upcoming.emoji ?? ''],
       },
     };
   }
@@ -264,6 +288,9 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       && (c[4] === undefined || (EMOJIS as readonly unknown[]).includes(c[4])))) return false;
     const bonus = d.bonus === undefined ? [0, 0] : d.bonus;
     if (!Array.isArray(bonus) || !whole(bonus[0], 0, BONUS_EVERY - 1) || !whole(bonus[1], 0, 100)) return false;
+    const next = d.next === undefined ? null : d.next;
+    if (next !== null && !(Array.isArray(next) && (next[0] === 0 || next[0] === 1)
+      && (next[1] === '' || (EMOJIS as readonly unknown[]).includes(next[1])))) return false;
     if (typeof d.rounds !== 'number' || this.setSetting('rounds', d.rounds) !== null) return false;
     const players = d.players as [number, number, number?][];
     // Ohne Münzen ist man nur im Endlos-Modus dran (dort gibt es neue)
@@ -275,6 +302,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     }));
     this.bonusCount = bonus[0];
     this.goldRush = bonus[1];
+    if (next) this.upcoming = { gold: next[0] === 1, emoji: (next[1] as string) || undefined };
+    else this.rollNext();
     this.round = d.round;
     this.current = d.current;
     this.dropsLeft = d.dropsLeft;
@@ -348,6 +377,9 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     if (type !== 'drop') return 'Unbekannter Spielzug.';
     const x = payload.x;
     if (typeof x !== 'number' || !Number.isFinite(x)) return 'Wohin soll die Münze?';
+    // Wiederholter Versuch bei wackeliger Verbindung: Der Client nennt den Einwurf, den er zuletzt
+    // gesehen hat. Ist inzwischen ein neuerer da, war der erste Versuch schon angekommen – nichts tun.
+    if (typeof payload.seq === 'number' && payload.seq !== this.dropSeq) return null;
     return this.drop(x);
   }
 
@@ -356,15 +388,11 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     const p = this.player(seat.id);
     if (p.coins <= 0) return 'Keine Münzen mehr.';
     const x = clampDrop(rawX);
-    let gold = this.forcedGold.length > 0 ? this.forcedGold.shift()! : this.random(0, GOLD_CHANCE) === 0;
-    if (this.goldRush > 0) {
-      this.goldRush--;
-      gold = true;
-    }
-    // Ab und zu trägt die Münze ein Bildchen (nie eine goldene)
-    let emoji: string | undefined;
-    if (this.forcedEmoji.length > 0) emoji = this.forcedEmoji.shift() ?? undefined;
-    else if (!gold && this.random(0, EMOJI_CHANCE) === EMOJI_CHANCE - 1) emoji = EMOJIS[this.random(0, EMOJIS.length)];
+    // Die Münze steht schon fest (sie war beim Zielen zu sehen)
+    const { gold, emoji: face } = this.nextCoin();
+    const emoji = face ?? undefined;
+    if (this.goldRush > 0) this.goldRush--;
+    this.rollNext();
     p.coins--;
     const at = this.now();
     const start = this.clock();
@@ -467,6 +495,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
       startCoins: START_COINS,
       coins: playing ? this.coins.map((c) => [c.id, Math.round(c.x * 1000), Math.round(c.y * 1000), c.gold ? 1 : 0, c.z ?? 0]) : [],
       emojis: playing ? Object.fromEntries(this.coins.filter((c) => c.emoji).map((c) => [c.id, c.emoji!])) : {},
+      next: this.phase === 'playing' ? this.nextCoin() : null,
       bonus: playing && this.endless() ? { count: this.bonusCount, every: BONUS_EVERY, goldRush: this.goldRush } : null,
       players: Object.fromEntries(this.seats.map((s) => {
         const p = this.players.get(s.id) ?? { coins: START_COINS, won: 0, refills: 0 };

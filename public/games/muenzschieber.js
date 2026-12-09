@@ -10,7 +10,7 @@
       <li>Landet deine Münze oben auf dem Balken, fährt sie mit – beim Zurückfahren streift der Abstreifer sie herunter, dann wird sie angeschoben.</li>
       <li><b>Alleine spielen:</b> Endlos-Modus – keine Runden, kein Gewinnen oder Verlieren. Du wirfst eine Münze nach der anderen ein; sind alle weg, holst du dir neue 20. Schluss ist, wenn du „Spiel beenden“ wählst. Dein Stand wird nach jedem Einwurf gespeichert – du kannst später weiterspielen.</li>
       <li>Fällt eine Münze ganz links oder rechts in die <b>rote Rinne</b>, behält sie der Automat.</li>
-      <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden.</li>
+      <li><b>Goldmünzen</b> zählen 5. Manchmal ist auch deine eingeworfene Münze golden – welche Münze als nächste fällt, siehst du schon beim Zielen.</li>
       <li><b>Münzen mit Bildchen</b> (🎉 🌈 🐸 🚀 👻 💎 🍀) tauchen ab und zu auf. Fällt eine vorne in den Gewinn, gibt es eine kleine Überraschung – 💎 zählt 10, nach 🍀 ist deine nächste Münze golden.</li>
       <li><b>Bonus</b> (alleine): Jeder Einwurf füllt die Bonus-Leiste. Nach 25 Einwürfen passiert etwas: <b>Münzregen</b> (6 Münzen fallen zusätzlich auf die Fläche), <b>Goldrausch</b> (deine nächsten 5 Münzen sind golden) oder <b>Kraftschub</b> (der Schieber fährt einmal viel weiter vor).</li>
       <li>Alle spielen am <b>selben Automaten</b>: Was du nur nach vorne schiebst, räumt vielleicht der Nächste ab.</li>
@@ -43,6 +43,8 @@
   const aims = {}; // Einwurfstelle je Platz (0–1)
   /** Bildchen je Münze (id → Emoji) – bleibt bekannt, auch wenn die Münze schon gefallen ist. */
   const emojiOf = new Map();
+  /** Münzen, die schon auf der Fläche zu sehen waren – alles andere fällt bei der Wiedergabe neu herein. */
+  const known = new Set();
   const FX = { '🎉': 'burst', '🌈': 'sweep', '🐸': 'hop', '🚀': 'launch', '👻': 'float', '💎': 'shine', '🍀': 'shine' };
   const BONUS_TEXT = {
     rain: '🌧️ Münzregen! Sechs Münzen extra',
@@ -61,6 +63,17 @@
   let clockOffset = null;
   let idleRaf = 0;
   let tipShown = false;
+  /**
+   * Eigener Einwurf unterwegs zum Server: { x, seq, tries }. Die Münze liegt so lange schon an der
+   * Einwurfstelle – auch wenn die Antwort auf sich warten lässt.
+   */
+  let sending = null;
+  /**
+   * Anzeige-Uhr (Serverzeit, ms): an ihr hängen Schieber und Wiedergabe. Meist gleich der Serverzeit;
+   * bei langsamer Verbindung läuft sie kurz hinterher, damit nichts springt (siehe displayNow).
+   */
+  let shown = null;
+  let shownAt = 0;
   /** Noch nicht gezeigte Veränderungen je Platz (Gewinne, die erst beim Fallen sichtbar werden). */
   const pending = {};
 
@@ -107,7 +120,7 @@
     const b = game.board;
     // Kraftschub: einen Hub lang reicht der Schieber weiter (beginnt und endet ganz hinten)
     const boost = (playing?.drop ?? game.lastDrop)?.boost;
-    const now = boost ? serverNow() : 0;
+    const now = boost ? displayNow() - (playing?.shift ?? 0) : 0;
     const reach = boost && now >= boost.from && now <= boost.to ? boost.factor : 1;
     return b.pusherBack + (reach * b.pusherStroke * (1 - Math.cos((2 * Math.PI * t) / b.period))) / 2;
   }
@@ -267,7 +280,7 @@
     const wobble = reduced() ? 0 : Math.sin(serverNow() / 55);
     for (const c of order) {
       const teeter = c.y > b.edge - b.teeter;
-      drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, 1, 1, c.z, emojiOf.get(c.id));
+      drawCoin(c.x + (teeter ? wobble * 0.004 : 0), c.y, c.gold, c.alpha ?? 1, c.scale ?? 1, c.z, emojiOf.get(c.id));
     }
     // Fallende Münzen rutschen in die Schale bzw. Rinne
     if (playing) {
@@ -302,11 +315,18 @@
     ctx.fillRect(0, rail - 5, X(b.width), 5);
     ctx.fillStyle = 'rgba(255, 236, 170, .55)';
     ctx.fillRect(0, rail - 5, X(b.width), 1.5);
-    for (const c of coins) if (c.onBar && !c.fallen) drawCoin(c.x, c.y, c.gold, 1, 1, 0, emojiOf.get(c.id));
+    for (const c of coins) if (c.onBar && !c.fallen) drawCoin(c.x, c.y, c.gold, c.alpha ?? 1, c.scale ?? 1, 0, emojiOf.get(c.id));
 
     // Zielhilfe: wo die nächste Münze landet
     const aim = currentAim();
-    if (aim !== null && !playing && canDrop()) {
+    // Eigener Einwurf unterwegs: die Münze liegt schon da und wartet (leichtes Pulsieren = „kommt gleich“)
+    if (sending && !playing) {
+      const wait = (performance.now() - sending.since) / 1000;
+      const pulse = reduced() ? 0 : Math.sin(wait * 7) * 0.04;
+      const plop = reduced() ? 1 : 1 + 0.35 * Math.max(0, 1 - wait / 0.16);
+      drawCoin(sending.x, b.dropY, sending.gold, 1, plop + pulse, 0, sending.emoji);
+    } else if (aim !== null && !playing && canDrop()) {
+      const nextCoin = game.next ?? { gold: false, emoji: null };
       ctx.setLineDash([4, 5]);
       ctx.strokeStyle = 'rgba(255, 211, 77, .7)';
       ctx.lineWidth = 2;
@@ -315,7 +335,8 @@
       ctx.lineTo(X(aim), Y(b.pusherBack + b.pusherStroke + 0.3));
       ctx.stroke();
       ctx.setLineDash([]);
-      drawCoin(aim, b.dropY, false, 0.85);
+      // Die Münze sieht schon so aus, wie sie gleich fällt (golden, mit Bildchen)
+      drawCoin(aim, b.dropY, nextCoin.gold, 0.9, 1, 0, nextCoin.emoji);
       ctx.strokeStyle = '#ffd34d';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -330,10 +351,29 @@
     return app?.serverNow?.() ?? performance.now() - (clockOffset ?? 0);
   }
 
+  /**
+   * Zeit, die gerade gezeigt wird (Serverzeit, ms). Normalerweise die Serverzeit selbst. Während ein
+   * eigener Einwurf unterwegs ist, läuft sie mit halbem Tempo: Der Server stempelt den Einwurf etwa
+   * auf halbem Weg (hin), die Antwort braucht noch einmal so lang (zurück) – so steht die Anzeige bei
+   * der Ankunft ziemlich genau am Zeitpunkt des Einwurfs und die Münze rollt von Anfang an los, statt
+   * mitten in der Bewegung aufzutauchen. Danach holt die Anzeige unauffällig wieder auf.
+   */
+  function displayNow() {
+    const real = serverNow();
+    const now = performance.now();
+    if (shown === null || reduced()) shown = real;
+    else shown = Math.min(real, shown + Math.max(0, now - shownAt) * (sending ? 0.5 : 1.15));
+    shownAt = now;
+    // Weit zurück und nichts läuft? Um ganze Hübe vorspringen – der Schieber steht dann gleich, man sieht nichts.
+    const periodMs = (game?.board?.period ?? 0) * 1000;
+    if (periodMs && !playing && !sending && real - shown > periodMs) shown += Math.floor((real - shown) / periodMs) * periodMs;
+    return shown;
+  }
+
   /** Stellung des Schiebers jetzt (Sekunden im Hub). Ohne Bewegung (reduzierte Animation) steht er hinten. */
   function phase() {
     if ((clockOffset === null && app?.serverNow?.() == null) || reduced()) return 0;
-    return (serverNow() / 1000) % game.board.period;
+    return (displayNow() / 1000) % game.board.period;
   }
 
   /**
@@ -402,10 +442,23 @@
     const levels = new Map(rec.ids.map((id, n) => [id, [[0, rec.z[n]]]]));
     for (const [frame, id, z] of rec.lifts) levels.get(id)?.push([frame, z]);
     const fallAt = new Map(rec.falls.map((f) => [f.id, f]));
+    // Kommt der Einwurf verspätet an (langsame Verbindung, oder der vorige lief noch), beginnt die
+    // Wiedergabe trotzdem vorne: um ganze Schieber-Hübe versetzt – der Schieber steht dann genau wie
+    // beim Einwurf, nichts springt. Bis dahin (höchstens ein Hub) liegt die Münze an der Einwurfstelle.
+    const periodMs = game.board.period * 1000;
+    const late = displayNow() - drop.at;
+    // (bis zu 0,4 s Verspätung sind normal – so lange rechnet der Server schon mal; die werden übersprungen)
+    const shift = Math.ceil((late - LATE_OK) / periodMs) * periodMs;
+    const before = new Set(known);
     playing = {
-      drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar),
+      drop, frames, still, gold, fallAt, levels, ids: rec.ids, bar: new Map(rec.bar), shift,
+      fresh: new Set(rec.ids.filter((id) => !before.has(id))),
       t: 0, view: still, fallen: [], counted: new Set(),
     };
+    // Die eigene Münze (die erste neue) liegt schon da, seit „Einwerfen“ getippt wurde
+    if (sending && playing.fresh.size) playing.fresh.delete(Math.min(...playing.fresh));
+    sending = null;
+    for (const [id] of coins) known.add(id);
     if (drop.bonus) {
       app.toast(BONUS_TEXT[drop.bonus], 'party', 3500);
       if (!reduced()) app.confetti($('ms-cabinet'), { count: 50 });
@@ -425,7 +478,8 @@
     const p = playing;
     // Zeit seit dem Einwurf nach Serveruhr: alle Geräte zeigen im selben Moment dasselbe Bild.
     // Wer die Nachricht später bekommt, steigt entsprechend später ein.
-    p.t = Math.max(0, (serverNow() - p.drop.at) / 1000);
+    const t = (displayNow() - p.shift - p.drop.at) / 1000;
+    p.t = Math.max(0, t);
     const pos = p.t * b.fps;
     const i = Math.min(p.frames.length - 1, Math.floor(pos));
     const j = Math.min(p.frames.length - 1, i + 1);
@@ -442,7 +496,14 @@
       }
       let z = 0;
       for (const [frame, level] of p.levels.get(id)) if (pos >= frame) z = level;
-      return { id, x, y, z, gold: p.gold.has(id), fallen, onBar: p.bar.has(id) && pos < p.bar.get(id) };
+      const coin = { id, x, y, z, gold: p.gold.has(id), fallen, onBar: p.bar.has(id) && pos < p.bar.get(id) };
+      // Neue Münzen fallen sichtbar herein
+      if (p.fresh.has(id)) {
+        const k = Math.min(1, Math.max(0, (t + 0.22) / 0.22));
+        coin.scale = 1.5 - 0.5 * k;
+        coin.alpha = k;
+      }
+      return coin;
     });
     p.view = [...p.still, ...moving];
     paint();
@@ -485,13 +546,74 @@
     if (emoji === '💎') app.toast(`💎 Ein Diamant: +${game.diamondValue}`, 'party', 2600);
     const layer = $('ms-fxs');
     if (silent || reduced() || !layer) return;
-    if (emoji === '🎉') app.confetti($('ms-cabinet'), { count: 70 });
-    const el = document.createElement('span');
-    el.className = `ms-fx fx-${FX[emoji] ?? 'shine'}`;
-    el.dataset.emoji = emoji;
-    el.textContent = emoji;
-    layer.append(el);
-    setTimeout(() => el.remove(), 2400);
+    const scene = document.createElement('div');
+    scene.className = `ms-scene fx-${FX[emoji] ?? 'shine'}`;
+    scene.dataset.emoji = emoji;
+    /** Baustein der Einlage: <i class="…"> mit CSS-Variablen (Lage, Verzögerung, Größe …). */
+    const part = (cls, vars = {}, text = '') => {
+      const el = document.createElement('i');
+      el.className = cls;
+      el.textContent = text;
+      for (const [k, v] of Object.entries(vars)) el.style.setProperty(`--${k}`, v);
+      scene.append(el);
+      return el;
+    };
+    const rnd = (min, max) => min + Math.random() * (max - min);
+    const sparkles = (count, text = '✦') => {
+      for (let n = 0; n < count; n++) {
+        part('fx-spark', { x: `${rnd(6, 94)}%`, y: `${rnd(8, 88)}%`, d: `${rnd(0, 1.2)}s`, s: rnd(0.6, 1.5).toFixed(2) }, text);
+      }
+    };
+    if (emoji === '🎉') {
+      // Knall: Lichtblitz, Druckwelle und Luftschlangen in alle Richtungen – dazu Konfetti
+      app.confetti($('ms-cabinet'), { count: 90 });
+      part('fx-flash');
+      part('fx-ring');
+      part('fx-ring', { d: '.18s' });
+      const colors = ['#ff5d73', '#ffd34d', '#4dd6ff', '#8dff7a', '#c79bff', '#ff9f5a'];
+      for (let n = 0; n < 18; n++) {
+        part('fx-streamer', { a: `${n * 20 + rnd(-8, 8)}deg`, c: colors[n % colors.length], l: `${rnd(28, 46)}%`, d: `${rnd(0, 0.15)}s` });
+      }
+    } else if (emoji === '🌈') {
+      // Ein Regenbogen spannt sich über den Automaten, Farbschimmer und Funkeln
+      part('fx-wash');
+      part('fx-arc');
+      sparkles(14);
+    } else if (emoji === '🐸') {
+      // Der Frosch hüpft quer durch – wo er aufkommt, schlägt das Wasser Wellen
+      part('fx-frog', {}, '🐸');
+      [[20, 0.55], [48, 1.1], [76, 1.65]].forEach(([x, d]) => {
+        part('fx-ripple', { x: `${x}%`, d: `${d}s` });
+        part('fx-ripple', { x: `${x}%`, d: `${d + 0.14}s` });
+        for (let n = 0; n < 5; n++) part('fx-drop', { x: `${x}%`, d: `${d}s`, dx: `${rnd(-34, 34)}px`, dy: `${rnd(-70, -30)}px` });
+      });
+    } else if (emoji === '👻') {
+      // Das Licht geht aus, Nebel zieht auf, Geister steigen flackernd nach oben
+      part('fx-dark');
+      part('fx-fog');
+      for (let n = 0; n < 6; n++) {
+        part('fx-ghost', { x: `${8 + n * 16 + rnd(-5, 5)}%`, d: `${rnd(0, 0.7)}s`, s: rnd(0.7, 1.5).toFixed(2), w: `${rnd(-26, 26)}px` }, '👻');
+      }
+    } else if (emoji === '💎') {
+      // Lichtstrahlen drehen sich hinter dem Diamanten, ein Glanz zieht über die Scheibe
+      part('fx-rays');
+      part('fx-gem', {}, '💎');
+      part('fx-glint');
+      sparkles(16);
+    } else if (emoji === '🍀') {
+      // Grün-goldener Schein von unten, Kleeblätter wirbeln nach oben
+      part('fx-glow');
+      part('fx-gem', {}, '🍀');
+      for (let n = 0; n < 14; n++) {
+        part('fx-leaf', { x: `${rnd(4, 96)}%`, d: `${rnd(0, 0.9)}s`, s: rnd(0.5, 1.1).toFixed(2), w: `${rnd(-40, 40)}px`, r: `${rnd(-360, 360)}deg` }, '🍀');
+      }
+      sparkles(8);
+    } else {
+      part('fx-rocket', {}, emoji);
+      for (let n = 0; n < 10; n++) part('fx-smoke', { d: `${n * 0.07}s`, dx: `${rnd(-26, 26)}px` });
+    }
+    layer.append(scene);
+    setTimeout(() => scene.remove(), 3000);
   }
 
   function pop(x, text, kind) {
@@ -583,7 +705,7 @@
             ${pips ? `<span class="ms-pips" aria-label="noch ${left} von ${game.perTurn}">${pips}</span>` : ''}</div>
           <div class="ms-aim-row">
             <button class="btn ms-nudge" type="button" data-nudge="-1" aria-label="weiter links">◀</button>
-            <button class="btn primary ms-drop" type="button" data-drop ${playing ? 'disabled' : ''}>Einwerfen</button>
+            <button class="btn primary ms-drop" type="button" data-drop ${playing || sending ? 'disabled' : ''}>${sending?.slow ? 'Verbindung hakt – Münze kommt …' : 'Einwerfen'}</button>
             <button class="btn ms-nudge" type="button" data-nudge="1" aria-label="weiter rechts">▶</button>
           </div>
         </div>`;
@@ -611,7 +733,7 @@
   // ---- Eingaben ----------------------------------------------------------------------------------
 
   function setAim(clientX) {
-    if (!canDrop() || playing) return;
+    if (!canDrop() || playing || sending) return;
     const rect = canvas.getBoundingClientRect();
     const b = game.board;
     const x = ((clientX - rect.left) / rect.width) * b.width;
@@ -619,13 +741,37 @@
     paint();
   }
 
+  /** So spät (ms) darf ein Einwurf ankommen, ohne dass die Wiedergabe um einen Hub verschoben wird. */
+  const LATE_OK = 400;
+
+  /** So oft wird ein Einwurf bei fehlender Antwort wiederholt, bevor aufgegeben wird. */
+  const DROP_TRIES = 4;
+
   async function dropCoin() {
-    if (!canDrop() || playing) return;
-    const button = document.querySelector('[data-drop]');
-    if (button) button.disabled = true;
-    const ok = await app.move('drop', { x: currentAim() });
-    // Nicht angekommen (z. B. Verbindung kurz weg): Knopf wieder freigeben, sonst hängt der Zug
-    if (!ok && game) drawControls();
+    if (!canDrop() || playing || sending) return;
+    const next = game.next ?? { gold: false, emoji: null };
+    // Die Münze liegt sofort an der Einwurfstelle – egal, wie lange der Server braucht
+    const mine = { x: currentAim(), seq: lastSeq, since: performance.now(), gold: next.gold, emoji: next.emoji, slow: false };
+    sending = mine;
+    drawControls();
+    paint();
+    const slow = setTimeout(() => { if (sending === mine) { mine.slow = true; drawControls(); } }, 1200);
+    let ok = null;
+    // Keine Antwort (Funkloch)? Still noch einmal versuchen. Der Server erkennt an `seq`, ob der
+    // erste Versuch doch schon angekommen war – doppelt fällt nichts.
+    for (let i = 0; i < DROP_TRIES && ok === null && sending === mine; i++) {
+      ok = await app.move('drop', { x: mine.x, seq: mine.seq }, { quiet: true });
+    }
+    clearTimeout(slow);
+    if (sending !== mine) return; // der Einwurf ist angekommen und läuft schon
+    if (ok) {
+      // angenommen – die Münze rollt los, sobald der neue Stand da ist (Sicherheitsnetz, falls er ausbleibt)
+      setTimeout(() => { if (sending === mine) { sending = null; if (game) { drawControls(); paint(); } } }, 8000);
+      return;
+    }
+    sending = null;
+    if (ok === null) app.toast('Keine Verbindung – die Münze wurde nicht eingeworfen. Bitte nochmal versuchen.', 'error', 4000);
+    if (game) { drawControls(); paint(); }
   }
 
   function bind(root) {
@@ -642,6 +788,7 @@
       if (target.hasAttribute('data-drop')) return dropCoin();
       if (target.hasAttribute('data-refill')) return app.move('refill', {});
       if (target.dataset.nudge) {
+        if (sending) return;
         const b = game.board;
         const x = currentAim() + Number(target.dataset.nudge) * 0.05;
         aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, x));
@@ -655,7 +802,7 @@
       if (target.hasAttribute('data-result')) return app.showFinish();
     });
     root.addEventListener('keydown', (e) => {
-      if (!canDrop()) return;
+      if (!canDrop() || sending) return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const b = game.board;
         aims[game.currentSeatId] = Math.min(b.dropMax, Math.max(b.dropMin, currentAim() + (e.key === 'ArrowLeft' ? -0.03 : 0.03)));
@@ -711,6 +858,7 @@
       for (const [id, emoji] of game.lastDrop?.emojis ?? []) emojiOf.set(id, emoji);
       const d = game.lastDrop;
       if (d && lastSeq !== null && d.seq !== lastSeq) enqueue(d, game.coins);
+      else if (!playing && queue.length === 0) for (const [id] of game.coins ?? []) known.add(id);
       lastSeq = d ? d.seq : (lastSeq ?? 0);
       if (!size.w) resize();
       if (!playing) paint();
@@ -738,6 +886,9 @@
       game = null;
       queue = [];
       playing = null;
+      sending = null;
+      shown = null;
+      known.clear();
       emojiOf.clear();
       lastSeq = null;
       for (const k of Object.keys(pending)) delete pending[k];
