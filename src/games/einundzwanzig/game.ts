@@ -1,10 +1,12 @@
 // Spielablauf von „Einundzwanzig“: alle gegen den Kartengeber.
 // Runde: Einsätze setzen (alle gleichzeitig) → austeilen → reihum Karte/Halten/Verdoppeln/Teilen
-// → Geber deckt auf und zieht bis 17 → Auszahlung. Wer am Ende die meisten Chips hat, gewinnt.
+// → Geber deckt auf und zieht bis 17 → Auszahlung → Ergebnis bleibt liegen, bis jemand „Nächste Runde“
+// wählt. Wer am Ende die meisten Chips hat, gewinnt.
 
 import { TableGame, type ActionResult, type Random, type Seat, type SettingSpec } from '../table.js';
 import {
   cardValue,
+  DECKS,
   freshShoe,
   handValue,
   isBlackjack,
@@ -37,7 +39,11 @@ export const SETTINGS: readonly SettingSpec[] = [
   },
 ];
 
-export type Stage = 'betting' | 'turns' | 'dealer';
+/**
+ * betting: alle setzen · turns: reihum ziehen · dealer: Geber deckt auf und zieht ·
+ * result: abgerechnet – Karten und Ergebnis bleiben liegen, bis jemand die nächste Runde beginnt.
+ */
+export type Stage = 'betting' | 'turns' | 'dealer' | 'result';
 export type HandStatus = 'playing' | 'stand' | 'bust' | 'blackjack';
 export type HandResult = 'win' | 'lose' | 'push' | 'blackjack';
 
@@ -65,7 +71,7 @@ interface Player {
 export interface LastAction {
   seq: number;
   seatId: string | null; // null = Geber
-  type: 'bet' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'reveal' | 'draw' | 'settle' | 'shuffle';
+  type: 'bet' | 'deal' | 'hit' | 'stand' | 'double' | 'split' | 'reveal' | 'draw' | 'settle' | 'shuffle' | 'next';
 }
 
 export interface EinundzwanzigView {
@@ -102,6 +108,9 @@ export interface EinundzwanzigView {
   shoeLeft: number;
   ranking: { seatId: string; total: number }[];
 }
+
+/** Betrag in Euro: „75 €“, „4,50 €“. */
+const euro = (n: number): string => `${Number.isInteger(n) ? n : n.toFixed(2).replace('.', ',')} €`;
 
 export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   private stage: Stage = 'betting';
@@ -144,7 +153,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   }
 
   protected onEnd(): ActionResult {
-    if (this.stage !== 'betting') return 'Erst die laufende Runde zu Ende spielen.';
+    if (this.stage !== 'betting' && this.stage !== 'result') return 'Erst die laufende Runde zu Ende spielen.';
     // Schon gesetzte Einsätze gehen zurück
     for (const player of this.players.values()) {
       if (player.bet !== null) player.chips += player.bet;
@@ -159,7 +168,10 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   }
 
   protected override actingSeat(payload: Record<string, unknown>): Seat | undefined {
-    if (this.phase === 'playing' && this.stage === 'betting') return this.seats.find((s) => s.id === payload.seatId);
+    // Setzen und „Nächste Runde“ gehen für jeden eigenen Platz, nicht nur für den, der dran ist
+    if (this.phase === 'playing' && (this.stage === 'betting' || this.stage === 'result')) {
+      return this.seats.find((s) => s.id === payload.seatId);
+    }
     return this.currentSeat();
   }
 
@@ -185,6 +197,8 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       const seat = this.actingSeat(payload);
       return seat ? this.bet(seat.id, payload.amount) : 'Diesen Platz gibt es nicht.';
     }
+    if (type === 'next') return this.nextRound();
+    if (this.stage === 'result') return 'Die Runde ist vorbei – weiter mit „Nächste Runde“.';
     if (this.stage !== 'turns') return this.stage === 'betting' ? 'Erst setzen alle ihren Einsatz.' : 'Der Geber ist dran.';
     switch (type) {
       case 'hit': return this.hit();
@@ -207,6 +221,20 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     p.bet = amount as number;
     this.note(seatId, 'bet');
     if (!this.seats.some((s) => this.needsBet(s.id))) this.deal();
+    return null;
+  }
+
+  /** Nach dem Ergebnis: Tisch abräumen, neue Einsätze. */
+  nextRound(): ActionResult {
+    // Zwei Geräte tippen gleichzeitig auf „Nächste Runde“: das zweite ändert nichts mehr
+    if (this.stage === 'betting') return null;
+    if (this.stage !== 'result') return 'Die Runde läuft noch.';
+    for (const p of this.players.values()) p.hands = [];
+    this.dealer = [];
+    this.holeRevealed = false;
+    this.round++;
+    this.stage = 'betting';
+    this.note(null, 'next');
     return null;
   }
 
@@ -432,11 +460,80 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     const rounds = this.settings.rounds ?? 0;
     const anyoneCanBet = this.seats.some((s) => this.player(s.id).chips >= MIN_BET);
     if ((rounds > 0 && this.round >= rounds) || !anyoneCanBet) {
+      this.stage = 'result';
       this.phase = 'finished';
       return;
     }
-    this.round++;
+    // Das Ergebnis bleibt liegen – weiter geht es erst mit „Nächste Runde“ (nextRound)
+    this.stage = 'result';
+  }
+
+  // ---- Spielstand ---------------------------------------------------------------------------
+
+  /**
+   * Gespeichert wird immer der Stand „vor der nächsten Runde“ – nie eine laufende Hand. Sind schon
+   * Karten ausgeteilt, gelten die Einsätze dieser Runde als verloren: Wer mitten in einer Hand
+   * aufhört und später weiterspielt, wird eine schlechte Hand so nicht los. Wäre das Spiel damit
+   * vorbei (letzte Runde, kein Geld mehr), gibt es nichts zum Weiterspielen.
+   */
+  override snapshot(): { data: unknown; summary: string } | null {
+    if (this.phase !== 'playing') return null;
+    const betting = this.stage === 'betting';
+    const round = betting ? this.round : this.round + 1;
+    const rounds = this.settings.rounds ?? 0;
+    // Beim Setzen ist noch nichts passiert: ein schon gelegter Einsatz geht zurück
+    const chips = this.seats.map((s) => this.player(s.id).chips + (betting ? this.player(s.id).bet ?? 0 : 0));
+    if ((rounds > 0 && round > rounds) || !chips.some((c) => c >= MIN_BET)) return null;
+    const abandoned = this.stage === 'turns' || this.stage === 'dealer';
+    return {
+      summary: `${chips.map(euro).join(' / ')} · Runde ${round}${rounds ? ` von ${rounds}` : ''}`
+        + (abandoned ? ' (die begonnene Hand zählt als verloren)' : ''),
+      data: { v: 1, rounds, round, chips, shoe: [...this.shoe] },
+    };
+  }
+
+  override restore(raw: unknown): boolean {
+    if (this.phase !== 'setup' || !raw || typeof raw !== 'object') return false;
+    const d = raw as Record<string, unknown>;
+    if (d.v !== 1 || !Array.isArray(d.chips) || !Array.isArray(d.shoe)) return false;
+    if (d.chips.length !== this.seats.length || this.seats.length === 0) return false;
+    // Geld: in halben Euro (Blackjack zahlt 3:2), nie negativ
+    const money = (v: unknown): v is number =>
+      typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e7 && Number.isInteger(v * 2);
+    if (!d.chips.every(money) || !d.chips.some((c) => c >= MIN_BET)) return false;
+    if (typeof d.round !== 'number' || !Number.isInteger(d.round) || d.round < 1 || d.round > 1e7) return false;
+    const spec = this.settingSpecs.find((s) => s.id === 'rounds');
+    if (typeof d.rounds !== 'number' || !spec?.options.some((o) => o.value === d.rounds)) return false;
+    if (d.rounds > 0 && d.round > d.rounds) return false;
+    // Schlitten: nur echte Karten, keine öfter als es sie in sechs Decks gibt
+    if (d.shoe.length > DECKS * 52) return false;
+    const counts = new Map<string, number>();
+    for (const card of d.shoe) {
+      if (!isCard(card)) return false;
+      const n = (counts.get(card) ?? 0) + 1;
+      if (n > DECKS) return false;
+      counts.set(card, n);
+    }
+
+    this.settings.rounds = d.rounds;
+    const chips = d.chips as number[];
+    this.players = new Map(this.seats.map((s, i) => [s.id, { chips: chips[i], bet: null, hands: [], lastNet: null }]));
+    // Dieselben Karten, aber neu gemischt: aus einem Spielstand lässt sich keine Reihenfolge ablesen
+    const shoe = [...(d.shoe as Card[])];
+    for (let i = shoe.length - 1; i > 0; i--) {
+      const j = this.random(0, i + 1);
+      [shoe[i], shoe[j]] = [shoe[j], shoe[i]];
+    }
+    this.shoe = shoe;
+    this.stacked = [];
+    this.dealer = [];
+    this.holeRevealed = false;
+    this.round = d.round;
     this.stage = 'betting';
+    this.current = 0;
+    this.lastAction = null;
+    this.phase = 'playing';
+    return true;
   }
 
   private note(seatId: string | null, type: LastAction['type']): void {

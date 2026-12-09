@@ -278,6 +278,8 @@ window.Sammlung = (() => {
     $('game-meta').innerHTML = info ? `<span>${persons(info.players)}</span><span>${esc(info.duration)}</span>` : '';
     $('rules-inline').innerHTML = module.rules ?? '';
 
+    // Der eigene Raum (Rückkehr nach Neuladen) ist keine Einladung – gleich geht es von selbst zurück
+    if (invite && store.get('letzter-raum') === invite) invite = '';
     $('invite-panel').hidden = !invite;
     $('invite-code').textContent = invite;
     $('invite-name').value = store.get('spieler-name') || '';
@@ -329,14 +331,23 @@ window.Sammlung = (() => {
     });
   }
 
-  /** Gibt es für „Alleine spielen“ einen gespeicherten Stand? Dann fragen: weiterspielen oder neu? */
-  function askContinue(gameId) {
+  const ROOM_LOST = 'Deine Partie läuft nicht mehr – der Raum wurde inzwischen geschlossen.';
+
+  /**
+   * Gibt es für „Alleine spielen“ einen gespeicherten Stand? Dann fragen: weiterspielen oder neu?
+   * `lost`: Die eigene Partie gibt es nicht mehr (z. B. nach einem Neustart des Servers) – dann wird
+   * nur gefragt, wenn es einen Stand gibt; sonst bleibt es beim Hinweis (`quiet`: auch der entfällt).
+   */
+  function askContinue(gameId, lost = false, quiet = false) {
     return new Promise((resolve) => {
       socket.timeout(3000).emit('save:info', { game: gameId }, (error, response) => {
         const save = !error && response?.ok ? response.save : null;
-        if (!save) return resolve('new');
+        if (!save) {
+          if (lost && !quiet) app.toast(ROOM_LOST, 'info', 5000);
+          return resolve(lost ? null : 'new');
+        }
         const day = new Date(save.savedAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
-        $('save-text').textContent = `Dein Spielstand vom ${day}: ${save.summary}.`;
+        $('save-text').textContent = `${lost ? 'Deine Partie von vorhin läuft nicht mehr. ' : ''}Dein Spielstand vom ${day}: ${save.summary}.`;
         const dialog = $('save-dialog');
         dialog.returnValue = '';
         dialog.showModal();
@@ -346,11 +357,11 @@ window.Sammlung = (() => {
     });
   }
 
-  async function createRoom(gameId, mode) {
+  async function createRoom(gameId, mode, { lost = false, quiet = false } = {}) {
     let name = null;
     let resume = false;
     if (mode === 'alone') {
-      const choice = await askContinue(gameId);
+      const choice = await askContinue(gameId, lost, quiet);
       if (!choice) return;
       resume = choice === 'continue';
     }
@@ -365,16 +376,46 @@ window.Sammlung = (() => {
     });
   }
 
-  function join(code, name, { silent = false, done } = {}) {
-    socket.emit('room:join', { code, name }, (response) => {
+  /**
+   * `silent`: automatische Rückkehr in den eigenen Raum (Wiederverbinden, Neuladen, App neu geöffnet).
+   * `resume`: nur zurück, wenn das Gerät dort schon bekannt ist – nie neu beitreten.
+   */
+  function join(code, name, { silent = false, resume = false, done } = {}) {
+    socket.emit('room:join', resume ? { code, name, resume: true } : { code, name }, (response) => {
       done?.();
       if (!response.ok) {
+        const info = lastRoomInfo();
+        // Den Raum vergessen – auch in der Adresse: sonst stünde dort eine Einladung in einen toten Raum
         if (app.roomCode) leftRoom();
+        else if (silent || response.gone) forgetRoom(code);
         if (!silent) app.toast(response.error, 'error', 4000);
-        return render();
+        render();
+        // Wer die App nur neu öffnet (kein Raum in der Adresse), bekommt keinen Hinweis auf Verflossenes
+        if (silent) roomLost(info, resume);
+        return;
       }
       enteredRoom(response.code, response.game);
     });
+  }
+
+  /** Spiel und Spielart des Raums, in dem dieses Gerät zuletzt war. */
+  function lastRoomInfo() {
+    const [type, mode] = (store.get('letzter-raum-art') || '').split(':');
+    return type && mode ? { type, mode } : null;
+  }
+
+  function forgetRoom(code) {
+    if (store.get('letzter-raum') === code) {
+      store.remove('letzter-raum');
+      store.remove('letzter-raum-art');
+    }
+    if (route().invite === code.toUpperCase()) history.replaceState(null, '', location.pathname);
+  }
+
+  /** Die eigene Partie gibt es nicht mehr: sagen, was los ist – und einen Spielstand gleich anbieten. */
+  function roomLost(info, quiet = false) {
+    if (info?.mode === 'alone' && games[info.type]) return void createRoom(info.type, 'alone', { lost: true, quiet });
+    if (!quiet) app.toast(ROOM_LOST, 'info', 5000);
   }
 
   function enteredRoom(code, gameId) {
@@ -390,6 +431,7 @@ window.Sammlung = (() => {
     app.room = null;
     finishDismissed = false;
     store.remove('letzter-raum');
+    store.remove('letzter-raum-art');
     for (const module of Object.values(games)) module.reset?.();
     history.replaceState(null, '', type ? `/${type}` : '/');
   }
@@ -705,11 +747,18 @@ window.Sammlung = (() => {
     });
   }
 
+  /** Erster Verbindungsaufbau nach dem Laden der Seite? */
+  let freshStart = true;
+
   /** Raum, in den das Gerät beim (Wieder-)Verbinden direkt zurück soll. */
   function resumeCode() {
     if (app.roomCode) return app.roomCode;
     const { invite } = route();
-    return invite && store.get('letzter-raum') === invite ? invite : null;
+    const last = store.get('letzter-raum');
+    if (invite) return last === invite ? invite : null;
+    // App neu geöffnet (die installierte App startet immer auf der Startseite): zurück in die
+    // laufende Partie, solange es den Raum noch gibt.
+    return freshStart ? last : null;
   }
 
   function connect() {
@@ -721,13 +770,20 @@ window.Sammlung = (() => {
 
     socket.on('app:hello', (hello) => {
       // Neue Version auf dem Server → Seite neu laden, damit beides zusammenpasst.
-      if (build && hello.build !== build) return location.reload();
+      if (build && hello.build !== build) {
+        // Erst trennen: Antworten, die jetzt noch eintreffen, sollen den gemerkten Raum nicht anfassen –
+        // nach dem Neuladen geht es geordnet zurück (oder zum gespeicherten Stand).
+        socket.disconnect();
+        return location.reload();
+      }
       build = hello.build;
       app.clientId = hello.id;
     });
 
     socket.on('room:state', (state) => {
       if (!app.roomCode || state.code !== app.roomCode) return;
+      const info = `${state.type}:${state.mode}`;
+      if (store.get('letzter-raum-art') !== info) store.set('letzter-raum-art', info);
       app.room = state;
       renderRoom();
     });
@@ -745,8 +801,11 @@ window.Sammlung = (() => {
       syncClock();
       // Der Server hat uns schon wieder in den Raum gesetzt (auth.room); join holt Zustand und Bestätigung.
       const code = resumeCode();
+      // Ohne Raum in der Adresse nur zurück, wenn das Gerät dort noch bekannt ist
+      const resume = !app.roomCode && !route().invite;
+      freshStart = false;
       if (!code) return setSynced(true);
-      join(code, store.get('spieler-name'), { silent: true, done: () => setSynced(true) });
+      join(code, store.get('spieler-name'), { silent: true, resume, done: () => setSynced(true) });
     });
     socket.on('disconnect', () => {
       setSynced(false);

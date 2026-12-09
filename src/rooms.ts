@@ -104,6 +104,12 @@ export class RoomStore {
     return this.rooms.get(normalizeCode(code));
   }
 
+  /** Erster Raum, auf den die Bedingung zutrifft. */
+  find(match: (room: Room) => boolean): Room | undefined {
+    for (const room of this.rooms.values()) if (match(room)) return room;
+    return undefined;
+  }
+
   join(room: Room, id: string, name: string): void {
     room.players.set(id, { id, name, connected: true });
     room.emptySince = null;
