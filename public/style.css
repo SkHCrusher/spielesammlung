@@ -282,6 +282,17 @@ input::placeholder { color: #5f6878; }
 .segmented button.on { background: var(--theme-accent, var(--accent)); color: #1b1f27; font-weight: 800; }
 .segmented button:disabled { cursor: default; }
 .segmented button:disabled:not(.on) { opacity: .55; }
+/* Mehrere Schalter in einer Zeile (an/aus), z. B. erlaubte Seitenwetten */
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggles button {
+  min-height: 40px; padding: 6px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: .9rem;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .28); color: var(--muted);
+}
+.toggles button::before { content: '+ '; }
+.toggles button.on { background: var(--theme-accent, var(--accent)); border-color: transparent; color: #1b1f27; font-weight: 800; }
+.toggles button.on::before { content: '✓ '; }
+.toggles button:disabled { cursor: default; }
+.toggles button:disabled:not(.on) { opacity: .55; }
 .btn.start { width: 100%; }
 @media (max-width: 420px) {
   .invite-box { grid-template-columns: auto minmax(0, 1fr); }

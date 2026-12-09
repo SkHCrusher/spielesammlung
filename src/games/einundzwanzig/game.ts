@@ -15,6 +15,7 @@ import {
   RESHUFFLE_BELOW,
   type Card,
 } from './cards.js';
+import { bustOutcome, pairOutcome, SIDE_KINDS, SIDE_NAMES, trioOutcome, type SideKind, type SideOutcome } from './side.js';
 import { advise, botBet, type Decision } from './strategy.js';
 
 export const MAX_SEATS = 6;
@@ -37,6 +38,14 @@ export const SETTINGS: readonly SettingSpec[] = [
     ],
     default: 10,
   },
+  // Seitenwetten: Jede Runde wird zufällig eine der erlaubten angeboten
+  ...SIDE_KINDS.map((kind) => ({
+    id: `side_${kind}`,
+    label: SIDE_NAMES[kind],
+    options: [{ value: 1, label: 'Erlaubt' }, { value: 0, label: 'Aus' }],
+    default: 1,
+    group: 'Seitenwetten – jede Runde zufällig eine',
+  })),
 ];
 
 /**
@@ -75,9 +84,17 @@ interface Player {
   insurance: number | null;
   /** Wie oft neues Startgeld geholt wurde (nur beim Alleinespielen). */
   rebuys: number;
+  /** Einsatz auf die Seitenwette dieser Runde (0 = keine). */
+  side: number;
+  /** Ergebnis der Seitenwette, sobald es feststeht; payout = ausgezahlt inkl. Einsatz. */
+  sideResult: { label: string; payout: number } | null;
+  /** Seitenwette schon ausgezahlt (gleich nach dem Austeilen). */
+  sidePaid: boolean;
 }
 
-const newPlayer = (chips: number, rebuys = 0): Player => ({ chips, bet: null, hands: [], lastNet: null, out: false, insurance: null, rebuys });
+const newPlayer = (chips: number, rebuys = 0): Player => ({
+  chips, bet: null, hands: [], lastNet: null, out: false, insurance: null, rebuys, side: 0, sideResult: null, sidePaid: false,
+});
 
 export interface LastAction {
   seq: number;
@@ -103,6 +120,9 @@ export interface EinundzwanzigView {
     /** Wie oft neues Startgeld geholt wurde. */
     rebuys: number;
     lastNet: number | null;
+    /** Einsatz auf die Seitenwette dieser Runde und – sobald es feststeht – ihr Ergebnis. */
+    side: number;
+    sideResult: { label: string; payout: number } | null;
     hands: {
       cards: Card[];
       bet: number;
@@ -114,6 +134,8 @@ export interface EinundzwanzigView {
       payout: number;
     }[];
   }>;
+  /** Seitenwette dieser Runde (jede Runde zufällig eine der erlaubten) – null = keine. */
+  sideBet: { kind: SideKind; name: string } | null;
   /** Was der Geber in den letzten Runden hatte (älteste zuerst, höchstens 20). */
   dealerHistory: { round: number; cards: Card[]; value: number; blackjack: boolean; bust: boolean }[];
   /** Wer gerade spielt (und welche Hand). */
@@ -138,6 +160,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
   private dealer: Card[] = [];
   private holeRevealed = false;
   private history: EinundzwanzigView['dealerHistory'] = [];
+  private sideKind: SideKind | null = null;
   private shoe: Card[] = [];
   /** Für Tests: diese Karten kommen als nächstes (vorne zuerst). */
   private stacked: Card[] = [];
@@ -165,6 +188,23 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     this.round = 1;
     this.stage = 'betting';
     this.lastAction = null;
+    this.pickSide();
+  }
+
+  /** Welche Seitenwetten die Spielleitung erlaubt hat. */
+  private allowedSides(): SideKind[] {
+    return SIDE_KINDS.filter((kind) => this.settings[`side_${kind}`] === 1);
+  }
+
+  /** Neue Runde: zufällig eine der erlaubten Seitenwetten anbieten. */
+  private pickSide(): void {
+    const allowed = this.allowedSides();
+    this.sideKind = allowed.length === 0 ? null : allowed.length === 1 ? allowed[0] : allowed[this.random(0, allowed.length)];
+  }
+
+  /** Für Tests: legt die Seitenwette der laufenden Setzrunde fest. */
+  setSide(kind: SideKind | null): void {
+    this.sideKind = kind;
   }
 
   protected onRestart(): void {
@@ -177,8 +217,9 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     if (this.stage !== 'betting' && this.stage !== 'result') return 'Erst die laufende Runde zu Ende spielen.';
     // Schon gesetzte Einsätze gehen zurück
     for (const player of this.players.values()) {
-      if (player.bet !== null) player.chips += player.bet;
+      if (player.bet !== null) player.chips += player.bet + player.side;
       player.bet = null;
+      player.side = 0;
     }
     this.phase = 'finished';
     return null;
@@ -232,7 +273,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type === 'bet') {
       const seat = this.actingSeat(payload);
-      return seat ? this.bet(seat.id, payload.amount) : 'Diesen Platz gibt es nicht.';
+      return seat ? this.bet(seat.id, payload.amount, payload.side) : 'Diesen Platz gibt es nicht.';
     }
     if (type === 'rebuy') {
       const seat = this.actingSeat(payload);
@@ -260,7 +301,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     }
   }
 
-  bet(seatId: string, amount: unknown): ActionResult {
+  bet(seatId: string, amount: unknown, side: unknown = 0): ActionResult {
     if (this.stage !== 'betting') return 'Gerade wird nicht gesetzt.';
     const p = this.players.get(seatId);
     if (!p) return 'Diesen Platz gibt es nicht.';
@@ -268,8 +309,15 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     if (p.chips < MIN_BET) return 'Kein Geld mehr – du setzt aus.';
     if (!Number.isInteger(amount) || (amount as number) < MIN_BET) return `Der Einsatz ist mindestens ${MIN_BET} € (in ganzen Euro).`;
     if ((amount as number) > p.chips) return 'So viel Geld hast du nicht.';
-    p.chips -= amount as number;
+    // Seitenwette: in ganzen Euro, höchstens so hoch wie der Einsatz
+    const extra = side === undefined || side === null ? 0 : side;
+    if (!Number.isInteger(extra) || (extra as number) < 0) return 'Die Seitenwette geht nur in ganzen Euro.';
+    if ((extra as number) > 0 && !this.sideKind) return 'In dieser Runde gibt es keine Seitenwette.';
+    if ((extra as number) > (amount as number)) return 'Die Seitenwette ist höchstens so hoch wie der Einsatz.';
+    if ((amount as number) + (extra as number) > p.chips) return 'So viel Geld hast du nicht.';
+    p.chips -= (amount as number) + (extra as number);
     p.bet = amount as number;
+    p.side = extra as number;
     this.note(seatId, 'bet');
     if (!this.seats.some((s) => this.needsBet(s.id))) this.deal();
     return null;
@@ -332,11 +380,15 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       p.hands = [];
       p.out = false;
       p.insurance = null;
+      p.side = 0;
+      p.sideResult = null;
+      p.sidePaid = false;
     }
     this.dealer = [];
     this.holeRevealed = false;
     this.round++;
     this.stage = 'betting';
+    this.pickSide();
     this.note(null, 'next');
     return null;
   }
@@ -369,6 +421,17 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     }
     this.note(null, 'deal');
     for (const p of this.players.values()) p.insurance = null;
+    // Paar- und Dreierwette stehen mit den ausgeteilten Karten fest und werden gleich ausgezahlt
+    if (this.sideKind === 'pair' || this.sideKind === 'trio') {
+      for (const seat of inRound) {
+        const p = this.player(seat.id);
+        if (p.side <= 0) continue;
+        const cards = p.hands[0].cards;
+        this.resolveSide(p, this.sideKind === 'pair' ? pairOutcome(cards) : trioOutcome(cards, this.dealer[0]));
+        p.sidePaid = true;
+        p.chips += p.sideResult!.payout;
+      }
+    }
     // Zeigt der Geber ein Ass, dürfen sich alle erst versichern. Computer tun das nie; wer es sich
     // nicht leisten kann, wird nicht gefragt.
     if (rankOf(this.dealer[0]) === 'A') {
@@ -380,6 +443,10 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       if (this.seats.some((s) => this.needsInsurance(s.id))) return;
     }
     this.peek();
+  }
+
+  private resolveSide(p: Player, outcome: SideOutcome): void {
+    p.sideResult = { label: outcome.label, payout: outcome.odds > 0 ? p.side * (outcome.odds + 1) : 0 };
   }
 
   /** Geber schaut bei Ass oder Zehn unter die verdeckte Karte: Blackjack → Runde sofort vorbei. */
@@ -555,7 +622,8 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       return null;
     }
     // Ziehen lohnt nur, wenn noch eine Hand im Spiel ist (nicht alle überkauft oder Blackjack).
-    const contest = [...this.players.values()].some((p) => p.hands.some((h) => h.status === 'stand'));
+    // … oder jemand darauf gewettet hat, dass der Geber sich überkauft
+    const contest = [...this.players.values()].some((p) => p.hands.some((h) => h.status === 'stand') || (this.sideKind === 'bust' && p.side > 0));
     if (contest && handValue(this.dealer).total < 17) {
       this.dealer.push(this.draw());
       this.note(null, 'draw');
@@ -602,6 +670,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       const insured = p.insurance ?? 0;
       staked += insured;
       if (dealerBlackjack) returned += insured * 3;
+      // Seitenwette: „Geber platzt“ entscheidet sich erst jetzt, die anderen sind schon ausgezahlt
+      if (p.side > 0) {
+        if (!p.sideResult) this.resolveSide(p, bustOutcome(this.dealer, dealer));
+        staked += p.side;
+        returned += p.sideResult!.payout;
+        if (p.sidePaid) already += p.sideResult!.payout;
+      }
       p.chips += returned - already;
       p.lastNet = returned - staked;
       p.bet = null;
@@ -635,13 +710,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     const round = betting ? this.round : this.round + 1;
     const rounds = this.settings.rounds ?? 0;
     // Beim Setzen ist noch nichts passiert: ein schon gelegter Einsatz geht zurück
-    const chips = this.seats.map((s) => this.player(s.id).chips + (betting ? this.player(s.id).bet ?? 0 : 0));
+    const chips = this.seats.map((s) => this.player(s.id).chips + (betting && this.player(s.id).bet !== null ? this.player(s.id).bet! + this.player(s.id).side : 0));
     if ((rounds > 0 && round > rounds) || (this.seats.length > 1 && !chips.some((c) => c >= MIN_BET))) return null;
     const abandoned = this.stage === 'insurance' || this.stage === 'turns' || this.stage === 'dealer';
     return {
       summary: `${chips.map(euro).join(' / ')} · Runde ${round}${rounds ? ` von ${rounds}` : ''}`
         + (abandoned ? ' (die begonnene Hand zählt als verloren)' : ''),
-      data: { v: 1, rounds, round, chips, rebuys: this.seats.map((s) => this.player(s.id).rebuys), shoe: [...this.shoe] },
+      data: { v: 1, rounds, round, chips, rebuys: this.seats.map((s) => this.player(s.id).rebuys), shoe: [...this.shoe], sides: this.allowedSides() },
     };
   }
 
@@ -671,6 +746,8 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     }
 
     this.settings.rounds = d.rounds;
+    // Erlaubte Seitenwetten wie beim Speichern (ältere Spielstände: wie in der Lobby eingestellt)
+    if (Array.isArray(d.sides)) for (const kind of SIDE_KINDS) this.settings[`side_${kind}`] = d.sides.includes(kind) ? 1 : 0;
     const chips = d.chips as number[];
     this.players = new Map(this.seats.map((s, i) => [s.id, newPlayer(chips[i], rebuys[i] ?? 0)]));
     // Dieselben Karten, aber neu gemischt: aus einem Spielstand lässt sich keine Reihenfolge ablesen
@@ -689,6 +766,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     this.current = 0;
     this.lastAction = null;
     this.phase = 'playing';
+    this.pickSide();
     return true;
   }
 
@@ -733,12 +811,15 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
           rebuys: p.rebuys,
           insurance: p.insurance,
           lastNet: p.lastNet,
+          side: p.side,
+          sideResult: p.sideResult,
           hands: p.hands.map((h) => {
             const v = handValue(h.cards);
             return { cards: h.cards, bet: h.bet, value: v.total, soft: v.soft, status: h.status, doubled: h.doubled, result: h.result, payout: h.payout };
           }),
         }];
       })),
+      sideBet: this.sideKind ? { kind: this.sideKind, name: SIDE_NAMES[this.sideKind] } : null,
       dealerHistory: this.history,
       active: seat && hand ? { seatId: seat.id, hand: this.player(seat.id).hands.indexOf(hand) } : null,
       options,

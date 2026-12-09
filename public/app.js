@@ -307,7 +307,18 @@ window.Sammlung = (() => {
   function renderSettings(game, host) {
     const specs = game.settingSpecs ?? [];
     $('lobby-settings').hidden = specs.length === 0;
-    $('lobby-settings').innerHTML = specs.map((spec) => `
+    // Schalter derselben Gruppe (z. B. erlaubte Seitenwetten) stehen zusammen: antippen = an/aus
+    const groups = [...new Set(specs.filter((s) => s.group).map((s) => s.group))];
+    const toggles = groups.map((group) => `
+      <div class="setting">
+        <span class="setting-label">${esc(group)}</span>
+        <div class="toggles" role="group" aria-label="${esc(group)}">
+          ${specs.filter((s) => s.group === group).map((spec) => `<button type="button" class="${game.settings[spec.id] ? 'on' : ''}"
+            data-setting="${esc(spec.id)}" data-value="${game.settings[spec.id] ? 0 : 1}" ${host ? '' : 'disabled'}
+            aria-pressed="${!!game.settings[spec.id]}">${esc(spec.label)}</button>`).join('')}
+        </div>
+      </div>`).join('');
+    $('lobby-settings').innerHTML = specs.filter((s) => !s.group).map((spec) => `
       <div class="setting">
         <span class="setting-label">${esc(spec.label)}</span>
         <div class="segmented" role="group" aria-label="${esc(spec.label)}">
@@ -315,7 +326,7 @@ window.Sammlung = (() => {
             data-setting="${esc(spec.id)}" data-value="${o.value}" ${host ? '' : 'disabled'}
             aria-pressed="${game.settings[spec.id] === o.value}">${esc(o.label)}</button>`).join('')}
         </div>
-      </div>`).join('');
+      </div>`).join('') + toggles;
   }
 
   /** Fragt einmal nach dem Namen und merkt ihn sich. */

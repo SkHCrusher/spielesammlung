@@ -26,6 +26,8 @@ export interface SettingSpec {
   label: string;
   options: readonly { value: number; label: string }[];
   default: number;
+  /** Schalter (1 = an, 0 = aus) mit derselben Gruppe stehen in der Lobby zusammen in einer Zeile. */
+  group?: string;
 }
 
 export interface SeatLimits {

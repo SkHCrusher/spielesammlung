@@ -244,6 +244,29 @@
 .ez-chip:disabled { opacity: .35; cursor: default; }
 .ez-bet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 
+/* Seitenwette: eine Zeile unter den Chips – Name, kurze Erklärung, − Betrag + */
+.ez-side-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; border-radius: 14px; background: rgba(0, 0, 0, .25); border: 1px dashed rgba(242, 193, 78, .35);
+}
+.ez-side-name { display: grid; min-width: 0; line-height: 1.2; }
+.ez-side-name span { font-size: .65rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.ez-side-name b { font-size: .92rem; }
+.ez-side-name small { font-size: .7rem; color: var(--muted); }
+.ez-side-amount { min-width: 3.2em; text-align: center; color: var(--ez-gold); font-variant-numeric: tabular-nums; }
+.ez-step {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); cursor: pointer;
+  background: rgba(255, 255, 255, .1); color: inherit; font: inherit; font-size: 1.3rem; font-weight: 700; line-height: 1;
+}
+.ez-step:disabled { opacity: .35; cursor: default; }
+.ez-sideline {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .76rem; color: var(--muted);
+}
+.ez-sideline span { padding: 2px 8px; border-radius: 999px; border: 1px dashed rgba(242, 193, 78, .45); color: var(--ez-gold); }
+.ez-sideline.win { color: #fff; }
+.ez-sideline.win b { color: #6fe0a0; }
+.ez-sideline.lose b { color: #ff9aa9; }
+
 .ez-foot { margin: 0; text-align: center; font-size: .82rem; color: var(--muted); }
 
 /* Sehr schmale Handys */
@@ -353,6 +376,9 @@
   .ez-bet-amount b { font-size: 1.1rem; }
   .ez-bet-actions { grid-template-columns: auto auto; }
   .ez-bet-actions .btn { min-height: 44px; padding: 6px 12px; }
+  .ez-side-row { grid-column: 1 / -1; padding-block: 2px; }
+  .ez-side-name { display: flex; align-items: baseline; gap: 8px; }
+  .ez-step { width: 36px; height: 36px; }
   .ez-resultbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .ez-resultbar .btn { min-height: 44px; padding: 6px 18px; }
   .ez-foot { grid-area: foot; font-size: .68rem; line-height: 1.2; align-self: end; }

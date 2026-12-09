@@ -21,6 +21,14 @@
       <li><b>Geber:</b> Deckt zum Schluss auf und zieht, bis er mindestens 17 hat – bei 17 bleibt er immer stehen.</li>
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
       <li><b>Versicherung:</b> Zeigt der Geber ein Ass, darfst du dich für den halben Einsatz versichern. Hat er Blackjack, zahlt die Versicherung 2:1 – sonst ist sie weg und die Runde läuft normal weiter.</li>
+      <li><b>Seitenwetten:</b> Jede Runde wird zufällig eine angeboten (welche erlaubt sind, stellt die Spielleitung in der Lobby ein). Du kannst beim Setzen zusätzlich darauf wetten – in ganzen Euro, höchstens so viel wie dein Einsatz. Sie zählt unabhängig davon, wie deine Hand ausgeht.</li>
+    </ul>
+    <dl class="rules-table">
+      <dt>Paarwette</dt><dd>Deine ersten zwei Karten haben denselben Rang: gemischtes Paar 6:1, Paar in einer Farbe (beide rot oder beide schwarz) 12:1, zweimal dieselbe Karte 25:1. Wird gleich ausgezahlt.</dd>
+      <dt>Dreierwette</dt><dd>Deine ersten zwei Karten und die offene Karte des Gebers: drei in einer Farbe 5:1, Straße 10:1, Drilling 30:1, Straße in einer Farbe 40:1, dreimal dieselbe Karte 100:1. Wird gleich ausgezahlt.</dd>
+      <dt>Geber platzt</dt><dd>Der Geber überkauft sich: mit 3 oder 4 Karten 2:1, mit 5 Karten 4:1, mit 6 oder mehr 12:1. Der Geber zieht dafür auch dann, wenn alle anderen schon überkauft sind.</dd>
+    </dl>
+    <ul>
       <li><b>Offline:</b> Für jemanden, der gerade nicht verbunden ist, kann niemand setzen, versichern oder Karten ziehen – die anderen können die Person nur eine Runde aussetzen lassen und, wenn sie mitten in der Hand fehlt, nach kurzer Wartezeit ihre Hand halten.</li>
       <li><b>Alleine und pleite?</b> Dann holst du dir neue 75 € und spielst am selben Stand weiter – es wird mitgezählt.</li>
       <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben kurz liegen, dann geht es von selbst weiter – oder sofort mit „Nächste Runde“. „Anhalten“ lässt das Ergebnis stehen.</li>
@@ -58,6 +66,11 @@
   ];
   const ACTION_TEXT = { double: 'verdoppelt', split: 'teilt', surrender: 'gibt auf', sitout: 'setzt diese Runde aus' };
   const CHIPS = [1, 2, 5, 10];
+  const SIDE_HINTS = {
+    pair: 'Deine zwei Karten sind ein Paar · bis 25:1',
+    trio: 'Mit der Geberkarte: Farbe, Straße, Drilling · bis 100:1',
+    bust: 'Der Geber überkauft sich · bis 12:1',
+  };
 
   const $ = (id) => document.getElementById(id);
   let app;
@@ -93,6 +106,9 @@
   let dropFor = null; // Platz, auf dessen Stapel gerade ein Chip fällt
   const drafts = {}; // Einsatz in Arbeit je Platz
   const lastBets = {}; // zuletzt gesetzter Einsatz je Platz
+  let sideDrafts = {}; // Seitenwette in Arbeit je Platz – gilt nur für die laufende Runde
+  let sideRound = null;
+  const sideToasted = new Set();
 
   const esc = (s) => app.esc(s);
   const isRed = (card) => card && (card.endsWith('♥') || card.endsWith('♦'));
@@ -232,6 +248,7 @@
         <div class="ez-spot-head">${app.avatar(seat)}<span class="ez-name">${esc(seat.name)}</span>
           <span class="ez-chips" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i>${euro(p.chips)}</span>${status}</div>
         ${betspot || hands ? `<div class="ez-spot-body">${betspot}${hands ? `<div class="ez-hands">${hands}</div>` : ''}</div>` : ''}
+        ${sideLine(p)}
       </div>`;
     }).join('');
     seen = next;
@@ -256,6 +273,22 @@
     drawBanner();
     drawControls();
     app.finishReady();
+  }
+
+  /** Seitenwette am Platz: was gesetzt ist und – sobald es feststeht – was daraus wurde. */
+  function sideLine(p) {
+    if (!game.sideBet || !p.side || (p.bet === null && !p.hands.length)) return '';
+    const r = p.sideResult;
+    const text = !r ? `${euro(p.side)}` : r.payout > 0 ? `${esc(r.label)} <b>${signed(r.payout - p.side)}</b>` : `<b>${signed(-p.side)}</b>`;
+    return `<div class="ez-sideline ${!r ? 'open' : r.payout > 0 ? 'win' : 'lose'}"><span>${esc(game.sideBet.name)}</span>${text}</div>`;
+  }
+
+  /** Seitenwette in Arbeit: höchstens der Einsatz und was danach noch übrig ist. */
+  function sideDraftFor(seatId) {
+    const draft = draftFor(seatId);
+    const side = Math.max(0, Math.min(sideDrafts[seatId] ?? 0, draft, Math.floor(game.players[seatId].chips) - draft));
+    sideDrafts[seatId] = side;
+    return side;
   }
 
   /** Was der Geber am Ende hatte. */
@@ -382,6 +415,15 @@
       }
       const p = game.players[seat.id];
       const draft = draftFor(seat.id);
+      const side = game.sideBet ? sideDraftFor(seat.id) : 0;
+      const sideMax = Math.min(draft, Math.floor(p.chips) - draft);
+      const sideRow = !game.sideBet ? '' : `
+          <div class="ez-side-row" data-kind="${game.sideBet.kind}">
+            <span class="ez-side-name"><span>Seitenwette</span><b>${esc(game.sideBet.name)}</b><small>${SIDE_HINTS[game.sideBet.kind]}</small></span>
+            <button class="ez-step" type="button" data-side="-1" ${side <= 0 ? 'disabled' : ''} aria-label="Seitenwette 1 € weniger">−</button>
+            <b class="ez-side-amount" id="ez-side" aria-live="polite">${euro(side)}</b>
+            <button class="ez-step" type="button" data-side="1" ${side >= sideMax ? 'disabled' : ''} aria-label="Seitenwette 1 € mehr">+</button>
+          </div>`;
       el.innerHTML = `
         <div class="ez-betbar" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
           <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span class="ez-bet-who"><span><b>${esc(seat.name)}</b> setzt</span>${purse(p.chips)}</span>
@@ -389,7 +431,7 @@
           <div class="ez-chip-row">
             ${CHIPS.map((v) => `<button class="ez-chip c${v}" type="button" data-add="${v}" ${draft + v > p.chips ? 'disabled' : ''} aria-label="${v} € dazu">${v}</button>`).join('')}
             <button class="ez-chip all" type="button" data-all aria-label="Alles setzen">Alles</button>
-          </div>
+          </div>${sideRow}
           <div class="ez-bet-actions">
             <button class="btn ghost" type="button" data-clear>Löschen</button>
             <button class="btn primary" type="button" data-bet ${draft < game.minBet ? 'disabled' : ''}>Setzen</button>
@@ -491,6 +533,18 @@
       autoNextAt = room.game.phase === 'playing' ? performance.now() + AUTO_NEXT_MS : null;
     }
     if (game.stage !== 'result') autoNextAt = null;
+    // Seitenwette: jede Runde eine neue – der Entwurf gilt nur für diese Runde
+    if (sideRound !== game.round) {
+      sideRound = game.round;
+      sideDrafts = {};
+    }
+    for (const seat of game.seats) {
+      const p = game.players[seat.id];
+      const key = `${game.round}:${seat.id}`;
+      if (!game.sideBet || !p.sideResult || p.sideResult.payout <= 0 || sideToasted.has(key)) continue;
+      sideToasted.add(key);
+      if (lastStage !== null) app.toast(`🎉 ${game.sideBet.name}: ${p.sideResult.label} – ${app.seatName(seat.id)} ${signed(p.sideResult.payout - p.side)}`, 'party', 3500);
+    }
     // Das Spiel endet mit dieser Runde: Geber und Ergebnis bleiben erst einmal stehen
     if (room.game.phase === 'finished' && lastPhase === 'playing' && shownResult()) {
       finalHoldUntil = performance.now() + FINAL_HOLD_MS;
@@ -525,13 +579,15 @@
         if (target.dataset.add) drafts[seatId] = Math.min(Math.floor(chips), (drafts[seatId] ?? 0) + Number(target.dataset.add));
         if (target.hasAttribute('data-all')) drafts[seatId] = Math.floor(chips);
         if (target.hasAttribute('data-clear')) drafts[seatId] = 0;
+        if (target.dataset.side) sideDrafts[seatId] = (sideDrafts[seatId] ?? 0) + Number(target.dataset.side);
         if (target.hasAttribute('data-bet')) {
           const amount = drafts[seatId];
+          const side = game.sideBet ? sideDraftFor(seatId) : 0;
           // Doppeltipp: der erste Einsatz ist noch unterwegs
           if (sending || !Number.isInteger(amount)) return;
           sending = true;
           target.disabled = true;
-          const ok = await app.move('bet', { seatId, amount });
+          const ok = await app.move('bet', { seatId, amount, side });
           sending = false;
           if (ok) {
             lastBets[seatId] = amount;
@@ -639,6 +695,9 @@
       lastStage = null;
       nextReadyAt = 0;
       autoNextAt = null;
+      sideDrafts = {};
+      sideRound = null;
+      sideToasted.clear();
       finalHoldUntil = null;
       lastPhase = null;
       clearTimeout(finalTimer);
