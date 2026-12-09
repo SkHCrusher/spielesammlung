@@ -1,0 +1,109 @@
+/* Flickenland: Farbthema, Landschaft und Plättchen. Lobby, Dialoge und Rahmen kommen aus style.css. */
+
+/* Thema – Kiste im Regal, Spielseite und Lobby */
+[data-game="flickenland"] {
+  --theme-1: #7a5a36;
+  --theme-2: #3b2a18;
+  --theme-rim: #24180c;
+  --theme-accent: #f6d06a;
+}
+/* Bild für Regal und Spielseite: vier Plättchen */
+.fl-art { display: grid; grid-template-columns: repeat(2, 46px); gap: 2px; transform: rotate(-6deg); filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .4)); }
+.fl-art i { display: block; width: 46px; height: 46px; border-radius: 6px; overflow: hidden; }
+
+/* ---- Aufbau ----------------------------------------------------------------------------------- */
+.fl-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 560px; margin: 0 auto; }
+.fl-layout > .sync-veil { align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 22px; }
+
+.fl-players { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.fl-player {
+  display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 999px; min-width: 0;
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+}
+.fl-player.on { background: rgba(246, 208, 106, .16); box-shadow: inset 0 0 0 2px var(--theme-accent); }
+.fl-pname { font-weight: 700; max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-player b { font-variant-numeric: tabular-nums; color: var(--theme-accent); }
+.fl-player small { color: var(--muted); font-size: .75rem; }
+.fl-figs { display: inline-flex; gap: 2px; min-width: 6px; }
+.fl-figs i { width: 6px; height: 10px; border-radius: 3px 3px 1px 1px; background: var(--c, currentColor); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
+
+.fl-status {
+  margin: 0; min-height: 2.9em; padding: 8px 14px; border-radius: 14px; text-align: center; font-weight: 700;
+  display: grid; place-items: center; text-wrap: balance;
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+}
+
+.fl-frame { position: relative; min-width: 0; }
+.fl-board {
+  display: grid; overflow: auto; height: min(100vw - 32px, 560px, 58vh); padding: 8px; overscroll-behavior: contain;
+  border-radius: 20px; background: radial-gradient(ellipse at 50% 35%, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 5px var(--theme-rim), 0 18px 34px -24px rgba(0, 0, 0, .9);
+}
+/* margin: auto zentriert, ohne beim Scrollen links/oben etwas abzuschneiden */
+.fl-map { display: grid; gap: 2px; margin: auto; position: relative; }
+.fl-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 5; background: rgba(17, 21, 28, .88); }
+.fl-cell {
+  position: relative; width: var(--cell); height: var(--cell); padding: 0; margin: 0; border: 0; border-radius: 6px;
+  appearance: none; -webkit-tap-highlight-color: transparent; background: none;
+}
+.fl-cell.ok { cursor: pointer; background: rgba(246, 208, 106, .28); box-shadow: inset 0 0 0 2px rgba(246, 208, 106, .8); }
+.fl-cell.target { box-shadow: 0 0 0 3px var(--theme-accent); z-index: 2; }
+.fl-cell:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.fl-cell.fresh .fl-tile { animation: fl-drop .45s ease-out; }
+.fl-cell.fresh { z-index: 3; }
+.fl-plus {
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, -60%); z-index: 4; pointer-events: none;
+  padding: 1px 7px; border-radius: 999px; background: #11151c; color: var(--theme-accent); font-style: normal; font-weight: 800; font-size: .9rem;
+  white-space: nowrap; animation: fl-rise 1.3s ease-out forwards;
+}
+@keyframes fl-drop { from { transform: scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fl-rise { 0% { opacity: 0; transform: translate(-50%, 0); } 20%, 70% { opacity: 1; transform: translate(-50%, -70%); } 100% { opacity: 0; transform: translate(-50%, -120%); } }
+@media (prefers-reduced-motion: reduce) { .fl-cell.fresh .fl-tile { animation: none; } }
+
+/* Plättchen: kleines Landschaftsbild (SVG aus flickenland.js) */
+.fl-tile { position: absolute; inset: 0; display: block; border-radius: inherit; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.fl-tile.ghost { opacity: .85; }
+.fl-svg { display: block; width: 100%; height: 100%; }
+.fl-svg .t0 { fill: #a5d163; }
+/* Burg: gepflasterter Hof mit Mauer ringsum */
+.fl-svg .t1 { fill: #e3d2a8; }
+.fl-svg .rampart { fill: #7d6a4a; stroke: #7d6a4a; stroke-width: 9; stroke-linejoin: round; }
+.fl-svg .stone { fill: #a9a39a; stroke: #5d584f; stroke-width: 1.5; stroke-linejoin: round; }
+.fl-svg .gate { fill: #4a3524; }
+.fl-svg .wall { fill: #fbf3df; }
+.fl-svg .roof { fill: #c9503a; }
+.fl-svg .pole { fill: none; stroke: #4a3524; stroke-width: 2; stroke-linecap: round; }
+.fl-svg .banner { fill: #f6d06a; stroke: #4a3524; stroke-width: 1; stroke-linejoin: round; }
+.fl-svg .abbey { fill: #5f6f9c; }
+/* Spielfigur: Farbe des Platzes, dunkler Rand, damit sie auf jedem Gelände auffällt */
+.fl-svg .pawn path { fill: var(--c); stroke: #11151c; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.fl-svg .pawn.new path { stroke: #fff; }
+/* Verzierung der Wiese */
+.fl-svg .tree { fill: #2f7d4f; }
+.fl-svg .tree-hi { fill: #4f9a5c; }
+.fl-svg .pond { fill: #5aaeea; stroke: #3f86bd; stroke-width: 1.2; }
+.fl-svg .wave { fill: none; stroke: rgba(255, 255, 255, .8); stroke-width: 1.6; stroke-linecap: round; }
+.fl-svg .bloom { fill: #fff; }
+.fl-svg .bloom.b1 { fill: #ffd84d; }
+.fl-svg .bloom.b2 { fill: #ff9db5; }
+/* Wege */
+.fl-svg .road-rim { fill: none; stroke: #8f7440; stroke-width: 17; }
+.fl-svg .road { fill: none; stroke: #f0deb0; stroke-width: 12; }
+.fl-svg .plaza { fill: #f0deb0; stroke: #8f7440; stroke-width: 2.5; }
+
+/* Hand */
+.fl-hand { display: grid; gap: 10px; justify-items: center; }
+.fl-hand:empty { display: none; }
+.fl-tiles { display: flex; gap: 14px; justify-content: center; }
+.fl-tiles.waiting { opacity: .55; }
+.fl-pick {
+  position: relative; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer;
+  appearance: none; -webkit-tap-highlight-color: transparent; box-shadow: 0 6px 12px rgba(0, 0, 0, .35); transition: transform .12s;
+}
+.fl-pick:disabled { cursor: default; }
+.fl-pick.sel { transform: translateY(-4px) scale(1.06); box-shadow: 0 0 0 3px var(--theme-accent), 0 10px 16px rgba(0, 0, 0, .45); }
+.fl-buttons { display: flex; gap: 10px; width: 100%; max-width: 360px; }
+.fl-buttons .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+.fl-spots { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.fl-spots .chip.on { background: var(--theme-accent); color: #11151c; }
+.fl-hint { margin: 0; min-height: 1.3em; text-align: center; }

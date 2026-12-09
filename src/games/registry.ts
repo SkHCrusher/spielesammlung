@@ -4,6 +4,7 @@
 
 import type { Random, TableGame } from './table.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
+import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
 import { SchiffeGame } from './schiffe/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
@@ -60,6 +61,15 @@ export const GAMES: Record<string, GameDefinition> = {
     duration: '10–20 Min.',
     modes: ['solo', 'local', 'online'],
     create: (random) => new SchiffeGame(random),
+  },
+  flickenland: {
+    id: 'flickenland',
+    title: 'Flickenland',
+    tagline: 'Plättchen für Plättchen wächst die Landschaft – wer legt die größten Wälder, Seen und Dörfer?',
+    players: { min: 1, max: 6 },
+    duration: '10–25 Min.',
+    modes: MODES,
+    create: (random) => new FlickenlandGame(random),
   },
 };
 
