@@ -8,7 +8,7 @@ import type { SaveStore } from './saves.js';
 import { MAX_PLAYERS, publicId, RoomStore, sanitizeName, text, type Room } from './rooms.js';
 
 export type AckResponse =
-  | { ok: true; code?: string; game?: string; save?: { summary: string; savedAt: number } | null }
+  | { ok: true; code?: string; game?: string; mode?: string; save?: { summary: string; savedAt: number } | null }
   // gone: den Raum gibt es nicht (mehr) – der Client vergisst ihn dann
   | { ok: false; error: string; gone?: boolean };
 export type Ack = (response: AckResponse) => void;
@@ -276,6 +276,14 @@ export class Lobby {
         enter(room, name, room.mode === 'online');
         ack({ ok: true, code: room.code, game: room.type });
         this.broadcast(room);
+      },
+
+      // Läuft der Raum noch, in dem dieses Gerät zuletzt war? (Für die Frage „Zurück in deine Partie?“)
+      // Fremden Geräten verrät das nichts: ohne eigenen Platz sieht ein Raum aus wie keiner.
+      'room:peek': (payload, ack) => {
+        const room = this.rooms.get(text(payload.code));
+        if (!room || !room.players.has(clientId) || room.banned.has(clientId)) return ack?.({ ok: false, error: 'Kein Raum.' });
+        ack?.({ ok: true, game: room.type, mode: room.mode });
       },
 
       // Gibt es für dieses Gerät einen gespeicherten Stand? (Für die Frage „Weiterspielen?“)

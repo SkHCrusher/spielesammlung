@@ -173,6 +173,15 @@ describe('Sicherheit', () => {
     assert.deepEqual(await fake.emit('game:start'), { ok: false, error: 'Du bist in keinem Raum.' });
   });
 
+  test('room:peek: nur wer im Raum sitzt, erfährt, dass er noch läuft', async () => {
+    const { host } = await roomWith('Anna', 'Ben');
+    const s = await host.waitFor((st) => st.game.seats.length === 2);
+    assert.partialDeepStrictEqual(await host.emit('room:peek', { code: s.code }), { ok: true, mode: 'online' });
+    const fremd = await device('fremd');
+    assert.deepEqual(await fremd.emit('room:peek', { code: s.code }), { ok: false, error: 'Kein Raum.' });
+    assert.deepEqual(await host.emit('room:peek', { code: 'ZZZZ' }), { ok: false, error: 'Kein Raum.' });
+  });
+
   test('Antworten tragen Sicherheits-Header; Inline-Skripte sind nicht erlaubt', async () => {
     const res = await fetch(`${url}/wuerfel`);
     const csp = res.headers.get('content-security-policy') ?? '';
