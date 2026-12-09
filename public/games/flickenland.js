@@ -10,7 +10,7 @@
         Bäume, Teiche und Blumen sind nur Verzierung.</li>
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
-        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit „Mit Figur legen“ oder „Ohne Figur legen“. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
+        auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
       <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
       <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
       <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
@@ -64,6 +64,9 @@
   let armedAt = 0;
   const ARM_MS = 300;
   let sentAt = 0;
+  /** Letzte Drehung des gewählten Plättchens: welches, um wie viele Vierteldrehungen, wann – für die Animation */
+  let spun = { index: -1, steps: 0, at: 0 };
+  const SPIN_MS = 240;
   let lastSeq = null;
   let freshUntil = 0;
   let finishAt = 0;
@@ -175,10 +178,11 @@
     return `<svg class="fl-svg" viewBox="0 0 100 100" aria-hidden="true">${out}${over}</svg>`;
   }
 
-  function tile(code, extra = '', over = '') {
+  /** `style` z. B. für die Dreh-Animation (siehe whirl). */
+  function tile(code, extra = '', over = '', style = '') {
     const label = `Oben ${NAMES[code[0]]}, rechts ${NAMES[code[1]]}, unten ${NAMES[code[2]]}, links ${NAMES[code[3]]}`
       + (code[5] === 'K' ? ', mit Kloster' : code[5] === 'T' ? ', mit Turm' : '');
-    return `<span class="fl-tile ${extra}" role="img" aria-label="${label}" data-code="${code}">${picture(code, over)}</span>`;
+    return `<span class="fl-tile ${extra}" role="img" aria-label="${label}" data-code="${code}"${style ? ` style="${style}"` : ''}>${picture(code, over)}</span>`;
   }
 
   /** Wessen Hand dieses Gerät zeigt: wer dran ist (falls er hier sitzt), sonst der eigene Platz. */
@@ -220,6 +224,11 @@
     if (!choosing || !spots.some((spot) => spot[0] === figure)) figure = null;
     const set = figure === null ? null : spots.find((spot) => spot[0] === figure);
     const canTurn = target !== null && nextFit() !== null;
+    // Läuft gerade eine Drehung? Dann dreht sich das gewählte Plättchen überall (Hand, Vorschau, groß) aus der alten Lage herein.
+    // Wird mittendrin neu gezeichnet, setzt die negative Verzögerung die Animation an derselben Stelle fort – nichts springt.
+    const spinFor = Date.now() - spun.at;
+    const whirl = act && spun.index === selected && spinFor < SPIN_MS ? `--spin:${-90 * spun.steps}deg;animation-delay:${-spinFor}ms` : '';
+    const spinClass = whirl ? 'spin' : '';
     const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
@@ -271,7 +280,7 @@
       return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${plus}</div>`;
     }).join('') + Object.keys(open).map((cell) => {
       const [x, y] = cell.split(',').map(Number);
-      const ghost = cell === target ? tile(chosen, 'ghost') : '';
+      const ghost = cell === target ? tile(chosen, `ghost ${spinClass}`, '', whirl) : '';
       const label = cell !== target ? 'Hier anlegen' : canTurn ? 'Plättchen liegt hier – antippen dreht es' : 'Plättchen liegt hier';
       return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="${label}">${ghost}</button>`;
     }).join('');
@@ -288,6 +297,7 @@
 
     // Figurenwahl: Ausschnitt der Landschaft um das abgelegte Plättchen, groß über der Landschaft.
     // Die freien Stellen sind Knöpfe direkt auf dem Bild; die Nachbarn bleiben angeschnitten sichtbar.
+    const armed = Date.now() >= armedAt;
     const zoom = $('fl-zoomed');
     zoom.hidden = !choosing;
     board.inert = choosing;
@@ -302,13 +312,16 @@
         const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
         return `<button type="button" class="fl-spot ${on ? 'on' : set ? 'off' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
           aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
-      }).join('') + (canTurn ? '<button type="button" class="fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '');
-      const title = set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei';
+      }).join('') + (canTurn ? '<button type="button" class="fl-corner fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '')
+        // Bestätigen als Häkchen an der Ecke: schlicht = ohne Figur, kräftig mit kleiner Figur = mit Figur
+        + `<button type="button" class="fl-corner fl-confirm ${set ? 'with' : ''}" id="fl-confirm" ${armed ? '' : 'disabled'}
+          aria-label="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}" title="${set ? 'Mit Figur legen' : 'Ohne Figur legen'}">
+          <svg class="fl-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${set ? `<span class="fl-cbadge">${pawnIcon()}</span>` : ''}</button>`;
       let cells = '';
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
           const key = `${tx + dx},${ty + dy}`;
-          cells += !dx && !dy ? `<div class="fl-zcell main" id="fl-big">${tile(chosen)}${marks}</div>`
+          cells += !dx && !dy ? `<div class="fl-zcell main ${whirl ? 'turning' : ''}" id="fl-big" style="--left:${Math.max(0, SPIN_MS - spinFor)}ms">${tile(chosen, spinClass, '', whirl)}${marks}</div>`
             : `<div class="fl-zcell">${codeAt.has(key) ? tile(codeAt.get(key), '', figureAt.get(key) ?? '') : ''}</div>`;
         }
       }
@@ -320,11 +333,16 @@
         const b = board.getBoundingClientRect();
         from = `--dx:${Math.round(a.left + a.width / 2 - b.left - b.width / 2)}px;--dy:${Math.round(a.top + a.height / 2 - b.top - b.height / 2)}px;--k:${(a.width / size).toFixed(3)};`;
       }
-      const html = `<div class="fl-zgrid in" style="--z:${size}px;--c:${app.seatColor(game.currentSeatId)};${from}">${cells}</div>
-        <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask">${title}</p>`;
+      const html = `<div class="fl-zgrid in" style="--z:${size}px;--c:${app.seatColor(game.currentSeatId)};${from}">${cells}</div>`;
       // Nur neu aufbauen, wenn sich etwas geändert hat – sonst finge das Heranzoomen von vorn an
-      const key = JSON.stringify([target, chosen, spots, figure, canTurn, size, game.board.length, game.figures.length]);
-      if (zoomIn || zoom.dataset.key !== key) zoom.innerHTML = html;
+      const key = JSON.stringify([target, chosen, spots, figure, canTurn, armed, size, game.board.length, game.figures.length]);
+      if (zoomIn || zoom.dataset.key !== key) {
+        // der Fokus bleibt auf demselben Knopf (Tastatur, Screenreader)
+        const active = zoom.contains(document.activeElement) ? document.activeElement : null;
+        const again = !active ? null : active.id ? `#${active.id}` : `.fl-spot[data-spot="${active.dataset.spot}"]`;
+        zoom.innerHTML = html;
+        if (again) zoom.querySelector(`${again}:not([disabled])`)?.focus();
+      }
       zoom.dataset.key = key;
       zoomIn = false;
     } else {
@@ -340,14 +358,13 @@
     const anywhere = act && game.options[selected].some((cells) => Object.keys(cells).length);
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
       : oneWay ? oneWay
-      : set ? 'Passt so? Dann „Mit Figur legen“. Nochmal antippen nimmt die Figur weg.'
-      : choosing ? (spots.length ? 'Tippe oben auf eine Stelle, um eine Figur zu setzen – oder lege ohne.' : 'Hier ist kein Platz für eine Figur frei.')
+      : set ? 'Passt so? Dann aufs Häkchen. Nochmal antippen nimmt die Figur weg.'
+      : choosing ? (spots.length ? 'Tippe auf eine Stelle für eine Figur – oder gleich aufs Häkchen: ohne Figur.' : 'Hier ist kein Platz für eine Figur frei – das Häkchen legt.')
       : target !== null ? (canTurn ? 'Antippen dreht das Plättchen. ' : '') + (spots.length ? 'Nach „Legen“ kannst du eine Figur setzen.'
         : game.figuresLeft[game.currentSeatId] ? 'Hier ist kein Platz für eine Figur frei.' : 'Alle deine Figuren stehen schon in der Landschaft.')
       : Object.keys(open).length ? 'Tippe ein leuchtendes Feld an.'
       : anywhere ? 'So passt es nirgends – dreh das Plättchen.'
       : 'Dieses Plättchen passt gerade nirgends – nimm ein anderes.';
-    const armed = Date.now() >= armedAt;
     // Vorrat: die eigene Reihe groß mit Zahlen, die der anderen klein daneben
     const own = pawnRow(hand.id, set !== null && hand.id === game.currentSeatId);
     const others = game.seats.filter((seat) => seat.id !== hand.id).map((seat) => {
@@ -362,13 +379,13 @@
           const dead = act && fitTurn(i, 0) === null;
           return `<button type="button" class="fl-pick ${act && i === selected ? 'sel' : ''} ${dead ? 'dead' : ''}" data-pick="${i}" ${free ? '' : 'disabled'}
             aria-label="Plättchen ${i + 1}${dead ? ' – passt gerade nirgends' : ''}${free && i === selected && !dead ? ' (gewählt – antippen dreht)' : ''}">${
-            tile(turned(code, act ? turns[i] : 0))}${dead ? '<span class="fl-dead" aria-hidden="true" title="Passt gerade nirgends">✕</span>' : ''}</button>`;
+            tile(turned(code, act ? turns[i] : 0), i === selected ? spinClass : '', '', i === selected ? whirl : '')}${dead ? '<span class="fl-dead" aria-hidden="true" title="Passt gerade nirgends">✕</span>' : ''}</button>`;
         }).join('')}
       </div>
       <div class="fl-buttons">
         ${choosing ? `<button class="btn fl-back" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
-        <button class="btn fl-confirm ${set ? 'primary with' : ''}" id="fl-confirm" style="--c:${app.seatColor(game.currentSeatId)}" ${armed ? '' : 'disabled'}>${
-          set ? `${pawnIcon()}Mit Figur legen` : 'Ohne Figur legen'}</button>`
+        <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask" style="--c:${app.seatColor(game.currentSeatId)}">${set ? pawnIcon() : ''}<span>${
+          set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei'}</span></p>`
         : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
         <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>Legen</button>`}
       </div>
@@ -397,6 +414,12 @@
     selected = Math.max(0, [0, 1, 2].findIndex((i) => fitTurn(i, 0) !== null));
   }
 
+  /** Merkt für die Animation, dass das gewählte Plättchen eben von der Drehung `from` weitergedreht wurde. */
+  function whirlFrom(from) {
+    const steps = (turns[selected] - from + 4) % 4;
+    if (steps) spun = { index: selected, steps, at: Date.now() };
+  }
+
   /** Dreht das gewählte Handplättchen weiter; Drehungen, die nirgends passen, werden übersprungen. */
   function rotate() {
     const code = game.hands[game.currentSeatId]?.[selected] ?? '';
@@ -407,6 +430,7 @@
       if (next === undefined) oneWay = 'Das Plättchen passt nur so herum.';
       else turns[selected] = next;
     }
+    whirlFrom(now);
     draw();
   }
 
@@ -424,11 +448,13 @@
   /** Dreht das abgelegte Plättchen auf seinem Feld weiter; Drehungen, die dort nicht passen, werden übersprungen. */
   function rotateInPlace() {
     const turn = nextFit();
+    const now = turns[selected];
     oneWay = turn === null ? 'Hier passt das Plättchen nur so herum.' : null;
     if (turn !== null) {
       turns[selected] = turn;
       figure = null;
     }
+    whirlFrom(now);
     draw();
   }
 
@@ -463,7 +489,7 @@
         }
         if (event.target.closest('#fl-zturn')) {
           rotateInPlace();
-          return ($('fl-zturn') ?? root.querySelector('.fl-spot') ?? $('fl-confirm'))?.focus();
+          return ($('fl-zturn') ?? $('fl-confirm'))?.focus();
         }
         if (event.target.closest('#fl-confirm')) return send();
         if (event.target.closest('#fl-back')) back();
@@ -543,6 +569,7 @@
         choosing = false;
         figure = null;
         oneWay = null;
+        spun = { index: -1, steps: 0, at: 0 };
         sentAt = 0;
         if (myTurn()) preselect();
       }

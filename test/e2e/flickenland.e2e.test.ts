@@ -84,8 +84,13 @@ describe('Flickenland im Browser', () => {
     assert.match(await cell(page, '-1,0').getAttribute('aria-label') ?? '', /antippen dreht es/);
     await cell(page, '-1,0').click();
     assert.equal(await ghostCode(page, '-1,0'), '10000-');
+    // … und es dreht sich sichtbar: eine Vierteldrehung, in Vorschau und Hand
+    assert.match(await cell(page, '-1,0').locator('.fl-tile.ghost.spin').getAttribute('style') ?? '', /--spin:-90deg/);
+    assert.equal(await page.locator('.fl-pick.sel .fl-tile.spin').count(), 1);
+    assert.equal(await page.locator('.fl-pick:not(.sel) .fl-tile.spin').count(), 0);
     await cell(page, '-1,0').click();
     assert.equal(await ghostCode(page, '-1,0'), '00100-');
+    assert.match(await cell(page, '-1,0').locator('.fl-tile.ghost.spin').getAttribute('style') ?? '', /--spin:-180deg/, 'übersprungene Drehung: halbe Umdrehung');
     await cell(page, '-1,0').click();
     assert.equal(await ghostCode(page, '-1,0'), '00010-');
     assert.equal(await page.locator('.fl-cell.full').count(), 1, 'Drehen legt nichts');
@@ -118,8 +123,11 @@ describe('Flickenland im Browser', () => {
     // Hand und „Drehen“ sind solange gesperrt; an ihrer Stelle stehen „Zurück“ und das Bestätigen – ohne Figur schlicht
     assert.equal(await page.locator('.fl-pick:not([disabled])').count(), 0);
     assert.equal(await page.locator('#fl-rotate, #fl-place').count(), 0);
-    assert.deepEqual((await page.locator('.fl-buttons .btn').allTextContents()).map((text) => text.trim()), ['Zurück', 'Ohne Figur legen']);
-    assert.equal(await page.locator('#fl-confirm.primary').count(), 0);
+    assert.deepEqual((await page.locator('.fl-buttons .btn').allTextContents()).map((text) => text.trim()), ['Zurück']);
+    // Bestätigen ist das Häkchen an der Ecke der Kachel – ohne Figur schlicht
+    assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Ohne Figur legen');
+    assert.equal(await page.locator('#fl-big #fl-confirm .fl-check').count(), 1);
+    assert.equal(await page.locator('#fl-confirm.with, #fl-confirm .fl-cbadge').count(), 0);
     assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
     // Das große Plättchen liegt im Rahmen der Landschaft, die Stellen sind groß genug zum Tippen, nichts läuft über
     await page.waitForFunction(() => document.querySelector('.fl-zgrid')?.getAnimations().length === 0);
@@ -132,6 +140,10 @@ describe('Flickenland im Browser', () => {
       assert.ok(box.width >= 36 && box.x >= big.x && box.y >= big.y && box.x + box.width <= big.x + big.width
         && box.y + box.height <= big.y + big.height, JSON.stringify(box));
     }
+    // Das Häkchen sitzt an der unteren rechten Ecke, ist groß genug und liegt im Rahmen
+    const check = (await page.locator('#fl-confirm').boundingBox())!;
+    assert.ok(check.width >= 40 && check.height >= 40 && check.x + check.width <= frame.x + frame.width && check.y + check.height <= frame.y + frame.height
+      && Math.abs(check.x + check.width / 2 - (big.x + big.width)) <= 2 && Math.abs(check.y + check.height / 2 - (big.y + big.height)) <= 2, JSON.stringify([check, big, frame]));
     await noHorizontalOverflow(page);
     // Antippen setzt die Figur nur vorläufig: Stelle, Titel, Knopf und Vorrat zeigen es – gelegt ist noch nichts
     await spot(page, 'Wiese').click();
@@ -140,8 +152,8 @@ describe('Flickenland im Browser', () => {
     assert.equal(await spot(page, 'Burg').getAttribute('aria-pressed'), 'false');
     assert.equal(await page.locator('.fl-spot.off').count(), 1, 'die andere Stelle tritt zurück');
     assert.equal(await page.textContent('#fl-zask'), 'Figur steht auf der Wiese');
-    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Mit Figur legen');
-    assert.equal(await page.locator('#fl-confirm.primary .fl-pawn').count(), 1);
+    assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Mit Figur legen');
+    assert.equal(await page.locator('#fl-confirm.with .fl-cbadge .fl-pawn').count(), 1);
     assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 1);
     assert.equal(await page.locator('.fl-cell.full').count(), 1);
     // Umentscheiden: andere Stelle antippen versetzt die Figur, nochmal antippen nimmt sie weg
@@ -152,7 +164,7 @@ describe('Flickenland im Browser', () => {
     await spot(page, 'Burg').click();
     assert.equal(await page.locator('.fl-spot.on').count(), 0);
     assert.equal(await page.textContent('#fl-zask'), 'Noch keine Figur');
-    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Ohne Figur legen');
     assert.equal(await page.locator('.fl-res.own .fl-pawn.going').count(), 0);
     // Zurück (Knopf oder Escape): Das Plättchen ist wieder in der Hand und lässt sich drehen; die Figur ist verworfen
     await spot(page, 'Wiese').click();
@@ -237,6 +249,10 @@ describe('Flickenland im Browser', () => {
     // „Drehen“ überspringt die Drehung, die nirgends passt (Weg nach unten) – Knopf und Tipp aufs gewählte Plättchen
     await page.click('#fl-rotate');
     assert.match(await pickCode(page, 1) ?? '', /^2000/);
+    assert.match(await page.locator('.fl-pick.sel .fl-tile.spin').getAttribute('style') ?? '', /--spin:-90deg/);
+    // Nach der Animation ist nichts mehr verdreht – auch nicht nach erneutem Zeichnen
+    await page.waitForFunction(() => document.querySelector('.fl-pick.sel .fl-tile')?.getAnimations().length === 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fl-pick.sel .fl-tile')!).transform), 'none');
     await page.click('.fl-pick[data-pick="1"]');
     assert.match(await pickCode(page, 1) ?? '', /^0200/);
     await page.click('#fl-rotate');
@@ -256,12 +272,20 @@ describe('Flickenland im Browser', () => {
     const before = await page.locator('#fl-big .fl-tile').getAttribute('data-code');
     await page.locator('#fl-zoomed .fl-spot').first().click();
     assert.equal(await page.locator('.fl-spot.on').count(), 1);
+    // Dreh-Knopf und Häkchen: gleich groß, mindestens 40 px, im Rahmen der Landschaft
+    const frame = (await page.locator('.fl-frame').boundingBox())!;
+    for (const id of ['#fl-zturn', '#fl-confirm']) {
+      const box = (await page.locator(id).boundingBox())!;
+      assert.ok(box.width >= 40 && box.height >= 40 && box.x >= frame.x && box.y >= frame.y && box.x + box.width <= frame.x + frame.width
+        && box.y + box.height <= frame.y + frame.height, `${id} ${JSON.stringify([box, frame])}`);
+    }
     await page.click('#fl-zturn');
+    assert.equal(await page.locator('#fl-big.turning .fl-tile.spin').count(), 1, 'dreht sich auch groß');
     const after = await page.locator('#fl-big .fl-tile').getAttribute('data-code');
     assert.notEqual(after, before);
     assert.equal(await page.locator('.fl-spot.on').count(), 0, 'nach dem Drehen ist die Figur wieder frei');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'fl-zturn');
-    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Ohne Figur legen');
     await page.click('#fl-confirm');
     await cell(page, BELOW).and(page.locator('.full')).waitFor();
     assert.equal(await cell(page, BELOW).locator('.fl-tile').getAttribute('data-code'), after);
@@ -278,7 +302,7 @@ describe('Flickenland im Browser', () => {
     await cell(page, '1,0').click();
     await page.click('#fl-place');
     assert.deepEqual(await spotLabels(page), ['Figur auf die Wiese']);
-    assert.equal((await page.textContent('#fl-confirm'))?.trim(), 'Ohne Figur legen');
+    assert.equal(await page.getAttribute('#fl-confirm', 'aria-label'), 'Ohne Figur legen');
     await page.click('#fl-confirm');
     await cell(page, '1,0').and(page.locator('.full')).waitFor();
     assert.equal(await cell(page, '1,0').locator('.pawn').count(), 0);
@@ -335,7 +359,7 @@ describe('Flickenland im Browser', () => {
     // Annas Plättchen darüber ist angeschnitten mit ihrer Figur zu sehen
     assert.equal(await ben.locator('#fl-zoomed .fl-zcell:not(.main) .pawn').count(), 1);
     await spot(ben, 'Burg').click();
-    assert.equal((await ben.textContent('#fl-confirm'))?.trim(), 'Mit Figur legen');
+    assert.equal(await ben.getAttribute('#fl-confirm', 'aria-label'), 'Mit Figur legen');
     await ben.click('#fl-confirm');
     await cell(anna, '0,2').locator('.pawn').waitFor();
     await cell(ben, '0,2').and(ben.locator('.full')).waitFor();
