@@ -22,7 +22,8 @@
       <li><b>Auszahlung:</b> Gewonnen zahlt 1:1, Gleichstand gibt den Einsatz zurück. <b>Blackjack</b> (Ass + Zehnerkarte als erste zwei Karten) zahlt 3:2. Hat der Geber Blackjack, ist die Runde sofort vorbei.</li>
       <li><b>Versicherung:</b> Zeigt der Geber ein Ass, darfst du dich für den halben Einsatz versichern. Hat er Blackjack, zahlt die Versicherung 2:1 – sonst ist sie weg und die Runde läuft normal weiter.</li>
       <li><b>Offline:</b> Für jemanden, der gerade nicht verbunden ist, kann niemand setzen oder versichern – die anderen können die Person nur eine Runde aussetzen lassen.</li>
-      <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben liegen, bis jemand „Nächste Runde“ wählt – erst dann wird neu gesetzt.</li>
+      <li><b>Nächste Runde:</b> Karten und Ergebnis bleiben kurz liegen, dann geht es von selbst weiter – oder sofort mit „Nächste Runde“. „Anhalten“ lässt das Ergebnis stehen.</li>
+      <li><b>Verlauf:</b> „Verlauf“ beim Geber blendet ein, was er in den letzten Runden hatte.</li>
       <li><b>Spielende:</b> nach der eingestellten Rundenzahl – oder bei „offen“, wenn die Spielleitung beendet. Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.</li>
       <li><b>Karten:</b> Gespielt wird mit 6 Decks (312 Karten). Gezogene Karten bleiben draußen, bis weniger als 78 übrig sind – erst dann wird neu gemischt.</li>
       <li><b>Spielstand:</b> Beim Alleinespielen wird zwischen den Runden gespeichert – du kannst später weiterspielen. Eine begonnene Hand zählt dabei als verloren.</li>
@@ -33,8 +34,10 @@
     <div class="ez-layout">
       <div class="ez-table" id="ez-table">
         <div class="ez-dealer">
-          <div class="ez-dealer-head"><span class="ez-dealer-name">Geber</span><span class="ez-value" id="ez-dealer-value"></span></div>
+          <div class="ez-dealer-head"><span class="ez-dealer-name">Geber</span><span class="ez-value" id="ez-dealer-value"></span>
+            <button class="ez-hist-toggle" id="ez-hist-toggle" type="button" aria-expanded="false" aria-controls="ez-history" hidden>Verlauf</button></div>
           <div class="ez-cards" id="ez-dealer-cards"></div>
+          <ol class="ez-history" id="ez-history" aria-label="Was der Geber in den letzten Runden hatte" hidden></ol>
         </div>
         <div class="ez-banner" id="ez-banner"></div>
         <div class="ez-spots" id="ez-spots"></div>
@@ -66,6 +69,10 @@
   let lastStage = null;
   let nextReadyAt = 0; // „Nächste Runde“ ist erst kurz nach dem Ergebnis tippbar (kein Durchtippen)
   let nextTimer = null;
+  /** Die nächste Runde beginnt von selbst – wann (performance.now), oder null = angehalten. */
+  let autoNextAt = null;
+  const AUTO_NEXT_MS = 8000;
+  let showHistory = false;
   let sending = false; // ein Einsatz ist unterwegs
   let scrollToSpot = null;
   let dropFor = null; // Platz, auf dessen Stapel gerade ein Chip fällt
@@ -162,6 +169,14 @@
       : d.blackjack ? '<b class="bj">Blackjack</b>'
       : d.bust ? `<b class="bust">${d.value} · überkauft</b>`
       : `<b>${d.value}</b>`;
+
+    // Verlauf des Gebers: letzte Runden, neueste rechts – nur wenn eingeblendet
+    const history = game.dealerHistory ?? [];
+    $('ez-hist-toggle').hidden = history.length === 0;
+    $('ez-hist-toggle').setAttribute('aria-expanded', String(showHistory));
+    $('ez-history').hidden = !showHistory || history.length === 0;
+    $('ez-history').innerHTML = history.slice(-10).map((h) => `<li class="${h.blackjack ? 'bj' : h.bust ? 'bust' : ''}"
+      title="Runde ${h.round}: ${h.cards.join(' ')}" aria-label="Runde ${h.round}: ${h.blackjack ? 'Blackjack' : h.bust ? `${h.value}, überkauft` : h.value}">${h.blackjack ? 'BJ' : h.value}</li>`).join('');
 
     // Mehrere am Tisch: auf dem Handy rücken die Plätze zusammen, damit alle Hände ohne Scrollen zu sehen sind
     document.querySelector('.ez-layout').classList.toggle('many', game.seats.length > 1);
@@ -295,12 +310,22 @@
     }
     if (game.stage === 'result') {
       const seat = game.seats.find(mine);
-      const wait = Math.max(0, nextReadyAt - performance.now());
+      const now = performance.now();
+      const wait = Math.max(0, nextReadyAt - now);
+      const left = seat && autoNextAt !== null ? Math.max(0, autoNextAt - now) : null;
       clearTimeout(nextTimer);
-      if (wait > 0) nextTimer = setTimeout(() => { if (game?.stage === 'result') drawControls(); }, wait + 20);
+      // Die Zeit ist um: weiter – einmal; kommt die Antwort nicht, bleibt der Knopf
+      if (left === 0) {
+        autoNextAt = null;
+        app.move('next', { seatId: seat.id });
+      }
+      // neu zeichnen, sobald der Knopf frei wird bzw. der Countdown eine Sekunde weiter ist
+      const tick = wait > 0 ? wait + 20 : left ? (left % 1000 || 1000) + 20 : 0;
+      if (tick) nextTimer = setTimeout(() => { if (game?.stage === 'result') drawControls(); }, tick);
       const result = ownResultText();
+      const auto = left ? `<button class="link ez-hold" type="button" data-hold>weiter in ${Math.ceil(left / 1000)} s · anhalten</button>` : '';
       el.innerHTML = `<div class="ez-resultbar">
-        <p class="ez-round-result"><b>${result || dealerText()}</b></p>
+        <p class="ez-round-result"><b>${result || dealerText()}</b>${auto}</p>
         ${seat ? `<button class="btn primary big" type="button" data-next="${seat.id}" ${wait > 0 ? 'disabled' : ''}>Nächste Runde</button>`
           : '<p class="ez-wait">Gleich geht es weiter …</p>'}</div>`;
       return;
@@ -398,7 +423,12 @@
 
     // Ergebnis liegt neu auf dem Tisch: „Nächste Runde“ erst nach einem Moment freigeben – sonst
     // räumt ein Doppeltipp auf „Setzen“ (z. B. bei Geber-Blackjack) das Ergebnis sofort wieder ab.
-    if (game.stage === 'result' && lastStage !== 'result') nextReadyAt = lastStage === null ? 0 : performance.now() + 700;
+    if (game.stage === 'result' && lastStage !== 'result') {
+      nextReadyAt = lastStage === null ? 0 : performance.now() + 700;
+      // … und die nächste Runde beginnt nach einer Weile von selbst (anhaltbar)
+      autoNextAt = room.game.phase === 'playing' ? performance.now() + AUTO_NEXT_MS : null;
+    }
+    if (game.stage !== 'result') autoNextAt = null;
     lastStage = game.stage;
 
     // Dieses Gerät ist neu dran → eigenen Platz in den Blick holen (nach dem Zeichnen)
@@ -440,6 +470,14 @@
           return;
         }
         if (target.dataset.add) dropFor = { seatId, value: Number(target.dataset.add) };
+        return draw();
+      }
+      if (target.hasAttribute('data-hold')) {
+        autoNextAt = null;
+        return drawControls();
+      }
+      if (target.id === 'ez-hist-toggle') {
+        showHistory = !showHistory;
         return draw();
       }
       if (target.dataset.sitout) return app.move('sitout', { seatId: target.dataset.sitout });
@@ -516,6 +554,7 @@
       lastBetting = null;
       lastStage = null;
       nextReadyAt = 0;
+      autoNextAt = null;
       clearTimeout(nextTimer);
       sending = false;
     },

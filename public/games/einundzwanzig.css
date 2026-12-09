@@ -40,6 +40,19 @@
 .ez-dealer-head { display: flex; align-items: center; gap: 8px; font-size: .78rem; text-transform: uppercase; letter-spacing: .14em; color: rgba(255, 255, 255, .75); font-weight: 700; }
 .ez-dealer-head .ez-value b { letter-spacing: 0; font-size: .95rem; }
 
+.ez-hist-toggle {
+  appearance: none; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .25); color: rgba(255, 255, 255, .8);
+  font: inherit; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700;
+  padding: 4px 9px; border-radius: 999px; cursor: pointer; min-height: 26px;
+}
+.ez-hist-toggle[aria-expanded="true"] { background: rgba(242, 193, 78, .22); border-color: rgba(242, 193, 78, .6); color: var(--ez-gold); }
+.ez-history { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; max-width: 100%; }
+.ez-history li { min-width: 26px; padding: 2px 6px; border-radius: 999px; background: rgba(0, 0, 0, .35); font-size: .75rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.ez-history li.bj { color: var(--ez-gold); }
+.ez-history li.bust { color: #ff9aa9; text-decoration: line-through; }
+.ez-history li:last-child { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.ez-hold { margin-left: 8px; padding: 0; font-size: .8rem; font-weight: 400; white-space: nowrap; }
+
 .ez-banner {
   display: grid; justify-items: center; gap: 2px; margin: 12px auto 12px; padding: 8px 16px;
   width: fit-content; max-width: 100%; border-radius: 999px; text-align: center;
@@ -248,6 +261,8 @@
   .ez-layout.many .ez-hand { display: flex; align-items: center; gap: 8px; padding: 3px; }
   .ez-layout.many .ez-hand-meta { gap: 4px 6px; }
   .ez-layout.many .ez-betspot { min-height: 56px; padding: 6px 12px; }
+  .ez-layout.many .ez-resultbar { gap: 6px; }
+  .ez-layout.many .ez-resultbar .btn { min-height: 48px; padding-block: 8px; }
 }
 
 @media (max-width: 360px) {

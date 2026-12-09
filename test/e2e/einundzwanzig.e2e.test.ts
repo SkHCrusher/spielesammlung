@@ -289,6 +289,42 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(anna.errors, []);
   });
 
+  test('nächste Runde startet von selbst (anhaltbar); Geber-Verlauf lässt sich einblenden', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'alone', 'einundzwanzig');
+    await startGame(page);
+    await page.locator('.ez-betbar').waitFor();
+    assert.equal(await page.locator('#ez-hist-toggle').isVisible(), false, 'noch kein Verlauf');
+    await stack(page, ['10♠', '10♥', '9♦', '7♣']); // Anna 19, Geber 17
+    await page.click('[data-bet]');
+    await page.click('[data-move="stand"]');
+    await page.locator('.ez-resultbar').waitFor();
+    assert.match(await page.textContent('.ez-hold') ?? '', /weiter in \d s · anhalten/);
+    // ohne Tipp geht es nach ein paar Sekunden weiter
+    await page.locator('.ez-betbar').waitFor({ timeout: 12000 });
+    assert.match(await page.textContent('.ez-banner') ?? '', /Runde 2/);
+
+    // Verlauf: erst auf Wunsch zu sehen
+    assert.equal(await page.locator('#ez-history').isVisible(), false);
+    await page.click('#ez-hist-toggle');
+    assert.deepEqual(await page.locator('#ez-history li').allTextContents(), ['17']);
+    await stack(page, ['10♠', 'K♥', '9♦', 'A♣']); // Geber-Blackjack
+    await page.click('[data-bet]');
+    await page.locator('.ez-resultbar').waitFor();
+    assert.deepEqual(await page.locator('#ez-history li').allTextContents(), ['17', 'BJ']);
+    await noHorizontalOverflow(page);
+    // Anhalten: das Ergebnis bleibt liegen, bis „Nächste Runde“ getippt wird
+    await page.click('[data-hold]');
+    assert.equal(await page.locator('.ez-hold').count(), 0);
+    await page.waitForTimeout(9000);
+    assert.equal(await page.locator('.ez-resultbar').count(), 1);
+    await page.click('[data-next]');
+    await page.locator('.ez-betbar').waitFor();
+    await page.click('#ez-hist-toggle');
+    assert.equal(await page.locator('#ez-history').isVisible(), false);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Geber-Blackjack: Ergebnis bleibt stehen; erst „Nächste Runde“ räumt ab – nichts sieht nach laufender Hand aus', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await createRoom(page, 'Tobias', 'alone', 'einundzwanzig');

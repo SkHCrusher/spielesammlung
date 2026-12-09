@@ -31,6 +31,10 @@ Mindesteinsatz 3 € (Einsätze in ganzen Euro, Chips zu 1/2/5/10 €).
 - Gespielt wird aus einem Schlitten mit 6 Decks (312 Karten); gemischt wird erst neu, wenn weniger als 78 Karten
   übrig sind – gezogene Karten kommen bis dahin nicht zurück.
 - Einsätze setzen alle gleichzeitig; dann reihum Karte, Halten, Verdoppeln, Teilen (bis 4 Hände, geteilte Asse je eine Karte).
+- Aufgeben als erste Entscheidung (halber Einsatz zurück); zeigt der Geber ein Ass, gibt es eine Versicherung
+  (halber Einsatz, zahlt 2:1 bei Geber-Blackjack).
+- Für jemanden, der offline ist, setzt niemand: Die anderen können die Person nur eine Runde aussetzen lassen.
+- Die nächste Runde beginnt nach ein paar Sekunden von selbst (anhaltbar); „Verlauf“ zeigt die letzten Geber-Ergebnisse.
 - Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2 (bei 3 € also 4,50 €).
 - Spieldauer stellt die Spielleitung in der Lobby ein: 5/10/20 Runden oder offen (Spielleitung beendet).
   Wer unter 3 € fällt, setzt aus. Wer am meisten Geld hat, gewinnt.
