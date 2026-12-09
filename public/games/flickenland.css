@@ -117,7 +117,7 @@
 .fl-zcell.main { z-index: 1; border-radius: 14px; box-shadow: 0 0 0 4px var(--theme-accent), 0 12px 24px rgba(0, 0, 0, .5); }
 /* Freie Stelle für eine Figur: runder Knopf direkt auf Burg, Weg, Wiese oder Kloster */
 .fl-spot {
-  position: absolute; width: 25%; aspect-ratio: 1; padding: 0; margin: 0; transform: translate(-50%, -50%);
+  position: absolute; width: 24%; aspect-ratio: 1; padding: 0; margin: 0; transform: translate(-50%, -50%);
   display: grid; place-items: center; border-radius: 50%; cursor: pointer; appearance: none; -webkit-tap-highlight-color: transparent;
   border: 2px dashed #fff; background: rgba(17, 21, 28, .5); box-shadow: 0 0 0 2px rgba(17, 21, 28, .55);
   animation: fl-pulse 1.6s ease-in-out infinite;

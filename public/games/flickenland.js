@@ -11,7 +11,8 @@
       <li><b>Legen:</b> Wähle ein Plättchen, drehe es und lege es neben ein liegendes – auch dort dreht ein Tipp es weiter. Alle Kanten, die sich berühren, müssen dasselbe zeigen.</li>
       <li><b>Figur:</b> Danach darfst du <b>eine</b> deiner fünf Figuren auf das gelegte Plättchen stellen – in die Burg, auf den Weg,
         auf die Wiese oder ins Kloster: Nach „Legen“ zeigt die Landschaft es groß – tippe auf die Stelle (nochmal tippen nimmt die Figur weg) und bestätige mit dem Häkchen an der Ecke – mit oder ohne Figur. Das geht nur, wenn in diesem Gebiet noch keine Figur steht.</li>
-      <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>.</li>
+      <li><b>Weg:</b> Hat ein Weg zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Weg – du setzt auf einen der Wege, nicht auf die Kreuzung.</li>
+      <li><b>Wiese:</b> Wege und Burgen teilen die Wiese. Jede Wiesenfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Weg.</li>
       <li><b>Burg:</b> Ist eine Burg rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Turm</b> darin.</li>
       <li><b>Kloster:</b> Ist es rundum von acht Plättchen umgeben, bringt es <b>9 Punkte</b>.</li>
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
@@ -36,7 +37,6 @@
     </div>`;
 
   const NAMES = ['Wiese', 'Burg', 'Weg', 'Kloster'];
-  const SIDES = ['oben', 'rechts', 'unten', 'links'];
   /** Wohin die Figur kommt bzw. wo sie steht – je Gelände. */
   const ONTO = ['auf die Wiese', 'in die Burg', 'auf den Weg', 'ins Kloster'];
   const AT = ['auf der Wiese', 'in der Burg', 'auf dem Weg', 'im Kloster'];
@@ -96,17 +96,41 @@
     + `A6.5,6.5 0 1 1 ${x + 3.5},${y - 3} Q${x + 9},${y - 1} ${x + 9},${y + 11}Z"/></g>`;
   /** Dieselbe Figur als kleines Symbol (Vorrat, Markierung in der Großansicht). */
   const pawnIcon = (extra = '') => `<svg class="fl-pawn ${extra}" viewBox="0 -6 24 30" aria-hidden="true"><path d="M3,22 Q3,10 8.5,8 A6.5,6.5 0 1 1 15.5,8 Q21,10 21,22Z"/></svg>`;
-  /** Wo eine Figur auf dem Plättchen steht: Mitte (-1) oder an einer Kante. */
-  const stand = (side, code) => (side < 0 ? middle(code) ?? [50, 52] : spin(50, 21, side));
   /**
-   * Läuft das Gelände der Mitte nur über Eck (Wegbogen, Burgecke), steht die Figur auf dem Bogen statt
-   * in der Plättchenmitte – dort läge sie sonst auf dem Nachbargelände.
+   * Wo eine Figur auf dem Plättchen steht – mitten auf ihrem Gelände.
+   * `kind`: 0 Wiese, 1 Burg, 2 Weg, 3 Kloster; `at`: Kanten (Weg, Burg) bzw. halbe Kanten (Wiese, im
+   * Uhrzeigersinn ab oben links).
    */
-  function middle(code) {
-    if (!code || code[5] === 'K') return null;
-    const sides = [0, 1, 2, 3].filter((i) => code[i] === code[4]);
-    if (sides.length !== 2 || (sides[1] - sides[0]) % 2 !== 1) return null;
-    return spin(66, 34, sides[0] === 0 && sides[1] === 3 ? 3 : sides[0]);
+  function stand(kind, at, code) {
+    const edges = [...(code || '0000').slice(0, 4)].map(Number);
+    const cloister = code?.[5] === 'K';
+    /** Erste von zwei Kanten über Eck (im Uhrzeigersinn). */
+    const corner = (a, b) => ((a + 1) % 4 === b ? a : b);
+    if (kind === 3) return [50, 52];
+    if (kind === 2) {
+      if (at.length === 1) return spin(50, 20, at[0]);
+      return (at[1] - at[0]) % 2 === 0 ? [50, 50] : spin(64, 36, corner(at[0], at[1]));
+    }
+    if (kind === 1) {
+      if (at.length === 1) return spin(50, 17, at[0]);
+      if (at.length === 2 && (at[1] - at[0]) % 2 === 1) return spin(76, 24, corner(at[0], at[1]));
+      // der Turm steht in der Mitte – die Figur daneben
+      return code?.[5] === 'T' ? spin(50, 22, at[0]) : [50, 50];
+    }
+    // Wiese: am liebsten an einer ganzen Wiesenkante, sonst in einer Ecke, sonst im schmalen Streifen
+    const has = (slot) => at.includes((slot + 8) % 8);
+    const full = [0, 1, 2, 3].filter((i) => edges[i] === 0 && has(2 * i) && has(2 * i + 1));
+    if (full.length === 4) return cloister ? [20, 80] : [50, 50];
+    if (full.length === 2 && (full[1] - full[0]) % 2 === 1) return spin(80, 20, corner(full[0], full[1]));
+    if (full.length) return spin(50, 17, full.find((i) => full.includes((i + 1) % 4) && full.includes((i + 3) % 4)) ?? full[0]);
+    const nook = [0, 1, 2, 3].find((i) => has(2 * i + 1) && has(2 * i + 2));
+    if (nook !== undefined) return spin(79, 21, nook);
+    return spin(at[0] % 2 ? 75 : 25, 17, at[0] >> 1);
+  }
+  /** Die Lage in Worten: „oben links“, „Mitte“ … */
+  function placeName([x, y]) {
+    const words = [y < 38 ? 'oben' : y > 62 ? 'unten' : '', x < 38 ? 'links' : x > 62 ? 'rechts' : ''].filter(Boolean);
+    return words.join(' ') || 'Mitte';
   }
 
   /** Kleine Zufallszahl aus einem Text – dieselbe Verzierung für dasselbe Plättchen, egal wie es gedreht ist. */
@@ -209,9 +233,9 @@
   /** Wertungen als Text: „Anna +6 (Burg)“ */
   const gainsText = (gains) => gains.map((g) => `${esc(app.seatName(g.seatId))} +${g.points} (${NAMES[g.kind]})`).join(', ');
   /** Zusatz für eine Stelle, wenn es das Gelände auf dem Plättchen mehrfach gibt: „ (oben)“. */
-  function sideNote(spot, all) {
+  function sideNote(spot, all, code) {
     const twice = all.filter((other) => other[1] === spot[1]).length > 1;
-    return twice ? ` (${spot[2] < 0 ? 'Mitte' : SIDES[spot[2]]})` : '';
+    return twice ? ` (${placeName(stand(spot[1], spot[2], code))})` : '';
   }
 
   /** Fünf Figuren eines Platzes: freie voll, gesetzte nur als Umriss; `going` = eine ist für diesen Zug vorgemerkt. */
@@ -240,7 +264,7 @@
     const whirl = act && spun.index === selected && spinFor < SPIN_MS ? `--spin:${-90 * spun.steps}deg;animation-delay:${-spinFor}ms` : '';
     const spinClass = whirl ? 'spin' : '';
     const lying = new Map(game.board.map(([x, y, code]) => [`${x},${y}`, code]));
-    const figureAt = new Map(game.figures.map(([x, y, seatId, side]) => [`${x},${y}`, pawn(stand(side, lying.get(`${x},${y}`)), app.seatColor(seatId))]));
+    const figureAt = new Map(game.figures.map(([x, y, seatId, kind, at]) => [`${x},${y}`, pawn(stand(kind, at, lying.get(`${x},${y}`)), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
     const fresh = move && Date.now() < freshUntil ? move.cell : null;
@@ -318,9 +342,8 @@
       const size = Math.round(Math.min(board.clientWidth * 0.56, board.clientHeight * 0.62));
       const marks = spots.map((spot) => {
         const on = spot === set;
-        // etwas weiter auseinander als die Figuren in der Landschaft, damit sich die Knöpfe nie berühren
-        const [x, y] = spot[2] < 0 ? middle(chosen) ?? [50, 50] : spin(50, 19, spot[2]);
-        const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots)}`;
+        const [x, y] = stand(spot[1], spot[2], chosen);
+        const label = on ? `Figur ${FROM[spot[1]]}${sideNote(spot, spots, chosen)} nehmen` : `Figur ${ONTO[spot[1]]}${sideNote(spot, spots, chosen)}`;
         return `<button type="button" class="fl-spot ${on ? 'on' : set ? 'off' : ''}" data-spot="${spot[0]}" data-kind="${NAMES[spot[1]]}" style="left:${x}%;top:${y}%"
           aria-pressed="${on}" aria-label="${label}" title="${label}">${pawnIcon()}</button>`;
       }).join('') + (canTurn ? '<button type="button" class="fl-corner fl-zturn" id="fl-zturn" aria-label="Plättchen drehen" title="Plättchen drehen">↻</button>' : '')
@@ -396,7 +419,7 @@
       <div class="fl-buttons">
         ${choosing ? `<button class="btn fl-back" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
         <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask" style="--c:${app.seatColor(game.currentSeatId)}">${set ? pawnIcon() : ''}<span>${
-          set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei'}</span></p>`
+          set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots, chosen)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei'}</span></p>`
         : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
         <button class="btn primary" id="fl-place" ${target === null ? 'disabled' : ''}>Legen</button>`}
       </div>

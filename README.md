@@ -97,6 +97,8 @@ Eigenes Legespiel für 1–6 Personen in allen Spielarten.
   wächst frei in alle Richtungen.
 - Danach darf eine der fünf eigenen Figuren auf das gelegte Plättchen (Burg, Weg, Wiese, Kloster),
   wenn in dem Gebiet noch keine steht.
+- An einer Kreuzung (drei oder vier Wege) endet jeder Weg; Wege und Burgen teilen die Wiese in einzelne
+  Flächen, die jede für sich besetzt werden.
 - Sofort gewertet: geschlossener Weg 1 Punkt je Plättchen; geschlossene Burg 2 je Plättchen und 2 je
   Turm; rundum umbautes Kloster 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Weg 1 je Plättchen, offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn,
