@@ -1,0 +1,139 @@
+/* Stichelei: Farbthema, Karten und Spieltisch. Lobby, Dialoge und Rahmen kommen aus style.css. */
+
+[data-game="stichelei"] {
+  --theme-1: #3d2f6b;
+  --theme-2: #1b1533;
+  --theme-rim: #110d22;
+  --theme-accent: #ffb86b;
+}
+
+/* ---- Karten ----------------------------------------------------------------------------------- */
+.st-card {
+  --w: 62px;
+  position: relative; flex: none; width: var(--w); aspect-ratio: 5 / 7; padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: calc(var(--w) * .13); font: inherit; color: var(--suit);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 45%),
+    var(--paper);
+  box-shadow: inset 0 0 0 1.5px rgba(44, 42, 38, .22), inset 0 0 0 calc(var(--w) * .07) var(--paper), inset 0 0 0 calc(var(--w) * .07 + 1.5px) color-mix(in srgb, var(--suit) 45%, transparent), 0 3px 6px rgba(0, 0, 0, .35);
+}
+.st-card.s-a { --suit: #cf7d12; }
+.st-card.s-b { --suit: #3558c4; }
+.st-card.s-c { --suit: #bf3568; }
+.st-card.s-d { --suit: #23855a; }
+.st-card svg { width: 46%; height: auto; }
+.st-card b {
+  position: absolute; top: calc(var(--w) * .1); left: calc(var(--w) * .14);
+  font-size: calc(var(--w) * .3); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em;
+}
+.st-card b.st-flip { top: auto; left: auto; bottom: calc(var(--w) * .1); right: calc(var(--w) * .14); transform: rotate(180deg); }
+.st-card.mini { --w: 30px; box-shadow: inset 0 0 0 1px rgba(44, 42, 38, .25), 0 1px 3px rgba(0, 0, 0, .4); }
+.st-card.mini svg { width: 40%; margin-top: 34%; }
+.st-card.mini b { font-size: 12px; top: 2px; left: 4px; }
+.st-card.mini .st-flip { display: none; }
+
+/* Bild für Regal und Spielseite: drei aufgefächerte Karten */
+.st-art { display: flex; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .4)); }
+.st-art .st-card { --w: 54px; margin: 0 -9px; }
+.st-art .st-card:nth-child(1) { transform: rotate(-14deg) translateY(6px); }
+.st-art .st-card:nth-child(2) { transform: translateY(-4px); z-index: 1; }
+.st-art .st-card:nth-child(3) { transform: rotate(14deg) translateY(6px); }
+
+/* ---- Aufbau ----------------------------------------------------------------------------------- */
+.st-layout { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 620px; margin: 0 auto; }
+.st-layout > .sync-veil { align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 22px; }
+
+.st-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .92rem; color: var(--muted); }
+.st-info b { color: var(--text); }
+.st-trump { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .07); color: var(--text); font-size: .82rem; text-transform: uppercase; letter-spacing: .08em; }
+.st-trump > b { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--theme-accent); }
+.st-trump.none { color: var(--muted); padding: 6px 12px; }
+
+/* Spielerleiste: Stiche / Ansage und Punktestand */
+.st-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 6px; }
+.st-player {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 7px;
+  padding: 6px 10px 6px 7px; border-radius: 14px;
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+}
+.st-player.on { background: rgba(255, 184, 107, .14); box-shadow: inset 0 0 0 2px var(--theme-accent); }
+.st-player .avatar { grid-row: span 2; }
+.st-pname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-dealer { font-style: normal; font-size: .62rem; font-weight: 800; padding: 1px 4px; border-radius: 5px; background: rgba(255, 255, 255, .14); color: var(--muted); vertical-align: 2px; }
+.st-score { grid-row: span 2; grid-column: 3; grid-row-start: 1; font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--theme-accent); }
+.st-tally { grid-column: 2; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.st-tally b { color: var(--text); font-size: .95rem; }
+.st-tally.hit b { color: #7ee0a1; }
+.st-tally.over b { color: #ff8a8a; }
+.st-tally.wait { font-style: italic; }
+
+/* Tisch mit dem laufenden Stich */
+.st-table {
+  display: grid; gap: 8px; padding: 16px 10px 12px; border-radius: 22px; min-height: 172px; align-content: center;
+  background: radial-gradient(ellipse at 50% 30%, var(--theme-1), var(--theme-2) 95%);
+  box-shadow: inset 0 0 0 5px var(--theme-rim), inset 0 0 0 6px rgba(255, 255, 255, .08), 0 18px 34px -24px rgba(0, 0, 0, .9);
+}
+.st-trick { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 112px; }
+.st-play { display: grid; justify-items: center; gap: 4px; width: 66px; }
+.st-play .st-card { --w: 58px; }
+.st-play.new .st-card { animation: st-drop .28s cubic-bezier(.2, 1.4, .5, 1) both; }
+@keyframes st-drop { from { transform: translateY(-18px) scale(1.12) rotate(-5deg); opacity: 0; } }
+.st-play.won .st-card { box-shadow: 0 0 0 3px var(--theme-accent), 0 0 18px rgba(255, 184, 107, .6); transform: translateY(-4px); }
+.st-who {
+  max-width: 100%; padding: 0 6px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.5;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--c); color: #11151c;
+}
+.st-status { margin: 0; text-align: center; font-size: .95rem; color: rgba(255, 255, 255, .88); min-height: 1.5em; }
+
+/* Ansage */
+.st-action:empty { display: none; }
+.st-action { display: grid; gap: 10px; justify-items: center; }
+.st-bid { display: grid; gap: 6px; justify-items: center; width: 100%; }
+.st-bid small { color: var(--muted); }
+.st-bidrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.st-bidbtn {
+  width: 52px; height: 52px; border-radius: 16px; border: 0; cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 800;
+  background: linear-gradient(180deg, #ffd9a8, var(--theme-accent)); color: #3a2206; box-shadow: 0 4px 0 #b8742a;
+}
+.st-bidbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8742a; }
+.st-wait { margin: 0; color: var(--muted); }
+
+/* Rundenergebnis und Punktetafel */
+.st-result, .st-board table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.st-result { background: var(--panel); border-radius: 14px; overflow: hidden; }
+.st-result th, .st-result td { padding: 7px 10px; text-align: center; border-bottom: 1px solid var(--panel-border); }
+.st-result thead th { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.st-result tbody th { text-align: left; font-weight: 700; white-space: nowrap; }
+.st-result tbody th .avatar { vertical-align: -5px; margin-right: 4px; }
+.st-result tr:last-child th, .st-result tr:last-child td { border-bottom: 0; }
+.st-result .hit .st-pts { color: #7ee0a1; font-weight: 800; }
+.st-result .miss .st-pts { color: #ff8a8a; font-weight: 800; }
+.st-sum { font-weight: 800; color: var(--theme-accent); }
+
+.st-board { border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); }
+.st-board summary { padding: 12px 14px; cursor: pointer; font-weight: 700; }
+.st-board-body { padding: 0 10px 12px; overflow-x: auto; }
+.st-board th, .st-board td { padding: 5px 6px; text-align: center; border-bottom: 1px solid var(--panel-border); font-size: .9rem; }
+.st-board thead th { font-size: .78rem; color: var(--muted); max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-board td small { display: block; font-size: .66rem; color: var(--muted); font-weight: 500; }
+.st-board td.hit { color: #7ee0a1; font-weight: 700; }
+.st-board td.miss { color: #ff8a8a; font-weight: 700; }
+.st-board tfoot th, .st-board tfoot td { border-bottom: 0; font-weight: 800; color: var(--theme-accent); }
+
+/* Die eigene Hand: aufgefächert, spielbare Karten heben sich */
+.st-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 0; padding: 10px 14px 4px; min-height: 100px; }
+.st-hand .st-card { --w: clamp(54px, 15vw, 70px); margin: 0 -7px; cursor: default; transition: transform .15s, filter .15s; }
+.st-hand .st-card:disabled { color: var(--suit); }
+.st-hand .st-card.ok { cursor: pointer; transform: translateY(-10px); box-shadow: inset 0 0 0 1.5px rgba(44, 42, 38, .22), inset 0 0 0 calc(var(--w) * .07) var(--paper), inset 0 0 0 calc(var(--w) * .07 + 1.5px) color-mix(in srgb, var(--suit) 45%, transparent), 0 0 0 2px var(--theme-accent), 0 8px 14px rgba(0, 0, 0, .45); }
+.st-hand .st-card.no { filter: brightness(.55) saturate(.6); }
+.st-hand .st-card.ok:active { transform: translateY(-16px) scale(1.04); }
+@media (hover: hover) { .st-hand .st-card.ok:hover { transform: translateY(-16px); z-index: 2; } }
+.st-nohand { color: var(--muted); align-self: center; }
+
+@media (max-width: 400px) {
+  .st-players { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-play { width: 58px; }
+  .st-play .st-card { --w: 52px; }
+  .st-trick { gap: 5px; }
+}
