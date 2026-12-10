@@ -688,6 +688,15 @@ describe('Einundzwanzig: zurück in die Partie', () => {
         ws.on('framereceived', (f) => note(`ws < ${String(f.payload).slice(0, 80)}`));
         ws.on('close', () => note('ws close'));
       });
+      // Hängt der Testprozess selbst (Server und Playwright laufen darin) – oder der Browser?
+      let tick = Date.now();
+      const lag = setInterval(() => { const now = Date.now(); if (now - tick > 400) note(`NODE-LAG ${now - tick} ms`); tick = now; }, 100);
+      t.after(() => clearInterval(lag));
+      const engine = (await import('./setup.js') as unknown as { io: { engine: { on(e: string, f: (...a: unknown[]) => void): void; off(e: string, f: (...a: unknown[]) => void): void } } }).io.engine;
+      const seen = (s: unknown) => note(`SERVER engine connection ${(s as { transport: { name: string } }).transport.name}`);
+      const headers = (_h: unknown, req: unknown) => note(`SERVER request ${(req as { url: string }).url.slice(0, 60)}`);
+      engine.on('connection', seen); engine.on('headers', headers);
+      t.after(() => { engine.off('connection', seen); engine.off('headers', headers); });
       await playedRound(page);
       const code = await roomCode(page);
       await page.reload();
