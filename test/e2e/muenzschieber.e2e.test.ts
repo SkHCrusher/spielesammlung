@@ -216,12 +216,15 @@ describe('Münzschieber im Browser', () => {
       while (rows < canvas.height && column[rows * 4] > column[rows * 4 + 2]) rows++;
       return rows / canvas.height;
     });
+    // Messen, bis der Balken sichtbar gewandert ist – ein langsamer Browser (WebKit in der CI) zeichnet
+    // zeitweise kaum neue Bilder, dann braucht es mehr als einen Hub, um die Bewegung zu sehen
+    const stroke = PUSHER_STROKE / (EDGE + 0.12);
     const heights: number[] = [];
-    for (let i = 0; i < 16; i++) {
+    const moved = () => Math.max(...heights) - Math.min(...heights) > stroke * 0.6;
+    for (let i = 0; i < 60 && !(heights.length >= 4 && moved()); i++) {
       heights.push(await barHeight());
       await page.waitForTimeout(160);
     }
-    const stroke = PUSHER_STROKE / (EDGE + 0.12);
     assert.ok(Math.max(...heights) - Math.min(...heights) > stroke * 0.6, `Balken bewegt sich: ${heights.map((h) => h.toFixed(2)).join(' ')}`);
     // Server und Client laufen synchron: die Ansicht nennt die Stellung des Schiebers
     const clock = (await machine(page)).view(new Set()).clock;
