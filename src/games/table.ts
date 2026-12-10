@@ -188,6 +188,30 @@ export abstract class TableGame<View extends object = object> {
     return 0;
   }
 
+  /** Felder, die zum Aufbau des Spiels gehören und nicht zum Stand – sie entstehen beim Anlegen neu. */
+  private static readonly FIXED = new Set(['limits', 'random', 'settingSpecs']);
+
+  /**
+   * Der ganze Zustand dieses Spiels (alle eigenen Felder) – für die Sicherung offener Räume, damit
+   * eine laufende Partie einen Neustart des Servers übersteht. Gegenstück: thaw().
+   */
+  freeze(): Record<string, unknown> {
+    const state: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(this)) {
+      if (!TableGame.FIXED.has(key) && typeof value !== 'function') state[key] = value;
+    }
+    return state;
+  }
+
+  /** Übernimmt einen mit freeze() gesicherten Zustand in ein frisch angelegtes Spiel derselben Art. */
+  thaw(state: Record<string, unknown>): void {
+    for (const [key, value] of Object.entries(state)) {
+      if (!TableGame.FIXED.has(key)) (this as Record<string, unknown>)[key] = value;
+    }
+    // Neue Plätze dürfen keine Kennung bekommen, die ein wiederhergestellter Platz schon trägt
+    for (const seat of this.seats) seatCounter = Math.max(seatCounter, Number(seat.id.slice(1)) || 0);
+  }
+
   /**
    * Spielstand zum Speichern (für „später weiterspielen“) samt Kurzbeschreibung – oder null, wenn
    * das Spiel das nicht kann oder gerade nichts zu speichern ist.

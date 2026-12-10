@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -94,7 +94,8 @@ describe('Spielstände: über den Server', () => {
   const servers: ReturnType<typeof createGameServer>[] = [];
 
   async function boot() {
-    const server = createGameServer({ random: () => 0, dataDir: dir });
+    // Räume werden hier nur auf Zuruf gesichert (saveRooms) – sonst kämen sich die Tests in die Quere
+    const server = createGameServer({ random: () => 0, dataDir: dir, botDelayMs: 5, roomSaveMs: 1e9 });
     servers.push(server);
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     return { server, url: `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}` };
@@ -163,6 +164,42 @@ describe('Spielstände: über den Server', () => {
     assert.equal((await again.emit('game:end')).ok, true);
     await second.server.saves.flush();
     assert.deepEqual(await again.emit('save:info', { game: 'muenzschieber' }), { ok: true, save: null });
+  });
+
+  test('laufende Partie mit anderen (Stichelei) übersteht den Neustart: selber Raum, selbe Karten, weiterspielen', async () => {
+    type Cards = { stage: string; round: number; hands: Record<string, { cards: string[] | null }>; bids: Record<string, number | null>; currentSeatId: string };
+    const cards = (s: State) => s.game as unknown as Cards;
+    const first = await boot();
+    const anna = await device(first.url, 'geraet-anna-stichelei');
+    const created = await anna.emit('room:create', { name: 'Anna', game: 'stichelei', mode: 'solo' });
+    assert.equal(created.ok, true);
+    assert.equal((await anna.emit('game:start')).ok, true);
+    assert.equal((await anna.emit('game:move', { type: 'bid', value: 0 })).ok, true);
+    // die Computer sagen an, dann ist Anna mit Ausspielen dran
+    const before = await anna.waitFor((s) => cards(s).stage === 'play' && cards(s).currentSeatId === s.game.seats[0].id);
+    const seat = before.game.seats[0].id;
+    first.server.saveRooms();
+    anna.socket.disconnect();
+
+    // „Deployment“: neuer Server, derselbe Datenordner – der Raum ist unter demselben Code wieder da
+    const second = await boot();
+    assert.equal(second.server.rooms.size >= 1, true);
+    const again = await device(second.url, 'geraet-anna-stichelei');
+    assert.equal((await again.emit('room:peek', { code: created.code })).ok, true);
+    assert.equal((await again.emit('room:join', { code: created.code, resume: true })).ok, true);
+    const resumed = await again.waitFor((s) => s.game.phase === 'playing');
+    assert.equal(resumed.game.seats.length, 4);
+    assert.deepEqual(resumed.game.seats.map((s) => s.name), before.game.seats.map((s) => s.name));
+    const mine = resumed.game.seats[0].id;
+    assert.deepEqual(cards(resumed).hands[mine].cards, cards(before).hands[seat].cards);
+    assert.deepEqual(Object.values(cards(resumed).bids), Object.values(cards(before).bids));
+    // … und es geht weiter: Anna spielt aus, die Computer legen nach
+    assert.equal((await again.emit('game:move', { type: 'play', card: cards(resumed).hands[mine].cards![0] })).ok, true);
+    await again.waitFor((s) => cards(s).stage === 'scored');
+    // Ein fremdes Gerät kommt damit nicht an Annas Platz
+    const eve = await device(second.url, 'geraet-eve-stichelei');
+    assert.equal((await eve.emit('room:peek', { code: created.code })).ok, false);
+    rmSync(join(dir, 'raeume.bin'));
   });
 
   // ---- Einundzwanzig: gespeichert wird zwischen den Runden ---------------------------------------

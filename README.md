@@ -199,6 +199,11 @@ ist nur über Tailscale erreichbar.
 ein Deployment überstehen, in Coolify unter „Persistent Storage“ ein Volume mit Zielpfad `/data`
 einhängen. Ohne `DATA_DIR` (z. B. lokal) wird nichts gespeichert.
 
+**Laufende Partien überstehen Updates:** Der Server sichert alle offenen Räume (Plätze, Einstellungen, Spielstand
+aller Spiele) alle paar Sekunden und beim Beenden in `DATA_DIR/raeume.bin` und lädt sie beim Start wieder. Die Geräte
+verbinden sich von selbst neu und sitzen wieder an ihrem Platz. Ohne eingehängten Datenordner gehen offene Räume
+bei einem Neustart verloren.
+
 ## Aufbau
 Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Gegner, Spieltisch und Farben.
 
