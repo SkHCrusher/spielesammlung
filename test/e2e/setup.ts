@@ -105,6 +105,9 @@ export async function serverRoom(page: Page) {
   return room;
 }
 
+/** Neuen Zustand eines Raums an alle Geräte schicken (nach Eingriffen direkt auf dem Server). */
+export const broadcast = (room: Awaited<ReturnType<typeof serverRoom>>) => server.lobby.broadcast(room);
+
 /**
  * Spielt Züge direkt auf dem Server (ohne Oberfläche), damit Tests einer ganzen Partie schnell
  * zum Ende kommen: je Zug einmal würfeln (`diceFor(zug)`) und ins erste freie Feld eintragen.

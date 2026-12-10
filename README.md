@@ -146,6 +146,18 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.
 
+### Stichelei
+Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede Person am eigenen Handy).
+
+- **Karten:** vier Farben (Sonne, Mond, Stern, Blatt) mit den Werten 1 bis 13; die 13 ist die höchste.
+- **Runden:** in Runde 1 eine Karte je Person, jede Runde eine mehr (5, 8 oder 10 Runden). Nach dem Austeilen
+  wird eine Karte aufgedeckt – ihre Farbe ist Trumpf. Bleibt keine übrig, gibt es keinen Trumpf.
+- **Ansage:** reihum sagt jede Person, wie viele Stiche sie macht.
+- **Ausspielen:** Farbe bedienen ist Pflicht; wer nicht kann, legt beliebig. Höchster Trumpf sticht, sonst die
+  höchste Karte der angespielten Farbe. Wer sticht, spielt aus.
+- **Punkte:** genau getroffen 10 + 5 je Stich, sonst 5 Abzug je Stich daneben.
+- Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -194,6 +206,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
+- `src/games/stichelei/` – Stichelei: Karten, Ansage, Stiche, Wertung, Computer-Gegner, Ansicht je Gerät.
 - `src/games/flickenland/` – Rostland (hieß zuerst „Flickenland“, daher die Ordner- und Adressnamen): Plättchen, Gebiete, Wertung, Computer-Gegner.
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)

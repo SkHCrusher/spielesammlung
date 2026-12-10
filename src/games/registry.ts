@@ -7,6 +7,7 @@ import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
 import { SchiffeGame } from './schiffe/game.js';
+import { SticheleiGame } from './stichelei/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
 /** alone = ganz allein, solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
@@ -70,6 +71,16 @@ export const GAMES: Record<string, GameDefinition> = {
     duration: '10–25 Min.',
     modes: MODES,
     create: (random) => new FlickenlandGame(random),
+  },
+  stichelei: {
+    id: 'stichelei',
+    title: 'Stichelei',
+    tagline: 'Jede Runde eine Karte mehr: Sag an, wie viele Stiche du machst – und triff es genau.',
+    players: { min: 3, max: 6 },
+    duration: '15–30 Min.',
+    modes: ['solo', 'online'],
+    soloBots: 3,
+    create: (random) => new SticheleiGame(random),
   },
 };
 

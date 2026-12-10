@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
+import { describe, test } from 'node:test';
+import {
+  botBid, botCard, cardsInRound, fullDeck, playable, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
+} from '../src/games/stichelei/game.js';
+
+const ONLINE = new Set(['dev-a', 'dev-b', 'dev-c']);
+const first = () => 0;
+
+/** Anna, Ben und Cleo an je einem Gerät; `deck` liegt beim ersten Austeilen oben. */
+function table({ runden = 5, deck = [] as Card[], random = first as (min: number, max: number) => number } = {}) {
+  const game = new SticheleiGame(random);
+  game.addSeat('dev-a', 'Anna');
+  game.addSeat('dev-b', 'Ben');
+  game.addSeat('dev-c', 'Cleo');
+  assert.equal(game.setSetting('runden', runden), null);
+  game.stackDeck(...deck);
+  assert.equal(game.start(), null);
+  const [a, b, c] = game.seats.map((s) => s.id);
+  return { game, a, b, c };
+}
+const view = (game: SticheleiGame, viewer?: string) => game.view(ONLINE, viewer);
+const bid = (game: SticheleiGame, value: unknown) => game.move('bid', { value });
+const play = (game: SticheleiGame, card: unknown) => game.move('play', { card });
+
+describe('Stichelei: Karten und Stiche', () => {
+  test('52 Karten: vier Farben mit 1 bis 13', () => {
+    const deck = fullDeck();
+    assert.equal(deck.length, 52);
+    assert.equal(new Set(deck).size, 52);
+    assert.equal(suitOf('c12'), 'c');
+    assert.equal(rankOf('c12'), 12);
+  });
+
+  test('Farbe bedienen, wenn möglich – sonst ist alles erlaubt', () => {
+    const hand = ['a3', 'a9', 'b5', 'c13'];
+    assert.deepEqual(playable(hand, []), hand);
+    assert.deepEqual(playable(hand, [{ card: 'a1' }]), ['a3', 'a9']);
+    assert.deepEqual(playable(hand, [{ card: 'd1' }]), hand);
+  });
+
+  test('höchster Trumpf sticht, sonst die höchste Karte der angespielten Farbe', () => {
+    const trick = [{ seatId: '1', card: 'a5' }, { seatId: '2', card: 'a11' }, { seatId: '3', card: 'b13' }];
+    assert.equal(trickWinner(trick, null).seatId, '2', 'fremde Farbe sticht nicht');
+    assert.equal(trickWinner(trick, 'b').seatId, '3', 'Trumpf sticht');
+    assert.equal(trickWinner([...trick, { seatId: '4', card: 'b2' }], 'b').seatId, '3', 'höherer Trumpf');
+    assert.equal(trickWinner(trick, 'd').seatId, '2');
+  });
+
+  test('Punkte: genau getroffen 10 + 5 je Stich, sonst 5 Abzug je Stich daneben', () => {
+    assert.equal(roundPoints(0, 0), 10);
+    assert.equal(roundPoints(3, 3), 25);
+    assert.equal(roundPoints(2, 0), -10);
+    assert.equal(roundPoints(1, 4), -15);
+  });
+
+  test('jede Runde eine Karte mehr – höchstens so viele, wie der Stapel für alle hergibt', () => {
+    assert.equal(cardsInRound(1, 4), 1);
+    assert.equal(cardsInRound(10, 4), 10);
+    assert.equal(cardsInRound(10, 6), 8);
+  });
+});
+
+describe('Stichelei: Ablauf', () => {
+  test('drei bis sechs spielen mit', () => {
+    const game = new SticheleiGame(first);
+    game.addSeat('dev-a', 'Anna');
+    game.addSeat('dev-b', 'Ben');
+    assert.match(game.start() ?? '', /mindestens 3/);
+    for (const n of ['C', 'D', 'E', 'F']) assert.equal(game.addSeat('dev-a', n), null);
+    assert.match(game.addSeat('dev-a', 'G') ?? '', /höchstens 6/);
+  });
+
+  test('erste Runde: eine Karte, Trumpf aufgedeckt, links vom Geber sagt zuerst an', () => {
+    const { game, a, b, c } = table({ deck: ['a5', 'a9', 'b2', 'c7'] });
+    const v = view(game, 'dev-a');
+    assert.equal(v.stage, 'bid');
+    assert.equal(v.round, 1);
+    assert.equal(v.cards, 1);
+    assert.equal(v.trump, 'c7');
+    assert.equal(v.dealerSeatId, c, 'die letzte Person gibt zuerst');
+    assert.equal(v.currentSeatId, a);
+    assert.deepEqual(v.hands[a], { count: 1, cards: ['a5'] });
+    assert.deepEqual(v.hands[b], { count: 1, cards: null }, 'fremde Karten bleiben verdeckt');
+    assert.deepEqual(view(game, 'dev-b').hands[b].cards, ['a9']);
+    assert.deepEqual(view(game).hands[a].cards, null, 'ohne Gerät sieht man keine Hand');
+  });
+
+  test('Ansage: reihum eine Zahl von 0 bis zur Kartenzahl; danach spielt links vom Geber aus', () => {
+    const { game, a, b } = table({ deck: ['a5', 'a9', 'b2', 'c7'] });
+    assert.match(play(game, 'a5') ?? '', /Erst wird angesagt/);
+    for (const bad of [-1, 2, 0.5, '1', null]) assert.match(bid(game, bad) ?? '', /0 bis 1/);
+    assert.equal(bid(game, 1), null);
+    assert.equal(view(game).currentSeatId, b);
+    assert.equal(bid(game, 1), null);
+    assert.equal(view(game).stage, 'bid');
+    assert.equal(bid(game, 0), null);
+    const v = view(game);
+    assert.equal(v.stage, 'play');
+    assert.equal(v.currentSeatId, a);
+    assert.deepEqual(Object.values(v.bids), [1, 1, 0]);
+    assert.match(bid(game, 0) ?? '', /vor dem Ausspielen/);
+  });
+
+  test('Stich: bedienen ist Pflicht, der Stich geht an die höchste Karte, danach wird gewertet', () => {
+    const { game, a, b, c } = table({ deck: ['a5', 'a9', 'b2', 'c7'] });
+    bid(game, 1); bid(game, 1); bid(game, 0);
+    assert.deepEqual(view(game, 'dev-a').playable, ['a5']);
+    assert.deepEqual(view(game, 'dev-b').playable, [], 'nur wer dran ist, bekommt die spielbaren Karten');
+    assert.match(play(game, 'a9') ?? '', /hast du nicht/);
+    assert.match(play(game, 'x1') ?? '', /hast du nicht/);
+    assert.equal(play(game, 'a5'), null);
+    assert.equal(view(game).trick.length, 1);
+    assert.equal(play(game, 'a9'), null);
+    assert.equal(play(game, 'b2'), null);
+    const v = view(game);
+    assert.equal(v.stage, 'scored');
+    assert.equal(v.currentSeatId, null);
+    assert.deepEqual(v.trick, []);
+    assert.equal(v.lastTrick?.winnerSeatId, b);
+    assert.deepEqual(v.lastTrick?.plays.map((p) => p.card), ['a5', 'a9', 'b2']);
+    assert.deepEqual(v.history[0].results[a], { bid: 1, won: 0, points: -5 });
+    assert.deepEqual(v.history[0].results[b], { bid: 1, won: 1, points: 15 });
+    assert.deepEqual(v.history[0].results[c], { bid: 0, won: 0, points: 10 });
+    assert.deepEqual(v.scores, { [a]: -5, [b]: 15, [c]: 10 });
+  });
+
+  test('wer bedienen kann, darf nicht abwerfen oder trumpfen; wer sticht, spielt aus', () => {
+    // Runde 2: Anna a5 b3, Ben a9 c2, Cleo b8 c4; Trumpf c
+    const { game, a, c } = table({ deck: ['d1', 'd2', 'd3', 'd4'] });
+    bid(game, 0); bid(game, 0); bid(game, 0);
+    play(game, 'd1'); play(game, 'd2'); play(game, 'd3');
+    // ausgeteilt wird reihum ab links vom (neuen) Geber Anna: Ben, Cleo, Anna
+    game.stackDeck('a9', 'b8', 'a5', 'c2', 'c4', 'b3', 'c9');
+    assert.equal(game.move('next', { seatId: a }), null);
+    let v = view(game, 'dev-b');
+    assert.equal(v.round, 2);
+    assert.equal(v.trump, 'c9');
+    assert.equal(v.dealerSeatId, a, 'der Geber wandert weiter');
+    assert.equal(v.currentSeatId, game.seats[1].id, 'links vom Geber beginnt');
+    // Ansage reihum: Ben, Cleo, Anna
+    bid(game, 1); bid(game, 1); bid(game, 0);
+    assert.deepEqual(view(game, 'dev-b').hands[game.seats[1].id].cards, ['a9', 'c2']);
+    assert.equal(play(game, 'a9'), null); // Ben spielt a9 aus
+    // Cleo hat kein a: darf trumpfen
+    assert.deepEqual(view(game, 'dev-c').playable, ['b8', 'c4']);
+    assert.equal(play(game, 'c4'), null);
+    // Anna muss a bedienen
+    assert.match(play(game, 'b3') ?? '', /bedienen/);
+    assert.equal(play(game, 'a5'), null);
+    v = view(game);
+    assert.equal(v.lastTrick?.winnerSeatId, c, 'der Trumpf sticht');
+    assert.equal(v.currentSeatId, c, 'wer sticht, spielt aus');
+    assert.equal(v.tricks[c], 1);
+    assert.equal(v.stage, 'play');
+  });
+
+  test('zwischen den Runden bestätigt irgendein Mensch am Tisch – kein Computer, niemand Fremdes', () => {
+    const game = new SticheleiGame(first);
+    game.addSeat('dev-a', 'Anna');
+    game.addBot('dev-a');
+    game.addBot('dev-a');
+    game.setSetting('runden', 5);
+    game.start();
+    const [a, bot] = game.seats.map((s) => s.id);
+    bid(game, 0);
+    while (game.isBotTurn()) assert.equal(game.botStep(), null);
+    play(game, view(game, 'dev-a').hands[a].cards![0]);
+    while (game.isBotTurn()) assert.equal(game.botStep(), null);
+    assert.equal(view(game).stage, 'scored');
+    assert.equal(game.isBotTurn(), false);
+    const online = new Set(['dev-a']);
+    assert.equal(game.canControl('dev-a', online, { type: 'next', seatId: bot }), false);
+    assert.equal(game.canControl('dev-x', online, { type: 'next', seatId: a }), false);
+    assert.equal(game.canControl('dev-a', online, { type: 'next', seatId: a }), true);
+    assert.match(play(game, 'a1') ?? '', /Erst wird angesagt|läuft/);
+    assert.equal(game.move('next', { seatId: a }), null);
+    assert.equal(view(game).round, 2);
+    assert.match(game.move('next', { seatId: a }) ?? '', /läuft noch/);
+  });
+
+  test('nach der letzten Runde ist Schluss: Rangliste nach Punkten', () => {
+    const { game, a, b, c } = table({ runden: 5 });
+    for (let round = 1; round <= 5; round++) {
+      for (let i = 0; i < 3; i++) assert.equal(bid(game, 0), null);
+      while (view(game).stage === 'play') {
+        const seat = game.seats.find((s) => s.id === view(game).currentSeatId)!;
+        assert.equal(play(game, view(game, seat.ownerId).playable[0]), null);
+      }
+      if (round < 5) assert.equal(game.move('next', { seatId: a }), null);
+    }
+    const v = view(game);
+    assert.equal(v.phase, 'finished');
+    assert.equal(v.history.length, 5);
+    assert.equal(v.ranking.length, 3);
+    assert.ok(v.ranking[0].total >= v.ranking[1].total && v.ranking[1].total >= v.ranking[2].total);
+    for (const id of [a, b, c]) {
+      assert.equal(v.scores[id], v.history.reduce((sum, r) => sum + r.results[id].points, 0));
+      assert.equal(v.history.every((r) => Object.values(r.results).reduce((sum, x) => sum + x.won, 0) === r.cards), true);
+    }
+    assert.equal(game.restart(), null);
+    assert.equal(game.start(), null);
+    assert.equal(view(game).round, 1);
+    assert.deepEqual(Object.values(view(game).scores), [0, 0, 0]);
+  });
+
+  test('vorzeitig beenden wertet den Stand der abgeschlossenen Runden', () => {
+    const { game } = table();
+    bid(game, 0);
+    assert.equal(game.end(), null);
+    assert.equal(view(game).phase, 'finished');
+    assert.equal(view(game).ranking.length, 3);
+  });
+
+  test('unsinnige Züge bringen nichts durcheinander', () => {
+    const { game } = table();
+    for (const type of [null, 7, '__proto__', 'constructor', 'deal']) assert.match(game.move(type, {}) ?? '', /Unbekannt/);
+    assert.match(game.move('next', {}) ?? '', /läuft noch/);
+    assert.equal(view(game).stage, 'bid');
+  });
+});
+
+describe('Stichelei: Computer', () => {
+  test('sagt mit starken Karten mehr an als mit schwachen', () => {
+    assert.equal(botBid(['a1', 'b2', 'c3'], 'd', 4), 0);
+    assert.ok(botBid(['d13', 'd12', 'd11', 'a13'], 'd', 4) >= 3);
+    assert.ok(botBid(['a13', 'b13'], null, 3) >= 1);
+  });
+
+  test('braucht er den Stich, sticht er; hat er genug, bleibt er darunter', () => {
+    const trick = [{ seatId: '1', card: 'a8' }];
+    assert.equal(botCard(['a3', 'a10', 'a12'], trick, null, true, 3), 'a12', 'mitten im Stich lieber sicher');
+    assert.equal(botCard(['a3', 'a10', 'a12'], [...trick, { seatId: '2', card: 'a9' }], null, true, 3), 'a10', 'als Letzter reicht knapp');
+    assert.equal(botCard(['a3', 'a7', 'a12'], trick, null, false, 3), 'a7', 'höchste Karte, die nicht sticht');
+    assert.equal(botCard(['a12', 'a13'], trick, null, false, 3), 'a13', 'muss stechen: dann die höchste loswerden');
+    assert.equal(botCard(['b2', 'c5'], trick, 'c', true, 3), 'c5', 'kann nicht bedienen: trumpfen');
+    assert.equal(botCard(['b2', 'c5'], trick, 'c', false, 3), 'b2', 'will nicht: abwerfen');
+  });
+
+  test('ganze Partien nur mit erlaubten Zügen – mit echtem Zufall, drei bis sechs am Tisch', () => {
+    for (let seats = 3; seats <= 6; seats++) {
+      const game = new SticheleiGame(randomInt);
+      game.addSeat('dev-a', 'Anna');
+      for (let i = 1; i < seats; i++) game.addBot('dev-a');
+      game.setSetting('runden', 10);
+      assert.equal(game.start(), null);
+      const a = game.seats[0].id;
+      for (let guard = 0; guard < 5000 && game.phase === 'playing'; guard++) {
+        const v = game.view(new Set(['dev-a']), 'dev-a');
+        if (v.stage === 'scored') assert.equal(game.move('next', { seatId: a }), null);
+        else if (game.isBotTurn()) assert.equal(game.botStep(), null);
+        else if (v.stage === 'bid') assert.equal(bid(game, 0), null);
+        else assert.equal(play(game, v.playable[0]), null);
+      }
+      const v = game.view(new Set(['dev-a']), 'dev-a');
+      assert.equal(v.phase, 'finished', `${seats} am Tisch`);
+      assert.equal(v.history.length, 10);
+      assert.equal(v.history.at(-1)!.cards, cardsInRound(10, seats));
+    }
+  });
+});
