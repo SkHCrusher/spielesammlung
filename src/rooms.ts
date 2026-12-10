@@ -6,6 +6,7 @@
 // and keeps its place in a running game.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { deserialize, serialize } from 'node:v8';
 import { getGame, type GameDefinition, type Mode } from './games/registry.js';
 import type { Random, TableGame } from './games/table.js';
 
@@ -39,6 +40,8 @@ const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 8;
 /** Obergrenze offener Räume – darüber werden zuerst verlassene Räume geräumt, sonst gibt es keinen neuen. */
 export const MAX_ROOMS = 2000;
+/** Format der Raumsicherung – ändert es sich, werden ältere Sicherungen nicht mehr geladen. */
+const DUMP_VERSION = 1;
 
 /**
  * Öffentliche Kennung eines Geräts. Die Geräte-ID selbst ist das „Passwort“ eines Geräts (damit
@@ -170,6 +173,79 @@ export class RoomStore {
 
   get size(): number {
     return this.rooms.size;
+  }
+
+  /** Alle offenen Räume. */
+  all(): Room[] {
+    return [...this.rooms.values()];
+  }
+
+  /**
+   * Sichert alle offenen Räume samt Spielstand – damit laufende Partien einen Neustart des Servers
+   * (z. B. ein Update) überstehen. Ein Raum, der sich nicht sichern lässt, wird ausgelassen.
+   */
+  dump(): Buffer {
+    const list: Buffer[] = [];
+    for (const room of this.rooms.values()) {
+      try {
+        list.push(serialize({
+          code: room.code,
+          players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name })),
+          createdAt: room.createdAt,
+          type: room.type,
+          mode: room.mode,
+          hostId: room.hostId,
+          banned: [...room.banned],
+          saved: room.saved,
+          game: room.game.freeze(),
+        }));
+      } catch (error) {
+        console.error(`Raum ${room.code} (${room.type}) lässt sich nicht sichern:`, error);
+      }
+    }
+    return serialize({ version: DUMP_VERSION, rooms: list });
+  }
+
+  /**
+   * Lädt gesicherte Räume. Niemand ist danach verbunden – die Geräte melden sich von selbst wieder
+   * an ihrem Platz. Liefert die Zahl der wiederhergestellten Räume; Unlesbares wird übergangen.
+   */
+  load(dump: Uint8Array, now = Date.now()): number {
+    let count = 0;
+    try {
+      const data = deserialize(dump) as { version?: number; rooms?: Buffer[] };
+      if (data?.version !== DUMP_VERSION || !Array.isArray(data.rooms)) return 0;
+      for (const entry of data.rooms) {
+        try {
+          const saved = deserialize(entry) as {
+            code: string; players: { id: string; name: string }[]; createdAt: number; type: string; mode: Mode;
+            hostId: string | null; banned: string[]; saved?: string; game: Record<string, unknown>;
+          };
+          const def = getGame(saved.type);
+          if (!def || this.rooms.has(saved.code) || this.rooms.size >= MAX_ROOMS) continue;
+          const game = def.create(this.random);
+          game.thaw(saved.game);
+          this.rooms.set(saved.code, {
+            code: saved.code,
+            players: new Map(saved.players.map((p) => [p.id, { id: p.id, name: p.name, connected: false }])),
+            createdAt: saved.createdAt,
+            emptySince: now,
+            type: saved.type,
+            mode: saved.mode,
+            game,
+            hostId: saved.hostId,
+            banned: new Set(saved.banned),
+            saved: saved.saved,
+          });
+          count++;
+        } catch (error) {
+          console.error('Ein gesicherter Raum ließ sich nicht wiederherstellen:', error);
+        }
+      }
+    } catch (error) {
+      console.error('Gesicherte Räume sind unlesbar:', error);
+    }
+    return count;
   }
 }
 

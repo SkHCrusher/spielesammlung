@@ -2,20 +2,22 @@ import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
 import {
-  botBid, botCard, cardsInRound, fullDeck, isCard, leadSuit, playable, roundsFor, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
+  allowedBids, botBid, botTrump, botCard, cardsInRound, fullDeck, isCard, leadSuit, playable, roundsFor, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
 } from '../src/games/stichelei/game.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b', 'dev-c']);
 const first = () => 0;
 
 /** Anna, Ben und Cleo an je einem Gerät; `deck` liegt beim ersten Austeilen oben. */
-function table({ runden = 5, sonder = 0, deck = [] as Card[], random = first as (min: number, max: number) => number } = {}) {
+function table({ runden = 5, sonder = 0, ansage = 0, komet = 0, deck = [] as Card[], random = first as (min: number, max: number) => number } = {}) {
   const game = new SticheleiGame(random);
   game.addSeat('dev-a', 'Anna');
   game.addSeat('dev-b', 'Ben');
   game.addSeat('dev-c', 'Cleo');
   assert.equal(game.setSetting('runden', runden), null);
   assert.equal(game.setSetting('sonder', sonder), null);
+  assert.equal(game.setSetting('ansage', ansage), null);
+  assert.equal(game.setSetting('komet', komet), null);
   game.stackDeck(...deck);
   assert.equal(game.start(), null);
   const [a, b, c] = game.seats.map((s) => s.id);
@@ -49,11 +51,11 @@ describe('Stichelei: Karten und Stiche', () => {
     assert.equal(trickWinner(trick, 'd').seatId, '2');
   });
 
-  test('Punkte: genau getroffen 10 + 5 je Stich, sonst 5 Abzug je Stich daneben', () => {
-    assert.equal(roundPoints(0, 0), 10);
-    assert.equal(roundPoints(3, 3), 25);
-    assert.equal(roundPoints(2, 0), -10);
-    assert.equal(roundPoints(1, 4), -15);
+  test('Punkte: genau getroffen 20 + 10 je Stich, sonst 10 Abzug je Stich daneben', () => {
+    assert.equal(roundPoints(0, 0), 20);
+    assert.equal(roundPoints(3, 3), 50);
+    assert.equal(roundPoints(2, 0), -20);
+    assert.equal(roundPoints(1, 4), -30);
   });
 
   test('jede Runde eine Karte mehr – höchstens so viele, wie der Stapel für alle hergibt', () => {
@@ -121,10 +123,10 @@ describe('Stichelei: Ablauf', () => {
     assert.deepEqual(v.trick, []);
     assert.equal(v.lastTrick?.winnerSeatId, b);
     assert.deepEqual(v.lastTrick?.plays.map((p) => p.card), ['a5', 'a9', 'b2']);
-    assert.deepEqual(v.history[0].results[a], { bid: 1, won: 0, points: -5 });
-    assert.deepEqual(v.history[0].results[b], { bid: 1, won: 1, points: 15 });
-    assert.deepEqual(v.history[0].results[c], { bid: 0, won: 0, points: 10 });
-    assert.deepEqual(v.scores, { [a]: -5, [b]: 15, [c]: 10 });
+    assert.deepEqual(v.history[0].results[a], { bid: 1, won: 0, points: -10 });
+    assert.deepEqual(v.history[0].results[b], { bid: 1, won: 1, points: 30 });
+    assert.deepEqual(v.history[0].results[c], { bid: 0, won: 0, points: 20 });
+    assert.deepEqual(v.scores, { [a]: -10, [b]: 30, [c]: 20 });
   });
 
   test('wer bedienen kann, darf nicht abwerfen oder trumpfen; wer sticht, spielt aus', () => {
@@ -220,6 +222,65 @@ describe('Stichelei: Ablauf', () => {
     for (const type of [null, 7, '__proto__', 'constructor', 'deal']) assert.match(game.move(type, {}) ?? '', /Unbekannt/);
     assert.match(game.move('next', {}) ?? '', /läuft noch/);
     assert.equal(view(game).stage, 'bid');
+  });
+});
+
+describe('Stichelei: Regel für die Ansagen', () => {
+  test('nur wer zuletzt ansagt, ist eingeschränkt', () => {
+    assert.deepEqual(allowedBids(3, [1, 1], 4, 1), [0, 1, 2, 3], 'noch nicht die letzte Ansage');
+    assert.deepEqual(allowedBids(3, [1, 1, 0], 4, 0), [0, 1, 2, 3], 'frei');
+    assert.deepEqual(allowedBids(3, [1, 1, 0], 4, 1), [0, 2, 3], 'dürfen nicht aufgehen: 1 ist gesperrt');
+    assert.deepEqual(allowedBids(3, [2, 2, 1], 4, 1), [0, 1, 2, 3], 'schon zu viel angesagt: nichts gesperrt');
+    assert.deepEqual(allowedBids(3, [1, 1, 0], 4, 2), [1], 'müssen aufgehen: nur der Rest');
+    assert.deepEqual(allowedBids(3, [2, 2, 1], 4, 2), [0], 'schon zu viel angesagt: nur die 0');
+  });
+
+  test('dürfen nicht aufgehen: die letzte Person kann die passende Zahl nicht ansagen', () => {
+    const { game } = table({ ansage: 1, deck: ['a5', 'a9', 'b2', 'c7'] });
+    assert.equal(view(game).bidRule, 1);
+    assert.deepEqual(view(game).bidOptions, [0, 1]);
+    bid(game, 1); bid(game, 0);
+    assert.deepEqual(view(game).bidOptions, [1], 'mit 0 ginge es auf');
+    assert.match(bid(game, 0) ?? '', /dürfen nicht aufgehen/);
+    assert.equal(view(game).stage, 'bid');
+    assert.equal(bid(game, 1), null);
+    assert.equal(view(game).stage, 'play');
+    assert.deepEqual(view(game).bidOptions, []);
+  });
+
+  test('müssen aufgehen: für die letzte Person bleibt genau der Rest', () => {
+    const { game } = table({ ansage: 2, deck: ['a5', 'a9', 'b2', 'c7'] });
+    bid(game, 0); bid(game, 0);
+    assert.deepEqual(view(game).bidOptions, [1]);
+    assert.match(bid(game, 0) ?? '', /müssen aufgehen – für dich bleibt 1/);
+    assert.equal(bid(game, 1), null);
+  });
+
+  test('der Computer hält sich an die Regel', () => {
+    for (const ansage of [1, 2]) {
+      for (let run = 0; run < 30; run++) {
+        const game = new SticheleiGame(randomInt);
+        game.addSeat('dev-a', 'Anna');
+        for (let i = 0; i < 3; i++) game.addBot('dev-a');
+        game.setSetting('runden', 5);
+        game.setSetting('ansage', ansage);
+        game.start();
+        const a = game.seats[0].id;
+        for (let guard = 0; guard < 2000 && game.phase === 'playing'; guard++) {
+          const v = game.view(new Set(['dev-a']), 'dev-a');
+          if (v.stage === 'scored') assert.equal(game.move('next', { seatId: a }), null);
+          else if (game.isBotTurn()) assert.equal(game.botStep(), null);
+          else if (v.stage === 'trump') assert.equal(game.move('trump', { suit: 'a' }), null);
+          else if (v.stage === 'bid') assert.equal(bid(game, v.bidOptions[0]), null);
+          else assert.equal(play(game, v.playable[0]), null);
+        }
+        for (const round of game.view(new Set()).history) {
+          const sum = Object.values(round.results).reduce((n, r) => n + r.bid, 0);
+          if (ansage === 1) assert.notEqual(sum, round.cards);
+          else assert.ok(sum >= round.cards, 'geht auf – oder es war schon vorher zu viel angesagt');
+        }
+      }
+    }
   });
 });
 
@@ -326,8 +387,64 @@ describe('Stichelei: Komet und Nebel', () => {
     assert.equal(play(game, 'c4'), null);
     const v = view(game);
     assert.equal(v.stage, 'scored');
-    assert.deepEqual(v.history[1].results[a], { bid: 1, won: 1, points: 15 });
-    assert.deepEqual(v.history[1].results[b], { bid: 0, won: 0, points: 10 });
+    assert.deepEqual(v.history[1].results[a], { bid: 1, won: 1, points: 30 });
+    assert.deepEqual(v.history[1].results[b], { bid: 0, won: 0, points: 20 });
+  });
+});
+
+describe('Stichelei: Komet als Trumpfkarte', () => {
+  // Anna, Ben, Cleo bekommen je eine Karte, dann liegt der Komet als Trumpfkarte – Cleo gibt
+  const deck = ['a5', 'b9', 'c2', 'k1'];
+
+  test('wer gibt, wählt die Trumpffarbe – erst danach wird angesagt', () => {
+    const { game, a, c } = table({ sonder: 1, komet: 1, deck });
+    const v = view(game);
+    assert.equal(v.stage, 'trump');
+    assert.equal(v.dealerSeatId, c);
+    assert.equal(v.currentSeatId, c, 'Cleo gibt und wählt');
+    assert.equal(v.trump, null);
+    assert.equal(v.trumpSuit, null);
+    assert.deepEqual(v.turned, ['k1']);
+    assert.match(bid(game, 0) ?? '', /Erst wird der Trumpf gewählt/);
+    assert.match(game.move('trump', { suit: 'x' }) ?? '', /vier Farben/);
+    assert.equal(game.move('trump', { suit: 'c' }), null);
+    assert.equal(view(game).stage, 'bid');
+    assert.equal(view(game).trumpSuit, 'c');
+    assert.equal(view(game).trump, null, 'eine Trumpfkarte gibt es nicht – nur die Farbe');
+    assert.equal(view(game).currentSeatId, a, 'links vom Geber sagt zuerst an');
+    assert.match(game.move('trump', { suit: 'a' }) ?? '', /steht schon fest/);
+    // Die gewählte Farbe sticht: Cleos Stern 2 schlägt Sonne 5 und Mond 9
+    bid(game, 0); bid(game, 0); bid(game, 1);
+    play(game, 'a5'); play(game, 'b9'); play(game, 'c2');
+    assert.equal(view(game).lastTrick?.winnerSeatId, c);
+  });
+
+  test('abgeschaltet: Komet als Trumpfkarte heißt ohne Trumpf', () => {
+    const { game } = table({ sonder: 1, komet: 0, deck });
+    assert.equal(view(game).stage, 'bid');
+    assert.equal(view(game).trumpSuit, null);
+  });
+
+  test('eine Farbkarte legt den Trumpf wie gewohnt fest', () => {
+    const { game } = table({ sonder: 1, komet: 1, deck: ['a5', 'b9', 'c2', 'd7'] });
+    assert.equal(view(game).stage, 'bid');
+    assert.equal(view(game).trumpSuit, 'd');
+  });
+
+  test('der Computer wählt die Farbe, von der er am meisten hält', () => {
+    assert.equal(botTrump(['a3', 'b5', 'b9', 'k1']), 'b');
+    assert.equal(botTrump(['a3', 'c12', 'n1']), 'c', 'bei Gleichstand die höhere Karte');
+    assert.ok(['a', 'b', 'c', 'd'].includes(botTrump(['k1', 'n2'])), 'nur Sonderkarten: irgendeine Farbe');
+    const game = new SticheleiGame(first);
+    game.addSeat('dev-a', 'Anna');
+    game.addBot('dev-a'); game.addBot('dev-a');
+    game.setSetting('runden', 5);
+    game.stackDeck('a5', 'b9', 'c2', 'k1');
+    game.start();
+    assert.equal(game.view(new Set(['dev-a']), 'dev-a').stage, 'trump');
+    assert.ok(game.isBotTurn(), 'der dritte Platz gibt – ein Computer');
+    assert.equal(game.botStep(), null);
+    assert.equal(game.view(new Set(['dev-a']), 'dev-a').trumpSuit, 'c');
   });
 });
 
@@ -374,6 +491,7 @@ describe('Stichelei: Computer', () => {
         const v = game.view(new Set(['dev-a']), 'dev-a');
         if (v.stage === 'scored') assert.equal(game.move('next', { seatId: a }), null);
         else if (game.isBotTurn()) assert.equal(game.botStep(), null);
+        else if (v.stage === 'trump') assert.equal(game.move('trump', { suit: 'b' }), null);
         else if (v.stage === 'bid') assert.equal(bid(game, 0), null);
         else assert.equal(play(game, v.playable[0]), null);
       }

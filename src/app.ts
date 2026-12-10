@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server, type Socket } from 'socket.io';
@@ -20,6 +23,8 @@ export interface GameServerOptions {
   build?: string;
   /** Ordner für gespeicherte Spielstände; Standard ist DATA_DIR. Ohne Ordner wird nichts gespeichert. */
   dataDir?: string | null;
+  /** Abstand, in dem offene Räume gesichert werden (Standard 5 Sekunden). */
+  roomSaveMs?: number;
   /** Wie viele Verbindungen eine Adresse gleichzeitig offen haben darf (Standard 60). */
   maxConnectionsPerIp?: number;
   /** Wie viele neue Verbindungen eine Adresse pro Minute aufbauen darf (Standard 300). */
@@ -92,6 +97,35 @@ export function createGameServer(options: GameServerOptions = {}) {
     saves,
   });
 
+  // Offene Räume sichern: So übersteht eine laufende Partie einen Neustart des Servers (z. B. ein Update).
+  // Gesichert wird regelmäßig und beim Beenden; beim Start wird die letzte Sicherung geladen.
+  const dataDir = options.dataDir === undefined ? process.env.DATA_DIR : options.dataDir;
+  const roomFile = saves.enabled && dataDir ? join(dataDir, 'raeume.bin') : null;
+  if (roomFile && existsSync(roomFile)) {
+    try {
+      const count = rooms.load(readFileSync(roomFile));
+      if (count) console.log(`${count} offene Räume wiederhergestellt`);
+    } catch (error) {
+      console.error('Gesicherte Räume konnten nicht geladen werden:', error);
+    }
+  }
+  let lastDump = '';
+  const saveRooms = (): void => {
+    if (!roomFile) return;
+    try {
+      const dump = rooms.dump();
+      const mark = createHash('sha1').update(dump).digest('hex');
+      if (mark === lastDump) return;
+      writeFileSync(`${roomFile}.tmp`, dump);
+      renameSync(`${roomFile}.tmp`, roomFile);
+      lastDump = mark;
+    } catch (error) {
+      console.error('Offene Räume konnten nicht gesichert werden:', error);
+    }
+  };
+  const roomSaver = setInterval(saveRooms, options.roomSaveMs ?? 5000);
+  roomSaver.unref();
+
   saves.sweep();
   const sweeper = setInterval(() => {
     rooms.sweep();
@@ -100,6 +134,7 @@ export function createGameServer(options: GameServerOptions = {}) {
   sweeper.unref();
   httpServer.on('close', () => {
     clearInterval(sweeper);
+    clearInterval(roomSaver);
     lobby.stop();
   });
 
@@ -155,5 +190,5 @@ export function createGameServer(options: GameServerOptions = {}) {
     });
   });
 
-  return { app, httpServer, io, rooms, lobby, saves };
+  return { app, httpServer, io, rooms, lobby, saves, saveRooms };
 }
