@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
 import {
-  botBid, botCard, cardsInRound, fullDeck, playable, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
+  botBid, botCard, cardsInRound, fullDeck, isCard, leadSuit, playable, roundsFor, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
 } from '../src/games/stichelei/game.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b', 'dev-c']);
 const first = () => 0;
 
 /** Anna, Ben und Cleo an je einem Gerät; `deck` liegt beim ersten Austeilen oben. */
-function table({ runden = 5, deck = [] as Card[], random = first as (min: number, max: number) => number } = {}) {
+function table({ runden = 5, sonder = 0, deck = [] as Card[], random = first as (min: number, max: number) => number } = {}) {
   const game = new SticheleiGame(random);
   game.addSeat('dev-a', 'Anna');
   game.addSeat('dev-b', 'Ben');
   game.addSeat('dev-c', 'Cleo');
   assert.equal(game.setSetting('runden', runden), null);
+  assert.equal(game.setSetting('sonder', sonder), null);
   game.stackDeck(...deck);
   assert.equal(game.start(), null);
   const [a, b, c] = game.seats.map((s) => s.id);
@@ -162,6 +163,7 @@ describe('Stichelei: Ablauf', () => {
     game.addBot('dev-a');
     game.addBot('dev-a');
     game.setSetting('runden', 5);
+    game.setSetting('sonder', 0);
     game.start();
     const [a, bot] = game.seats.map((s) => s.id);
     bid(game, 0);
@@ -221,7 +223,125 @@ describe('Stichelei: Ablauf', () => {
   });
 });
 
+describe('Stichelei: Rundenzahl', () => {
+  test('ganzer Stapel: je mehr am Tisch sitzen, desto weniger Runden', () => {
+    assert.deepEqual([3, 4, 5, 6].map((n) => roundsFor(0, n)), [17, 13, 10, 8]);
+    assert.deepEqual([3, 4, 5, 6].map((n) => roundsFor(0, n, true)), [19, 14, 11, 9]);
+    assert.equal(roundsFor(8, 4), 8);
+    assert.equal(roundsFor(5, 6, true), 5);
+  });
+
+  test('Vorgabe ist der ganze Stapel; in der letzten Runde sind alle Karten verteilt und es gibt keinen Trumpf', () => {
+    const game = new SticheleiGame(randomInt);
+    game.addSeat('dev-a', 'Anna');
+    for (let i = 0; i < 3; i++) game.addBot('dev-a');
+    game.setSetting('sonder', 0);
+    assert.equal(game.view(new Set(['dev-a']), 'dev-a').rounds, 13, 'schon in der Lobby');
+    assert.equal(game.start(), null);
+    const a = game.seats[0].id;
+    let last = game.view(new Set(['dev-a']), 'dev-a');
+    for (let guard = 0; guard < 5000 && game.phase === 'playing'; guard++) {
+      const v = game.view(new Set(['dev-a']), 'dev-a');
+      if (v.round === 13 && v.stage === 'bid') last = v;
+      if (v.stage === 'scored') assert.equal(game.move('next', { seatId: a }), null);
+      else if (game.isBotTurn()) assert.equal(game.botStep(), null);
+      else if (v.stage === 'bid') assert.equal(bid(game, 0), null);
+      else assert.equal(play(game, v.playable[0]), null);
+    }
+    assert.equal(last.rounds, 13);
+    assert.equal(last.cards, 13);
+    assert.equal(last.trump, null, 'keine Karte mehr zum Aufdecken');
+    assert.equal(game.view(new Set(['dev-a'])).history.length, 13);
+  });
+});
+
+describe('Stichelei: Komet und Nebel', () => {
+  test('mit Sonderkarten 58 Karten: je drei Kometen und drei Nebel', () => {
+    const deck = fullDeck(true);
+    assert.equal(deck.length, 58);
+    assert.equal(new Set(deck).size, 58);
+    assert.deepEqual(deck.slice(52), ['k1', 'k2', 'k3', 'n1', 'n2', 'n3']);
+    for (const card of deck) assert.equal(isCard(card), true, card);
+    for (const bad of ['k0', 'k4', 'n4', 'a14', 'e1', 'k', '', 'a01']) assert.equal(isCard(bad), false, bad);
+    assert.equal(cardsInRound(10, 6, true), 9);
+  });
+
+  test('der Komet sticht immer – auch über Trumpf; von mehreren der zuerst gelegte', () => {
+    const trick = [{ seatId: '1', card: 'a13' }, { seatId: '2', card: 'b13' }, { seatId: '3', card: 'k2' }, { seatId: '4', card: 'k1' }];
+    assert.equal(trickWinner(trick, 'b').seatId, '3');
+    assert.equal(trickWinner([{ seatId: '1', card: 'k3' }, { seatId: '2', card: 'b13' }], 'b').seatId, '1');
+  });
+
+  test('der Nebel sticht nie; liegen nur Nebel, gewinnt der zuerst gelegte', () => {
+    assert.equal(trickWinner([{ seatId: '1', card: 'n1' }, { seatId: '2', card: 'a1' }, { seatId: '3', card: 'c9' }], null).seatId, '2',
+      'nach dem Nebel bestimmt die erste Farbkarte die Farbe');
+    assert.equal(trickWinner([{ seatId: '1', card: 'a2' }, { seatId: '2', card: 'n1' }, { seatId: '3', card: 'n2' }], 'd').seatId, '1');
+    assert.equal(trickWinner([{ seatId: '1', card: 'n2' }, { seatId: '2', card: 'n1' }, { seatId: '3', card: 'n3' }], 'd').seatId, '1');
+    assert.equal(trickWinner([{ seatId: '1', card: 'n2' }, { seatId: '2', card: 'k1' }], 'd').seatId, '2');
+  });
+
+  test('bedienen: Sonderkarten gehen immer; nach einem Kometen legen alle frei', () => {
+    const hand = ['a3', 'b5', 'k1', 'n1'];
+    assert.deepEqual(playable(hand, [{ card: 'a9' }]), ['a3', 'k1', 'n1'], 'Farbe oder Sonderkarte');
+    assert.deepEqual(playable(hand, [{ card: 'd9' }]), hand, 'Farbe nicht da: alles');
+    assert.deepEqual(playable(hand, [{ card: 'n2' }]), hand, 'nur ein Nebel liegt: noch keine Farbe');
+    assert.deepEqual(playable(hand, [{ card: 'n2' }, { card: 'a9' }]), ['a3', 'k1', 'n1'], 'die erste Farbkarte zählt');
+    assert.deepEqual(playable(hand, [{ card: 'k2' }, { card: 'a9' }]), hand, 'Komet vorn: frei');
+    assert.deepEqual(playable(hand, [{ card: 'a9' }, { card: 'k2' }]), ['a3', 'k1', 'n1'], 'Komet später: Farbe gilt weiter');
+    assert.equal(leadSuit([{ card: 'n1' }, { card: 'c4' }, { card: 'a1' }]), 'c');
+    assert.equal(leadSuit([{ card: 'k1' }, { card: 'c4' }]), null);
+  });
+
+  test('Trumpf aufdecken: Nebel wird übersprungen, Komet heißt ohne Trumpf', () => {
+    const fog = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'n1', 'n2', 'c7'] });
+    assert.equal(view(fog.game).trump, 'c7');
+    assert.equal(view(fog.game).specials, true);
+    const comet = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'k1'] });
+    assert.equal(view(comet.game).trump, null);
+    assert.equal(view(table().game).specials, false);
+  });
+
+  test('im Spiel: Komet nimmt den Stich trotz Trumpf, Nebel darf trotz passender Farbe gelegt werden', () => {
+    const { game, a, b } = table({ sonder: 1, deck: ['d1', 'd2', 'd3', 'd4'] });
+    bid(game, 0); bid(game, 0); bid(game, 0);
+    play(game, 'd1'); play(game, 'd2'); play(game, 'd3');
+    // Runde 2, Anna gibt: Ben a9 + n1, Cleo c4 + a2, Anna k1 + a5; Trumpf Stern
+    game.stackDeck('a9', 'c4', 'k1', 'n1', 'a2', 'a5', 'c9');
+    assert.equal(game.move('next', { seatId: a }), null);
+    bid(game, 0); bid(game, 0); bid(game, 1);
+    assert.deepEqual(view(game, 'dev-a').hands[a].cards, ['a5', 'k1'], 'Sonderkarten stehen hinten');
+    assert.equal(play(game, 'a9'), null); // Ben
+    assert.match(play(game, 'c4') ?? '', /bedienen/, 'Cleo hat Sonne und muss bedienen');
+    assert.equal(play(game, 'a2'), null);
+    assert.deepEqual(view(game, 'dev-a').playable, ['a5', 'k1']);
+    assert.equal(play(game, 'k1'), null); // Anna
+    assert.equal(view(game).lastTrick?.winnerSeatId, a);
+    // Anna spielt aus; Ben legt den Nebel, obwohl er nichts bedienen müsste – und Cleo sticht mit Trumpf
+    assert.equal(play(game, 'a5'), null);
+    assert.equal(play(game, 'n1'), null);
+    assert.equal(play(game, 'c4'), null);
+    const v = view(game);
+    assert.equal(v.stage, 'scored');
+    assert.deepEqual(v.history[1].results[a], { bid: 1, won: 1, points: 15 });
+    assert.deepEqual(v.history[1].results[b], { bid: 0, won: 0, points: 10 });
+  });
+});
+
 describe('Stichelei: Computer', () => {
+  test('Komet zählt als sicherer Stich, Nebel als keiner', () => {
+    assert.equal(botBid(['k1', 'k2', 'n1', 'a2'], 'd', 4), 2);
+    assert.equal(botBid(['n1', 'n2'], null, 3), 0);
+  });
+
+  test('hebt den Kometen auf, bis er ihn braucht, und den Nebel als Notausgang', () => {
+    const trick = [{ seatId: '1', card: 'a8' }, { seatId: '2', card: 'a9' }];
+    assert.equal(botCard(['a10', 'k1'], trick, null, true, 3), 'a10', 'als Letzter reicht die Zehn');
+    assert.equal(botCard(['a3', 'k1'], trick, null, true, 3), 'k1', 'sonst sticht nur der Komet');
+    assert.equal(botCard(['a12', 'n1'], trick, null, false, 3), 'n1', 'will nicht stechen: Nebel statt Zwölf');
+    assert.equal(botCard(['a3', 'n1'], trick, null, false, 3), 'a3', 'kleine Karte zuerst, der Nebel bleibt');
+    assert.equal(botCard(['a3', 'k1', 'n1'], [], null, false, 3), 'n1', 'will nicht: Nebel ausspielen');
+  });
+
   test('sagt mit starken Karten mehr an als mit schwachen', () => {
     assert.equal(botBid(['a1', 'b2', 'c3'], 'd', 4), 0);
     assert.ok(botBid(['d13', 'd12', 'd11', 'a13'], 'd', 4) >= 3);
@@ -243,7 +363,7 @@ describe('Stichelei: Computer', () => {
       const game = new SticheleiGame(randomInt);
       game.addSeat('dev-a', 'Anna');
       for (let i = 1; i < seats; i++) game.addBot('dev-a');
-      game.setSetting('runden', 10);
+      game.setSetting('sonder', seats % 2);
       assert.equal(game.start(), null);
       const a = game.seats[0].id;
       for (let guard = 0; guard < 5000 && game.phase === 'playing'; guard++) {
@@ -255,8 +375,9 @@ describe('Stichelei: Computer', () => {
       }
       const v = game.view(new Set(['dev-a']), 'dev-a');
       assert.equal(v.phase, 'finished', `${seats} am Tisch`);
-      assert.equal(v.history.length, 10);
-      assert.equal(v.history.at(-1)!.cards, cardsInRound(10, seats));
+      const rounds = roundsFor(0, seats, seats % 2 === 1);
+      assert.equal(v.history.length, rounds);
+      assert.equal(v.history.at(-1)!.cards, rounds);
     }
   });
 });

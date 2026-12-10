@@ -66,7 +66,7 @@ describe('Stichelei im Browser', () => {
     (await game(page)).stackDeck('a5', 'a9', 'b2', 'c3', 'd7');
     await startGame(page);
 
-    assert.match(await page.textContent('#st-info') ?? '', /Runde 1 von 8 · 1 Karte.*Trumpf.*Blatt/s);
+    assert.match(await page.textContent('#st-info') ?? '', /Runde 1 von 14 · 1 Karte.*Trumpf.*Blatt/s);
     assert.deepEqual(await hand(page), ['a5']);
     assert.equal(await page.locator('#st-hand .st-card:not([disabled])').count(), 0, 'vor der Ansage wird nicht gespielt');
     await status(page).filter({ hasText: 'Du sagst an' }).waitFor();
@@ -96,10 +96,55 @@ describe('Stichelei im Browser', () => {
     await noOverflow(page, 'Wertung');
 
     await page.click('#st-next');
-    await page.locator('#st-info', { hasText: 'Runde 2 von 8 · 2 Karten' }).waitFor();
+    await page.locator('#st-info', { hasText: 'Runde 2 von 14 · 2 Karten' }).waitFor();
     assert.equal((await hand(page)).length, 2);
     assert.equal(await page.locator('#st-board:not([hidden])').count(), 1, 'Punktetafel ab der ersten gewerteten Runde');
     assert.deepEqual(page.errors, []);
+  });
+
+  test('Sonderkarten: der Komet sticht auch den höchsten Trumpf, der Nebel nie; abschaltbar in der Lobby', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'stichelei');
+    await page.locator('#seat-list .seat').nth(3).waitFor();
+    assert.match(await page.textContent('#lobby-settings') ?? '', /Sonderkarten.*Komet & Nebel.*Ohne/s);
+    // Anna hält den Kometen, Robbi den höchsten Trumpf, Chip einen Nebel
+    (await game(page)).stackDeck('k1', 'a13', 'n1', 'c3', 'a2');
+    await startGame(page);
+    assert.match(await page.textContent('#st-info') ?? '', /Trumpf.*Sonne/s);
+    assert.equal(await page.getAttribute('#st-hand .st-card', 'aria-label'), 'Komet');
+    await page.click('[data-bid="1"]');
+    await page.locator('#st-hand .st-card.ok').waitFor();
+    await page.click('#st-hand [data-card="k1"]');
+    await page.locator('#st-result').waitFor();
+    assert.deepEqual(await page.$$eval('#st-trick .st-card', (els) => els.map((el) => el.getAttribute('aria-label'))),
+      ['Komet', 'Sonne 13', 'Nebel', 'Stern 3']);
+    assert.match(await page.textContent('#st-trick .st-play.won') ?? '', /Anna/);
+    assert.match(await status(page).textContent() ?? '', /Stich für dich/);
+    assert.match(await page.locator('#st-result tbody tr', { hasText: 'Anna' }).textContent() ?? '', /1 \/ 1\s*\+15/);
+    // Namen sitzen mittig unter ihrer Karte, das Trumpf-Zeichen mittig auf der kleinen Karte
+    const centred = await page.$$eval('#st-trick .st-play', (els) => els.map((el) => {
+      const card = el.querySelector('.st-card')!.getBoundingClientRect();
+      const who = el.querySelector('.st-who')!.getBoundingClientRect();
+      return { off: Math.abs((card.left + card.right) / 2 - (who.left + who.right) / 2), height: who.height };
+    }));
+    for (const c of centred) assert.ok(c.off <= 1 && c.height <= 22, JSON.stringify(c));
+    const mini = await page.$eval('.st-trump .st-card', (el) => {
+      const card = el.getBoundingClientRect();
+      const glyph = el.querySelector('svg')!.getBoundingClientRect();
+      return { x: (glyph.left + glyph.right) / 2 - (card.left + card.right) / 2, y: (glyph.top + glyph.bottom) / 2 - (card.top + card.bottom) / 2 };
+    });
+    assert.ok(Math.abs(mini.x) <= 1 && Math.abs(mini.y) <= 1, `Trumpf-Zeichen nicht mittig: ${JSON.stringify(mini)}`);
+    assert.deepEqual(page.errors, []);
+
+    // Ohne Sonderkarten: der Stapel hat nur Farbkarten
+    const plain = await phone();
+    await createRoom(plain, 'Ben', 'solo', 'stichelei');
+    await plain.locator('#seat-list .seat').nth(3).waitFor();
+    await plain.locator('#lobby-settings button', { hasText: 'Ohne' }).click();
+    await plain.locator('#lobby-settings button.on', { hasText: 'Ohne' }).waitFor();
+    await startGame(plain);
+    assert.equal((await shownState(plain)).specials, false);
+    assert.deepEqual(plain.errors, []);
   });
 
   test('online: Hände bleiben verdeckt, bedienen ist Pflicht, Trumpf sticht', async () => {
@@ -165,11 +210,9 @@ describe('Stichelei im Browser', () => {
     const page = await phone(devices['iPhone SE']);
     await createRoom(page, 'Anna', 'solo', 'stichelei');
     await page.locator('#seat-list .seat').nth(3).waitFor();
-    const g = await game(page);
-    assert.equal(g.setSetting('runden', 10), null);
     await startGame(page);
     await forward(page, (_g, v) => v.round === 10 && v.stage === 'play' && !_g.currentSeat()!.bot);
-    await page.locator('#st-info', { hasText: 'Runde 10 von 10 · 10 Karten' }).waitFor();
+    await page.locator('#st-info', { hasText: 'Runde 10 von 14 · 10 Karten' }).waitFor();
     await page.locator('#st-hand .st-card.ok').first().waitFor();
     assert.equal((await hand(page)).length, 10);
     await noOverflow(page, 'zehn Karten');

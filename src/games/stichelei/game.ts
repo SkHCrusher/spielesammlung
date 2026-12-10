@@ -2,6 +2,7 @@
 // Ausspielen sagt jede Person an, wie viele Stiche sie macht. Punkte gibt es nur für die genau
 // getroffene Ansage – jeder Stich daneben kostet. Die Handkarten bleiben auf dem Server: Jedes
 // Gerät bekommt nur die eigenen zu sehen.
+// Auf Wunsch mit Sonderkarten: der Komet sticht immer, der Nebel nie.
 
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
@@ -9,7 +10,12 @@ import { TableGame, type ActionResult, type Random, type Seat } from '../table.j
 export const SUITS = ['a', 'b', 'c', 'd'] as const;
 export type Suit = (typeof SUITS)[number];
 export const RANKS = 13;
-/** Karte als Text: Farbe + Wert (1–13), z. B. „b7“. Die 13 ist die höchste. */
+/** Sonderkarten: k = Komet (sticht immer), n = Nebel (sticht nie) – je drei, wenn eingeschaltet. */
+export const SPECIALS = 3;
+/**
+ * Karte als Text: Farbe + Wert (1–13), z. B. „b7“. Die 13 ist die höchste.
+ * Sonderkarten heißen „k1“–„k3“ (Komet) und „n1“–„n3“ (Nebel); die Zahl unterscheidet sie nur.
+ */
 export type Card = string;
 
 /** Genau getroffen: Grundpunkte plus Punkte je Stich. Daneben: Abzug je Stich Abweichung. */
@@ -19,15 +25,21 @@ export const MISS_POINTS = 5;
 
 export type Stage = 'bid' | 'play' | 'scored';
 
+/** Farbe einer Farbkarte – für Sonderkarten nicht gedacht (siehe isComet, isFog). */
 export const suitOf = (card: Card): Suit => card[0] as Suit;
 export const rankOf = (card: Card): number => Number(card.slice(1));
+export const isComet = (card: Card): boolean => card[0] === 'k';
+export const isFog = (card: Card): boolean => card[0] === 'n';
+const isSpecial = (card: Card): boolean => isComet(card) || isFog(card);
 
-export function fullDeck(): Card[] {
-  return SUITS.flatMap((suit) => Array.from({ length: RANKS }, (_, i) => `${suit}${i + 1}`));
+export function fullDeck(specials = false): Card[] {
+  const deck = SUITS.flatMap((suit) => Array.from({ length: RANKS }, (_, i) => `${suit}${i + 1}`));
+  if (specials) for (const kind of ['k', 'n']) for (let i = 1; i <= SPECIALS; i++) deck.push(`${kind}${i}`);
+  return deck;
 }
 
 export function isCard(value: unknown): value is Card {
-  return typeof value === 'string' && /^[abcd](?:[1-9]|1[0-3])$/.test(value);
+  return typeof value === 'string' && /^(?:[abcd](?:[1-9]|1[0-3])|[kn][1-3])$/.test(value);
 }
 
 /** Punkte einer Runde für Ansage und gemachte Stiche. */
@@ -35,28 +47,55 @@ export function roundPoints(bid: number, won: number): number {
   return bid === won ? HIT_POINTS + TRICK_POINTS * won : -MISS_POINTS * Math.abs(bid - won);
 }
 
-/** Welche Karten der Hand dürfen auf diesen Stich? Farbe bedienen, wenn möglich – sonst alles. */
-export function playable(hand: readonly Card[], trick: readonly { card: Card }[]): Card[] {
-  if (trick.length === 0) return [...hand];
-  const lead = suitOf(trick[0].card);
-  const follow = hand.filter((card) => suitOf(card) === lead);
-  return follow.length > 0 ? follow : [...hand];
+/**
+ * Welche Farbe muss bedient werden? Die erste Farbkarte im Stich bestimmt sie – ein Nebel davor
+ * zählt nicht. Liegt vorher ein Komet, ist der Stich schon vergeben und alle legen frei (null).
+ */
+export function leadSuit(trick: readonly { card: Card }[]): Suit | null {
+  for (const { card } of trick) {
+    if (isComet(card)) return null;
+    if (!isFog(card)) return suitOf(card);
+  }
+  return null;
 }
 
-/** Wer gewinnt den Stich? Höchster Trumpf, sonst die höchste Karte der angespielten Farbe. */
+/** Welche Karten der Hand dürfen auf diesen Stich? Farbe bedienen, wenn möglich – Sonderkarten gehen immer. */
+export function playable(hand: readonly Card[], trick: readonly { card: Card }[]): Card[] {
+  const lead = leadSuit(trick);
+  if (!lead) return [...hand];
+  const follow = hand.filter((card) => !isSpecial(card) && suitOf(card) === lead);
+  return follow.length > 0 ? hand.filter((card) => isSpecial(card) || follow.includes(card)) : [...hand];
+}
+
+/**
+ * Wer gewinnt den Stich? Der erste Komet. Sonst der höchste Trumpf, sonst die höchste Karte der
+ * angespielten Farbe. Liegen nur Nebel, gewinnt der zuerst gelegte.
+ */
 export function trickWinner<T extends { card: Card }>(trick: readonly T[], trump: Suit | null): T {
-  const lead = suitOf(trick[0].card);
-  const strength = (card: Card) => (suitOf(card) === trump ? 100 : suitOf(card) === lead ? 0 : -100) + rankOf(card);
+  const comet = trick.find((play) => isComet(play.card));
+  if (comet) return comet;
+  const lead = leadSuit(trick);
+  const strength = (card: Card) => (isFog(card) ? -1000 : (suitOf(card) === trump ? 100 : suitOf(card) === lead ? 0 : -100) + rankOf(card));
   return trick.reduce((best, play) => (strength(play.card) > strength(best.card) ? play : best));
 }
 
 /** Karten je Runde: jede Runde eine mehr, höchstens so viele, wie der Stapel für alle hergibt. */
-export function cardsInRound(round: number, seats: number): number {
-  return Math.min(round, Math.floor(fullDeck().length / seats));
+export function cardsInRound(round: number, seats: number, specials = false): number {
+  return Math.min(round, Math.floor(fullDeck(specials).length / seats));
 }
 
+/**
+ * Wie viele Runden hat die Partie? „Ganzer Stapel“ (0): so viele, bis in der letzten Runde alle
+ * Karten verteilt sind – je mehr am Tisch sitzen, desto weniger. Sonst die gewählte Zahl, höchstens das.
+ */
+export function roundsFor(setting: number, seats: number, specials = false): number {
+  const full = Math.floor(fullDeck(specials).length / seats);
+  return setting > 0 ? Math.min(setting, full) : full;
+}
+
+const ORDER = 'abcdnk';
 const sortHand = (cards: Card[]): Card[] =>
-  cards.sort((x, y) => SUITS.indexOf(suitOf(x)) - SUITS.indexOf(suitOf(y)) || rankOf(x) - rankOf(y));
+  cards.sort((x, y) => ORDER.indexOf(x[0]) - ORDER.indexOf(y[0]) || rankOf(x) - rankOf(y));
 
 interface Play {
   seatId: string;
@@ -79,6 +118,8 @@ export interface SticheleiView {
   cards: number;
   /** Aufgedeckte Trumpfkarte – null: Runde ohne Trumpf. */
   trump: Card | null;
+  /** Wird mit Komet und Nebel gespielt? */
+  specials: boolean;
   dealerSeatId: string | null;
   /** Je Platz: Anzahl der Handkarten; die Karten selbst nur für das eigene Gerät. */
   hands: Record<string, { count: number; cards: Card[] | null }>;
@@ -99,6 +140,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private match = 0;
   private round = 0;
   private rounds = 0;
+  private specials = false;
   private dealer = 0;
   private trump: Card | null = null;
   private hands = new Map<string, Card[]>();
@@ -118,11 +160,20 @@ export class SticheleiGame extends TableGame<SticheleiView> {
         id: 'runden',
         label: 'Runden',
         options: [
-          { value: 5, label: '5 (kurz)' },
+          { value: 0, label: 'Alle' },
           { value: 8, label: '8' },
-          { value: 10, label: '10 (lang)' },
+          { value: 5, label: '5 (kurz)' },
         ],
-        default: 8,
+        default: 0,
+      },
+      {
+        id: 'sonder',
+        label: 'Sonderkarten',
+        options: [
+          { value: 1, label: 'Komet & Nebel' },
+          { value: 0, label: 'Ohne' },
+        ],
+        default: 1,
       },
     ]);
   }
@@ -134,7 +185,8 @@ export class SticheleiGame extends TableGame<SticheleiView> {
 
   protected onStart(): void {
     this.match++;
-    this.rounds = this.settings.runden;
+    this.specials = this.settings.sonder === 1;
+    this.rounds = roundsFor(this.settings.runden, this.seats.length, this.specials);
     this.round = 0;
     this.dealer = this.seats.length - 1;
     this.scores = new Map(this.seats.map((seat) => [seat.id, 0]));
@@ -162,7 +214,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private deal(): void {
     this.round++;
     if (this.round > 1) this.dealer = (this.dealer + 1) % this.seats.length;
-    const deck = fullDeck();
+    const deck = fullDeck(this.specials);
     for (let i = deck.length - 1; i > 0; i--) {
       const j = this.random(0, i + 1);
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -171,7 +223,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     const top = this.stacked.filter((card, i, all) => isCard(card) && all.indexOf(card) === i);
     this.stacked = [];
     const pile = [...top, ...deck.filter((card) => !top.includes(card))];
-    const count = cardsInRound(this.round, this.seats.length);
+    const count = this.cardCount();
     this.hands = new Map(this.seats.map((seat) => [seat.id, []]));
     // Reihum austeilen, beginnend links vom Geber
     for (let c = 0; c < count; c++) {
@@ -180,13 +232,20 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       }
     }
     for (const hand of this.hands.values()) sortHand(hand);
-    this.trump = pile.shift() ?? null;
+    // Trumpf aufdecken: Ein Nebel zählt nicht (nächste Karte), ein Komet heißt „ohne Trumpf“
+    let turned = pile.shift();
+    while (turned && isFog(turned)) turned = pile.shift();
+    this.trump = turned && !isComet(turned) ? turned : null;
     this.bids = new Map();
     this.tricks = new Map(this.seats.map((seat) => [seat.id, 0]));
     this.trick = [];
     this.lastTrick = null;
     this.stage = 'bid';
     this.current = (this.dealer + 1) % this.seats.length;
+  }
+
+  private cardCount(): number {
+    return cardsInRound(this.round, this.seats.length, this.specials);
   }
 
   /** Zwischen zwei Runden ist niemand „dran“: Weiter geht es, sobald jemand am Tisch bestätigt. */
@@ -217,7 +276,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
 
   private bid(value: unknown): ActionResult {
     if (this.stage !== 'bid') return 'Angesagt wird vor dem Ausspielen.';
-    const count = cardsInRound(this.round, this.seats.length);
+    const count = this.cardCount();
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > count) {
       return `Sag eine Zahl von 0 bis ${count} an.`;
     }
@@ -260,7 +319,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       results[seat.id] = { bid, won, points };
       this.scores.set(seat.id, this.scores.get(seat.id)! + points);
     }
-    this.history.push({ round: this.round, cards: cardsInRound(this.round, this.seats.length), results });
+    this.history.push({ round: this.round, cards: this.cardCount(), results });
     if (this.round >= this.rounds) this.phase = 'finished';
     else this.stage = 'scored';
   }
@@ -296,9 +355,10 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       match: this.match,
       stage: this.phase === 'playing' ? this.stage : null,
       round: this.round,
-      rounds: running ? this.rounds : this.settings.runden,
-      cards: running ? cardsInRound(this.round, this.seats.length) : 0,
+      rounds: running ? this.rounds : roundsFor(this.settings.runden, Math.max(this.seats.length, this.limits.minSeats), this.settings.sonder === 1),
+      cards: running ? this.cardCount() : 0,
       trump: running ? this.trump : null,
+      specials: running ? this.specials : this.settings.sonder === 1,
       dealerSeatId: running ? this.seats[this.dealer]?.id ?? null : null,
       hands: Object.fromEntries(
         this.seats.flatMap((seat) => {
@@ -321,53 +381,57 @@ export class SticheleiGame extends TableGame<SticheleiView> {
 }
 
 /**
- * Ansage des Computers: schätzt je Karte, wie wahrscheinlich sie sticht – hohe Trümpfe fast sicher,
- * hohe Karten anderer Farben manchmal, je mehr am Tisch sitzen, desto seltener.
+ * Ansage des Computers: schätzt je Karte, wie wahrscheinlich sie sticht – Kometen und hohe Trümpfe
+ * fast sicher, hohe Karten anderer Farben manchmal, je mehr am Tisch sitzen, desto seltener.
  */
 export function botBid(hand: readonly Card[], trump: Suit | null, seats: number): number {
   let expected = 0;
+  let sure = 0;
   for (const card of hand) {
     const rank = rankOf(card);
-    if (suitOf(card) === trump) expected += rank >= 11 ? 0.95 : rank >= 7 ? 0.6 : 0.3;
+    if (isComet(card)) sure++;
+    else if (isFog(card)) continue;
+    else if (suitOf(card) === trump) expected += rank >= 11 ? 0.95 : rank >= 7 ? 0.6 : 0.3;
     else if (rank === 13) expected += trump ? 0.7 : 0.9;
     else if (rank === 12) expected += trump ? 0.45 : 0.6;
     else if (rank === 11) expected += 0.25;
   }
-  return Math.max(0, Math.min(hand.length, Math.round(expected * (4 / Math.max(3, seats)) ** 0.5)));
+  return Math.max(0, Math.min(hand.length, sure + Math.round(expected * (4 / Math.max(3, seats)) ** 0.5)));
 }
 
 /**
  * Karte des Computers: Braucht er noch Stiche, sticht er so billig wie möglich (oder spielt hoch aus).
  * Hat er genug, bleibt er mit der höchsten Karte darunter, die nicht sticht – und wird so hohe Karten los.
+ * Den Kometen hebt er auf, bis er ihn braucht; der Nebel ist sein Notausgang.
  */
 export function botCard(hand: readonly Card[], trick: readonly Play[], trump: Suit | null, wantsTrick: boolean, seats: number): Card {
   const options = playable(hand, trick);
-  const byRank = [...options].sort((x, y) => rankOf(x) - rankOf(y));
-  const lowest = byRank[0];
-  const highest = byRank[byRank.length - 1];
+  const byValue = [...options].sort((x, y) => value(x, trump) - value(y, trump));
+  const lowest = byValue[0];
+  const highest = byValue[byValue.length - 1];
   if (trick.length === 0) {
     if (!wantsTrick) return lowest;
-    // Hoch ausspielen – am liebsten Trumpf, der kann nicht überstochen werden
-    const trumps = byRank.filter((card) => suitOf(card) === trump);
-    return trumps.length && rankOf(trumps[trumps.length - 1]) >= 10 ? trumps[trumps.length - 1] : highest;
+    // Hoch ausspielen – am liebsten Trumpf, der kann kaum überstochen werden
+    const colours = options.filter((card) => !isSpecial(card)).sort((x, y) => rankOf(x) - rankOf(y));
+    const trumps = colours.filter((card) => suitOf(card) === trump);
+    if (trumps.length && rankOf(trumps[trumps.length - 1]) >= 10) return trumps[trumps.length - 1];
+    const top = colours[colours.length - 1];
+    // Mit einer schwachen Hand lieber gleich den Kometen
+    return top && rankOf(top) >= 11 ? top : highest;
   }
   const wins = (card: Card) => trickWinner([...trick, { seatId: '', card }], trump).card === card;
-  const winning = byRank.filter(wins);
-  const losing = byRank.filter((card) => !wins(card));
+  const winning = byValue.filter(wins);
+  const losing = byValue.filter((card) => !wins(card));
   if (wantsTrick) {
-    if (!winning.length) return cheapest(losing, trump);
+    if (!winning.length) return losing[0];
     // Als Letzter reicht die kleinste Karte, die sticht; davor lieber eine sichere
-    const last = trick.length === seats - 1;
-    return last ? cheapest(winning, trump) : cheapest(winning, trump, true);
+    return trick.length === seats - 1 ? winning[0] : winning[winning.length - 1];
   }
-  if (losing.length) return [...losing].sort((x, y) => value(y, trump) - value(x, trump))[0];
+  // Höchste Karte, die nicht sticht – den Nebel (kleinster Wert) zuletzt
+  if (losing.length) return losing[losing.length - 1];
   return highest;
 }
 
-const value = (card: Card, trump: Suit | null) => rankOf(card) + (suitOf(card) === trump ? 20 : 0);
-
-/** Die am wenigsten wertvolle Karte (Trümpfe zählen mehr) – oder mit `strong` die wertvollste. */
-function cheapest(cards: readonly Card[], trump: Suit | null, strong = false): Card {
-  const sorted = [...cards].sort((x, y) => value(x, trump) - value(y, trump));
-  return strong ? sorted[sorted.length - 1] : sorted[0];
-}
+/** Wert einer Karte fürs Abwägen: Nebel ganz unten, Trümpfe über den Farben, der Komet ganz oben. */
+const value = (card: Card, trump: Suit | null) =>
+  isFog(card) ? -1 : isComet(card) ? 50 : rankOf(card) + (suitOf(card) === trump ? 20 : 0);

@@ -8,13 +8,19 @@
     <ul>
       <li><b>Ziel:</b> Sag vor jeder Runde an, wie viele Stiche du machst – und triff es genau.</li>
       <li><b>Karten:</b> Vier Farben (Sonne, Mond, Stern, Blatt) mit den Werten 1 bis 13. Die 13 ist die höchste.</li>
-      <li><b>Runden:</b> In der ersten Runde bekommt jede Person eine Karte, in jeder weiteren eine mehr.
+      <li><b>Runden:</b> In der ersten Runde bekommt jede Person eine Karte, in jeder weiteren eine mehr –
+        so lange, bis in der letzten Runde der ganze Stapel verteilt ist. Je mehr mitspielen, desto weniger Runden
+        (zu viert 14, ohne Sonderkarten 13). Kürzere Partien lassen sich vor dem Start einstellen.
         Danach wird eine Karte aufgedeckt: Ihre Farbe ist <b>Trumpf</b>. Bleibt keine Karte übrig, gibt es keinen Trumpf.</li>
       <li><b>Ansagen:</b> Reihum sagt jede Person, wie viele Stiche sie in dieser Runde macht (auch 0 geht).</li>
       <li><b>Ausspielen:</b> Wer dran ist, legt eine Karte. Die angespielte Farbe muss <b>bedient</b> werden.
         Nur wer sie nicht hat, darf eine beliebige Karte legen – auch Trumpf.</li>
       <li><b>Stich:</b> Der höchste Trumpf gewinnt. Liegt kein Trumpf, gewinnt die höchste Karte der angespielten Farbe.
         Wer den Stich gewinnt, spielt als Nächstes aus.</li>
+      <li><b>Sonderkarten</b> (abschaltbar): Der <b>Komet</b> sticht immer – auch über Trumpf. Der <b>Nebel</b> sticht nie.
+        Beide darfst du jederzeit legen, auch wenn du bedienen könntest. Liegen mehrere Kometen im Stich, gewinnt der erste;
+        liegen nur Nebel, ebenfalls der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe,
+        nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein Komet als Trumpf aufgedeckt, gibt es keinen Trumpf.</li>
       <li><b>Punkte:</b> Ansage genau getroffen: <b>10 Punkte + 5 je Stich</b>. Daneben: <b>5 Punkte Abzug</b> für jeden Stich zu viel oder zu wenig.</li>
       <li><b>Ende:</b> Nach der letzten Runde gewinnt, wer die meisten Punkte hat.</li>
     </ul>`;
@@ -36,21 +42,98 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const SUIT_NAMES = { a: 'Sonne', b: 'Mond', c: 'Stern', d: 'Blatt' };
+  const SUIT_NAMES = { a: 'Sonne', b: 'Mond', c: 'Stern', d: 'Blatt', k: 'Komet', n: 'Nebel' };
   const GLYPHS = {
     a: '<circle cx="12" cy="12" r="4.6"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4M4.8 4.8l2.4 2.4M16.8 16.8l2.4 2.4M19.2 4.8l-2.4 2.4M7.2 16.8l-2.4 2.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     b: '<path d="M15.5 2.6a9.6 9.6 0 1 0 6 13.2A7.9 7.9 0 0 1 15.5 2.6Z"/>',
     c: '<path d="M12 1.8l2.9 6.4 7 .8-5.2 4.7 1.5 6.9L12 17.1l-6.2 3.5 1.5-6.9L2.1 9l7-.8Z"/>',
     d: '<path d="M4 20C3 10 9 3.5 20.5 3.5 20.5 15 14 21 4 20Z"/><path d="M5 19 15 9" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6" stroke-linecap="round"/>',
   };
+
+  // ---- Sonderkarten: ganze Kartenbilder (100 × 140), Verläufe einmal für die ganze Seite ----------
+  document.body.insertAdjacentHTML('beforeend', `
+    <svg class="st-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+      <linearGradient id="st-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff6c2"/><stop offset=".3" stop-color="#f3c552"/><stop offset=".55" stop-color="#b97a1c"/>
+        <stop offset=".78" stop-color="#ffe494"/><stop offset="1" stop-color="#c58a25"/>
+      </linearGradient>
+      <radialGradient id="st-night" cx=".68" cy=".3" r=".9">
+        <stop offset="0" stop-color="#5a46b8"/><stop offset=".45" stop-color="#2c2168"/><stop offset="1" stop-color="#120c2e"/>
+      </radialGradient>
+      <linearGradient id="st-tail" x1="1" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff3b8"/><stop offset=".35" stop-color="#ffc44d" stop-opacity=".85"/><stop offset="1" stop-color="#ff7a3d" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="st-glow"><stop offset="0" stop-color="#fff8d6" stop-opacity=".95"/><stop offset="1" stop-color="#ffd35c" stop-opacity="0"/></radialGradient>
+      <linearGradient id="st-silver" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#b9c3d1"/><stop offset=".6" stop-color="#7c8898"/>
+        <stop offset=".8" stop-color="#e6ebf2"/><stop offset="1" stop-color="#8d98a8"/>
+      </linearGradient>
+      <linearGradient id="st-haze" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8fa0ba"/><stop offset=".55" stop-color="#c3ccda"/><stop offset="1" stop-color="#eef1f6"/>
+      </linearGradient>
+    </defs></svg>`);
+
+  /** Rahmen, Eckzier und Schriftband – für beide Sonderkarten gleich, nur das Metall wechselt. */
+  const frame = (metal, panel, name, ink) => `
+    <rect width="100" height="140" fill="#fbf6ea"/>
+    <rect x="4.5" y="4.5" width="91" height="131" rx="8" fill="none" stroke="url(#${metal})" stroke-width="3.4"/>
+    <rect x="10" y="10" width="80" height="120" rx="5" fill="url(#${panel})"/>
+    <rect x="10" y="10" width="80" height="120" rx="5" fill="none" stroke="url(#${metal})" stroke-width="1.3"/>
+    <rect x="13.5" y="13.5" width="73" height="113" rx="3" fill="none" stroke="url(#${metal})" stroke-width=".5" opacity=".8"/>
+    ${[[10, 10, 1, 1], [90, 10, -1, 1], [10, 130, 1, -1], [90, 130, -1, -1]].map(([x, y, sx, sy]) => `
+      <g transform="translate(${x} ${y}) scale(${sx} ${sy})" fill="none" stroke="url(#${metal})" stroke-width="1.1" stroke-linecap="round">
+        <path d="M4 15C4 8 8 4 15 4M4 21C5 12 12 5 21 4"/><path d="M7 7l3.2 3.2" stroke-width="1.6"/>
+        <circle cx="9.5" cy="9.5" r="1.5" fill="url(#${metal})" stroke="none"/>
+      </g>`).join('')}
+    <path d="M14 104h72l-5 8.5 5 8.5H14l5-8.5Z" fill="url(#${metal})" stroke="${ink}" stroke-width=".7" stroke-opacity=".45"/>
+    <text x="50" y="116.6" text-anchor="middle" fill="${ink}">${name}</text>`;
+  const star = (cx, cy, r, extra = '') => {
+    const points = Array.from({ length: 16 }, (_, i) => {
+      const radius = i % 2 ? r * 0.36 : i % 4 === 0 ? r : r * 0.62;
+      const angle = (Math.PI * i) / 8 - Math.PI / 2;
+      return `${(cx + radius * Math.cos(angle)).toFixed(2)},${(cy + radius * Math.sin(angle)).toFixed(2)}`;
+    }).join(' ');
+    return `<polygon points="${points}" ${extra}/>`;
+  };
+  const SPECIAL_ART = {
+    // Komet: goldener Stern mit Feuerschweif über dem Nachthimmel
+    k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
+      <g fill="#fff" opacity=".85">${[[22, 26, 0.9], [36, 19, 0.6], [80, 62, 0.8], [26, 50, 0.6], [74, 88, 0.7], [44, 34, 0.5], [82, 24, 0.6], [20, 78, 0.5], [58, 92, 0.6]]
+        .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
+      <path d="M67 37C52 52 38 70 20 97c20-12 39-27 54-47Z" fill="url(#st-tail)"/>
+      <path d="M66 36C55 46 44 58 30 77M71 43C60 56 48 68 34 86" fill="none" stroke="#fff6cf" stroke-width=".8" stroke-linecap="round" opacity=".7"/>
+      <circle cx="68" cy="38" r="21" fill="url(#st-glow)"/>
+      <g stroke="url(#st-gold)" stroke-width=".7" stroke-linecap="round" opacity=".9">
+        <path d="M68 13v6M68 57v6M43 38h6M87 38h6M50.5 20.5l4 4M81.5 51.5l4 4M85.5 20.5l-4 4"/></g>
+      ${star(68, 38, 15, 'fill="url(#st-gold)" stroke="#7a4a0c" stroke-width=".6" stroke-linejoin="round"')}
+      ${star(68, 38, 6.5, 'fill="#fffbe6"')}
+      ${star(29, 31, 3.8, 'fill="url(#st-gold)"')}${star(76, 96, 3.4, 'fill="url(#st-gold)"')}`,
+    // Nebel: blasser Mond hinter ziehenden Schwaden
+    n: `${frame('st-silver', 'st-haze', 'NEBEL', '#2f3948')}
+      <circle cx="64" cy="36" r="15" fill="#f7f9fc" opacity=".75"/>
+      <circle cx="58" cy="32" r="13" fill="#9fb0c8" opacity=".55"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M17 52c9-7 17 5 26-1s15-6 23 0 13 3 17-2" stroke="#fff" stroke-width="5.5" opacity=".85"/>
+        <path d="M17 66c8 6 15-6 25 0s17 6 25-1 12-2 16 2" stroke="#f3f6fa" stroke-width="7" opacity=".9"/>
+        <path d="M17 81c11-6 18 6 28 0s14-7 22-1 11 4 16-1" stroke="#fff" stroke-width="6" opacity=".95"/>
+        <path d="M17 94c7 5 14-4 24 1s19 3 26-2 12 0 16 3" stroke="#f7f9fc" stroke-width="5" opacity=".9"/>
+        <path d="M22 59h18M52 74h22M26 88h14M60 60h16" stroke="#7f8da3" stroke-width=".9" opacity=".7"/>
+      </g>
+      <g fill="#fff" opacity=".9"><circle cx="24" cy="26" r=".9"/><circle cx="38" cy="20" r=".6"/><circle cx="82" cy="24" r=".7"/><circle cx="30" cy="38" r=".5"/></g>`,
+  };
+  const isSpecial = (card) => card[0] === 'k' || card[0] === 'n';
   const glyph = (suit) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${GLYPHS[suit]}</svg>`;
   const suitOf = (card) => card[0];
   const rankOf = (card) => Number(card.slice(1));
-  const cardLabel = (card) => `${SUIT_NAMES[suitOf(card)]} ${rankOf(card)}`;
+  const cardLabel = (card) => (isSpecial(card) ? SUIT_NAMES[suitOf(card)] : `${SUIT_NAMES[suitOf(card)]} ${rankOf(card)}`);
 
   /** Eine Karte; mit `attrs` als antippbarer Knopf (Hand), sonst als Bild. */
   function cardHtml(card, { tag = 'span', cls = '', attrs = '' } = {}) {
     const suit = suitOf(card);
+    if (isSpecial(card)) {
+      return `<${tag} class="st-card st-special s-${suit} ${cls}" ${attrs} aria-label="${cardLabel(card)}">
+        <svg class="st-full" viewBox="0 0 100 140" aria-hidden="true">${SPECIAL_ART[suit]}</svg></${tag}>`;
+    }
     return `<${tag} class="st-card s-${suit} ${cls}" ${attrs} aria-label="${cardLabel(card)}">
       <b>${rankOf(card)}</b>${glyph(suit)}<b class="st-flip">${rankOf(card)}</b></${tag}>`;
   }
@@ -186,7 +269,7 @@
         <td class="st-sum">${game.scores[seat.id]}</td></tr>`;
     }).join('');
     return `<table class="st-result" id="st-result">
-      <thead><tr><th>Runde ${result.round}</th><th>Stiche / Ansage</th><th>Punkte</th><th>Gesamt</th></tr></thead>
+      <thead><tr><th>Runde ${result.round}</th><th>Stiche</th><th>Punkte</th><th>Gesamt</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
   }
 
@@ -222,7 +305,7 @@
   Sammlung.registerGame({
     id: 'stichelei',
     title: 'Stichelei',
-    art: `<span class="st-art">${cardHtml('b7')}${cardHtml('a13')}${cardHtml('c4')}</span>`,
+    art: `<span class="st-art">${cardHtml('b7')}${cardHtml('k1')}${cardHtml('c4')}</span>`,
     rules: RULES,
     unit: 'Punkte',
     modeTexts: {
