@@ -12,7 +12,10 @@
         so lange, bis in der letzten Runde der ganze Stapel verteilt ist. Je mehr mitspielen, desto weniger Runden
         (zu viert 14, ohne Sonderkarten 13). Kürzere Partien lassen sich vor dem Start einstellen.
         Danach wird eine Karte aufgedeckt: Ihre Farbe ist <b>Trumpf</b>. Bleibt keine Karte übrig, gibt es keinen Trumpf.</li>
-      <li><b>Ansagen:</b> Reihum sagt jede Person, wie viele Stiche sie in dieser Runde macht (auch 0 geht).</li>
+      <li><b>Ansagen:</b> Reihum sagt jede Person, wie viele Stiche sie in dieser Runde macht (auch 0 geht).
+        Vor dem Start lässt sich einstellen, ob die Ansagen <b>frei</b> sind, zusammen <b>nie aufgehen</b> dürfen
+        (wer zuletzt ansagt, darf die Zahl nicht nennen, mit der genau alle Stiche verteilt wären – dann liegt immer jemand daneben)
+        oder <b>aufgehen müssen</b> (für die letzte Ansage bleibt nur der Rest).</li>
       <li><b>Ausspielen:</b> Wer dran ist, legt eine Karte. Die angespielte Farbe muss <b>bedient</b> werden.
         Nur wer sie nicht hat, darf eine beliebige Karte legen – auch Trumpf.</li>
       <li><b>Stich:</b> Der höchste Trumpf gewinnt. Liegt kein Trumpf, gewinnt die höchste Karte der angespielten Farbe.
@@ -20,8 +23,8 @@
       <li><b>Sonderkarten</b> (abschaltbar): Der <b>Komet</b> sticht immer – auch über Trumpf. Der <b>Nebel</b> sticht nie.
         Beide darfst du jederzeit legen, auch wenn du bedienen könntest. Liegen mehrere Kometen im Stich, gewinnt der erste;
         liegen nur Nebel, ebenfalls der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe,
-        nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein Komet als Trumpf aufgedeckt, gibt es keinen Trumpf.</li>
-      <li><b>Punkte:</b> Ansage genau getroffen: <b>10 Punkte + 5 je Stich</b>. Daneben: <b>5 Punkte Abzug</b> für jeden Stich zu viel oder zu wenig.</li>
+        nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein Komet als Trumpfkarte aufgedeckt, <b>wählt die Person, die gibt, die Trumpffarbe</b> – oder die Runde läuft ohne Trumpf, je nach Einstellung.</li>
+      <li><b>Punkte:</b> Ansage genau getroffen: <b>20 Punkte + 10 je Stich</b>. Daneben: <b>10 Punkte Abzug</b> für jeden Stich zu viel oder zu wenig.</li>
       <li><b>Ende:</b> Nach der letzten Runde gewinnt, wer die meisten Punkte hat.</li>
     </ul>`;
 
@@ -146,6 +149,27 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   let lastSeq = null;
   let finishAt = 0;
   let shownTrick = 0;
+  /** Stich (seq), der schon abgeräumt ist bzw. gerade wegfliegt oder darauf wartet. */
+  let clearedSeq = null;
+  let flyingSeq = null;
+  let pendingSeq = null;
+  let clearTimer = 0;
+  /** Runde, deren Austeilen schon gezeigt wurde, und wann das Austeilen begann. */
+  let dealtKey = null;
+  let dealAt = 0;
+  /** So lange bleibt ein fertiger Stich liegen, bevor er zur Person fliegt, die ihn gewonnen hat. */
+  const CLEAR_AFTER = 1100;
+  const FLY_MS = 380;
+  const DEAL_STEP = 55;
+  const DEAL_MS = 340;
+
+  /** Setzt das HTML nur, wenn sich etwas geändert hat – sonst würden laufende Animationen neu starten. */
+  function setHtml(el, html, key = html) {
+    if (el.stKey === key) return false;
+    el.stKey = key;
+    el.innerHTML = html;
+    return true;
+  }
 
   const $ = (id) => document.getElementById(id);
   const mine = () => game.seats.filter((s) => !s.bot && s.ownerId === app.clientId);
@@ -167,9 +191,10 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
 
   function bind(el) {
     el.addEventListener('click', (event) => {
-      const target = event.target.closest('[data-bid], [data-card], [data-next]');
+      const target = event.target.closest('[data-bid], [data-card], [data-next], [data-suit]');
       if (!target || target.disabled) return;
-      if (target.dataset.bid !== undefined) send('bid', { value: Number(target.dataset.bid) });
+      if (target.dataset.suit) send('trump', { suit: target.dataset.suit });
+      else if (target.dataset.bid !== undefined) send('bid', { value: Number(target.dataset.bid) });
       else if (target.dataset.card) send('play', { card: target.dataset.card });
       else if (target.dataset.next !== undefined) send('next', { seatId: mine()[0]?.id });
     });
@@ -178,13 +203,24 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   // ---- Zeichnen --------------------------------------------------------------------------------
 
   function renderInfo() {
-    // Alles, was fürs Trumpf-Bestimmen aufgedeckt wurde, bleibt sichtbar – auch ein Komet (dann ohne Trumpf)
+    // Alles, was fürs Trumpf-Bestimmen aufgedeckt wurde, bleibt sichtbar – auch ein Komet
     const shown = game.turned.map((card) => cardHtml(card, { cls: 'mini' })).join('');
-    const trump = game.trump
-      ? `<span class="st-trump s-${suitOf(game.trump)}">Trumpf ${shown}<b>${SUIT_NAMES[suitOf(game.trump)]}</b></span>`
-      : `<span class="st-trump none">${shown}${shown ? 'Ohne Trumpf' : 'Ohne Trumpf · Stapel leer'}</span>`;
-    $('st-info').innerHTML = `
+    const suit = game.trumpSuit;
+    let trump;
+    if (game.trump) trump = `<span class="st-trump s-${suit}">Trumpf ${shown}<b>${SUIT_NAMES[suit]}</b></span>`;
+    else if (suit) trump = `<span class="st-trump chosen s-${suit}">Trumpf ${shown}<i class="st-suit s-${suit}">${glyph(suit)}</i><b>${SUIT_NAMES[suit]}</b></span>`;
+    else if (game.stage === 'trump') trump = `<span class="st-trump none">${shown}Trumpf wird gewählt</span>`;
+    else trump = `<span class="st-trump none">${shown}${shown ? 'Ohne Trumpf' : 'Ohne Trumpf · Stapel leer'}</span>`;
+    const html = `
       <span class="st-round">Runde <b>${game.round}</b> von ${game.rounds} · ${game.cards} ${game.cards === 1 ? 'Karte' : 'Karten'}</span>${trump}`;
+    // Neue Runde: Die Trumpfkarte wird aufgedeckt, sobald die Hand ausgeteilt ist
+    const el = $('st-info');
+    if (setHtml(el, html) && Date.now() - dealAt < 200) {
+      el.querySelectorAll('.st-trump .st-card').forEach((card, i) => {
+        card.classList.add('turn');
+        card.style.animationDelay = `${game.cards * DEAL_STEP + 120 + i * 160}ms`;
+      });
+    }
   }
 
   function renderPlayers() {
@@ -206,17 +242,58 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   }
 
   function renderTable() {
-    // Liegt gerade nichts, bleibt der letzte Stich sichtbar – bis jemand neu ausspielt
-    const done = game.trick.length === 0 && game.lastTrick;
-    const plays = done ? game.lastTrick.plays : game.trick;
+    const last = game.lastTrick;
+    // Wird neu ausgespielt, ist der alte Stich weg – auch wenn er noch nicht abgeräumt war
+    if (last && game.trick.length > 0 && clearedSeq !== last.seq) settle(last.seq);
+    // Liegt gerade nichts, bleibt der letzte Stich kurz sichtbar und fliegt dann zur Person, die ihn gewonnen hat
+    const done = game.trick.length === 0 && last && clearedSeq !== last.seq;
+    $('st-status').innerHTML = status(game.trick.length === 0 && last);
+    if (done && flyingSeq === last.seq) return;
+    const plays = done ? last.plays : game.trick;
     const fresh = plays.length > shownTrick ? plays.length - 1 : -1;
     shownTrick = plays.length;
-    $('st-trick').innerHTML = plays.map((play, i) => `
-      <div class="st-play ${done && play.seatId === game.lastTrick.winnerSeatId ? 'won' : ''} ${i === fresh ? 'new' : ''}" style="--c:${app.seatColor(play.seatId)}">
+    const html = (mark) => plays.map((play, i) => `
+      <div class="st-play ${done && play.seatId === last.winnerSeatId ? 'won' : ''} ${i === mark ? 'new' : ''}" style="--c:${app.seatColor(play.seatId)}">
         ${cardHtml(play.card)}
         <span class="st-who">${app.esc(app.seatName(play.seatId))}</span>
       </div>`).join('') || '<span class="st-empty"></span>';
-    $('st-status').innerHTML = status(done);
+    setHtml($('st-trick'), html(fresh), html(-1));
+    if (done && pendingSeq !== last.seq) {
+      pendingSeq = last.seq;
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(() => sweep(last.seq, last.winnerSeatId), CLEAR_AFTER);
+    }
+  }
+
+  /** Der Stich ist erledigt: nichts mehr abzuräumen. */
+  function settle(seq) {
+    clearTimeout(clearTimer);
+    clearedSeq = seq;
+    flyingSeq = null;
+    pendingSeq = null;
+  }
+
+  /** Räumt den Stich ab: Die Karten fliegen zur Person, die ihn gewonnen hat – danach ist der Tisch frei. */
+  function sweep(seq, winnerSeatId) {
+    if (!game || game.lastTrick?.seq !== seq || clearedSeq === seq) return;
+    const target = root.querySelector(`.st-player[data-seat="${winnerSeatId}"]`);
+    const to = target?.getBoundingClientRect();
+    flyingSeq = seq;
+    $('st-trick').querySelectorAll('.st-play').forEach((el, i) => {
+      const from = el.getBoundingClientRect();
+      if (to) {
+        el.style.setProperty('--dx', `${to.left + to.width / 2 - (from.left + from.width / 2)}px`);
+        el.style.setProperty('--dy', `${to.top + to.height / 2 - (from.top + from.height / 2)}px`);
+      }
+      el.style.animationDelay = `${i * 30}ms`;
+      el.classList.add('out');
+    });
+    clearTimer = setTimeout(() => {
+      settle(seq);
+      const chip = root.querySelector(`.st-player[data-seat="${winnerSeatId}"]`);
+      chip?.classList.add('took');
+      if (game) renderTable();
+    }, FLY_MS + 90);
   }
 
   function status(done) {
@@ -228,6 +305,9 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
     const took = winner ? `Stich für ${me && winner.id === me.id ? '<b>dich</b>' : name(winner)}. ` : '';
     if (game.phase === 'finished') return `${took}Das Spiel ist vorbei.`;
     if (game.stage === 'scored') return `${took}Runde ${game.round} ist gewertet.`;
+    if (game.stage === 'trump') {
+      return yours ? 'Ein Komet liegt als Trumpfkarte – du gibst und wählst den Trumpf.' : `Ein Komet liegt als Trumpfkarte – ${name(turn)} wählt den Trumpf …`;
+    }
     if (game.stage === 'bid') return yours ? 'Du sagst an: Wie viele Stiche machst du?' : `${name(turn)} sagt an …`;
     if (yours) return `${took}Du bist dran – ${game.trick.length ? 'leg eine Karte' : 'spiel aus'}.`;
     return `${took}${name(turn)} ${game.trick.length ? 'ist dran' : 'spielt aus'} …`;
@@ -236,27 +316,42 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   function renderAction() {
     const el = $('st-action');
     if (game.phase === 'finished') {
-      el.innerHTML = roundTable(game.history.at(-1));
+      setHtml(el, roundTable(game.history.at(-1)));
       return;
     }
     if (game.stage === 'scored') {
       const own = mine().length > 0;
-      el.innerHTML = `${roundTable(game.history.at(-1))}
-        ${own ? '<button class="btn primary big" id="st-next" data-next type="button">Nächste Runde</button>' : '<p class="st-wait">Gleich geht es weiter …</p>'}`;
+      setHtml(el, `${roundTable(game.history.at(-1))}
+        ${own ? '<button class="btn primary big" id="st-next" data-next type="button">Nächste Runde</button>' : '<p class="st-wait">Gleich geht es weiter …</p>'}`);
+      return;
+    }
+    if (game.stage === 'trump' && app.canAct()) {
+      setHtml(el, `
+        <div class="st-bid" id="st-suits">
+          <div class="st-bidrow">${['a', 'b', 'c', 'd'].map((suit) => `
+            <button class="st-suitbtn s-${suit}" data-suit="${suit}" type="button">${glyph(suit)}<span>${SUIT_NAMES[suit]}</span></button>`).join('')}</div>
+          <small>Welche Farbe soll in dieser Runde Trumpf sein?</small>
+        </div>`);
       return;
     }
     if (game.stage === 'bid' && app.canAct()) {
       const said = Object.values(game.bids).filter((b) => b !== null);
       const sum = said.reduce((a, b) => a + b, 0);
-      const buttons = Array.from({ length: game.cards + 1 }, (_, n) => `<button class="st-bidbtn" data-bid="${n}" type="button">${n}</button>`).join('');
-      el.innerHTML = `
+      const allowed = new Set(game.bidOptions);
+      const blocked = game.bidOptions.length <= game.cards;
+      const buttons = Array.from({ length: game.cards + 1 }, (_, n) => `<button class="st-bidbtn" data-bid="${n}" type="button" ${allowed.has(n) ? '' : 'disabled'}>${n}</button>`).join('');
+      const rule = !blocked ? ''
+        : game.bidRule === 1 ? `<small class="st-rule" id="st-rule">Die Ansagen dürfen nicht aufgehen – ${game.cards - sum} geht für dich nicht.</small>`
+          : `<small class="st-rule" id="st-rule">Die Ansagen müssen aufgehen – für dich bleibt ${game.bidOptions[0]}.</small>`;
+      setHtml(el, `
         <div class="st-bid" id="st-bid">
           <div class="st-bidrow">${buttons}</div>
           <small>${said.length ? `Bisher angesagt: ${sum} von ${game.cards} ${game.cards === 1 ? 'Stich' : 'Stichen'}` : 'Du sagst als Erste/r an.'}</small>
-        </div>`;
+          ${rule}
+        </div>`);
       return;
     }
-    el.innerHTML = '';
+    setHtml(el, '');
   }
 
   /** Ergebnis einer Runde: Ansage, Stiche, Punkte. */
@@ -280,16 +375,22 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
     const cards = me ? game.hands[me.id]?.cards : null;
     const el = $('st-hand');
     if (!cards) {
-      el.innerHTML = '';
+      setHtml(el, '');
       return;
     }
     const myTurn = game.stage === 'play' && game.currentSeatId === me.id && app.canAct();
     const allowed = new Set(game.playable);
     el.classList.toggle('turn', myTurn);
-    el.innerHTML = cards.map((card) => {
+    // Frisch ausgeteilt: Die Karten fliegen nacheinander in die Hand (auch wenn zwischendurch neu gezeichnet wird)
+    const since = Date.now() - dealAt;
+    const dealing = since < cards.length * DEAL_STEP + DEAL_MS;
+    const html = (deal) => cards.map((card, i) => {
       const ok = myTurn && allowed.has(card);
-      return cardHtml(card, { tag: 'button', cls: ok ? 'ok' : myTurn ? 'no' : '', attrs: `type="button" data-card="${card}" ${ok ? '' : 'disabled'}` });
+      const cls = `${ok ? 'ok' : myTurn ? 'no' : ''} ${deal ? 'deal' : ''}`;
+      const delay = deal ? `style="animation-delay:${i * DEAL_STEP - since}ms"` : '';
+      return cardHtml(card, { tag: 'button', cls, attrs: `type="button" data-card="${card}" ${delay} ${ok ? '' : 'disabled'}` });
     }).join('') || (game.stage === 'scored' || game.phase === 'finished' ? '' : '<span class="st-nohand">Keine Karten mehr</span>');
+    setHtml(el, html(dealing), html(false));
   }
 
   function renderBoard() {
@@ -332,10 +433,20 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
       app = appRef;
       game = state.game;
       if (game.match !== match) {
+        // Neue Partie am offenen Tisch (nicht: Seite frisch geladen) – dann wird sichtbar ausgeteilt
+        const fresh = match !== null || game.round <= 1 && game.stage !== 'scored' && Object.values(game.bids).every((b) => b === null) && !game.lastTrick;
         match = game.match;
         lastSeq = game.lastTrick?.seq ?? null;
         shownTrick = 0;
         finishAt = 0;
+        // Was beim Öffnen schon lag, wird nicht noch einmal abgeräumt oder ausgeteilt
+        settle(game.trick.length === 0 ? lastSeq : null);
+        dealtKey = fresh ? null : `${game.match}:${game.round}`;
+      }
+      const dealKey = `${game.match}:${game.round}`;
+      if (dealKey !== dealtKey) {
+        dealtKey = dealKey;
+        if (game.phase === 'playing' && game.stage !== 'scored') dealAt = Date.now();
       }
       const seq = game.lastTrick?.seq ?? null;
       if (seq !== lastSeq) {
@@ -359,6 +470,9 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
     reset() {
       match = null;
       busy = false;
+      clearTimeout(clearTimer);
+      clearedSeq = flyingSeq = pendingSeq = dealtKey = null;
+      dealAt = 0;
     },
   });
 })();

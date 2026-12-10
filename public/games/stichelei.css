@@ -87,6 +87,11 @@
 .st-play.new .st-card { animation: st-drop .28s cubic-bezier(.2, 1.4, .5, 1) both; }
 @keyframes st-drop { from { transform: translateY(-18px) scale(1.12) rotate(-5deg); opacity: 0; } }
 .st-play.won .st-card { box-shadow: 0 0 0 3px var(--theme-accent), 0 0 18px rgba(255, 184, 107, .6); }
+/* Abräumen: Der Stich fliegt zur Person, die ihn gewonnen hat */
+.st-play.out { animation: st-sweep .38s cubic-bezier(.5, 0, .8, .4) both; pointer-events: none; }
+@keyframes st-sweep { to { transform: translate(var(--dx, 0), var(--dy, -80px)) scale(.3) rotate(10deg); opacity: 0; } }
+.st-player.took { animation: st-took .45s ease-out; }
+@keyframes st-took { 30% { transform: scale(1.06); box-shadow: inset 0 0 0 2px var(--theme-accent), 0 0 18px rgba(255, 184, 107, .55); } }
 .st-who {
   display: block; box-sizing: border-box; text-align: center;
   max-width: 100%; height: 20px; padding: 0 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 20px;
@@ -105,6 +110,22 @@
   background: linear-gradient(180deg, #ffd9a8, var(--theme-accent)); color: #3a2206; box-shadow: 0 4px 0 #b8742a;
 }
 .st-bidbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8742a; }
+.st-bidbtn:disabled { cursor: default; background: rgba(255, 255, 255, .08); color: var(--muted); box-shadow: none; text-decoration: line-through; }
+.st-bid .st-rule { color: var(--theme-accent); text-align: center; }
+.st-suitbtn {
+  display: grid; justify-items: center; gap: 3px; width: 70px; padding: 9px 4px 7px; border: 0; border-radius: 16px; cursor: pointer;
+  font: inherit; font-size: .8rem; font-weight: 800; color: var(--suit); background: var(--paper); box-shadow: 0 4px 0 rgba(0, 0, 0, .35);
+}
+.st-suitbtn svg { width: 30px; height: 30px; }
+.st-suitbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.st-suitbtn.s-a, .st-suit.s-a { --suit: #cf7d12; }
+.st-suitbtn.s-b, .st-suit.s-b { --suit: #3558c4; }
+.st-suitbtn.s-c, .st-suit.s-c { --suit: #bf3568; }
+.st-suitbtn.s-d, .st-suit.s-d { --suit: #23855a; }
+.st-suit { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--paper); color: var(--suit); }
+.st-suit svg { width: 15px; height: 15px; }
+.st-action > * { animation: st-rise .26s ease-out both; }
+@keyframes st-rise { from { transform: translateY(8px); opacity: 0; } }
 .st-wait { margin: 0; color: var(--muted); }
 
 /* Rundenergebnis und Punktetafel */
@@ -138,6 +159,11 @@
 .st-hand .st-card.ok:active { transform: translateY(-16px) scale(1.04); }
 @media (hover: hover) { .st-hand .st-card.ok:hover { transform: translateY(-16px); z-index: 2; } }
 .st-nohand { color: var(--muted); align-self: center; }
+/* Austeilen: Die Karten fliegen nacheinander in die Hand, danach wird die Trumpfkarte aufgedeckt */
+.st-hand .st-card.deal { animation: st-deal .34s cubic-bezier(.2, .9, .3, 1.15) backwards; }
+@keyframes st-deal { from { transform: translateY(-150px) scale(.55) rotate(-16deg); opacity: 0; } }
+.st-trump .st-card.turn { animation: st-turn .42s ease-out backwards; }
+@keyframes st-turn { from { transform: rotateY(90deg) scale(1.5); opacity: 0; } 60% { transform: rotateY(0) scale(1.5); opacity: 1; } }
 
 @media (max-width: 400px) {
   .st-players { grid-template-columns: repeat(2, minmax(0, 1fr)); }

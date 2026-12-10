@@ -19,11 +19,12 @@ export const SPECIALS = 3;
 export type Card = string;
 
 /** Genau getroffen: Grundpunkte plus Punkte je Stich. Daneben: Abzug je Stich Abweichung. */
-export const HIT_POINTS = 10;
-export const TRICK_POINTS = 5;
-export const MISS_POINTS = 5;
+export const HIT_POINTS = 20;
+export const TRICK_POINTS = 10;
+export const MISS_POINTS = 10;
 
-export type Stage = 'bid' | 'play' | 'scored';
+/** `trump`: Ein Komet liegt als Trumpfkarte – wer gibt, wählt die Trumpffarbe. */
+export type Stage = 'trump' | 'bid' | 'play' | 'scored';
 
 /** Farbe einer Farbkarte – für Sonderkarten nicht gedacht (siehe isComet, isFog). */
 export const suitOf = (card: Card): Suit => card[0] as Suit;
@@ -84,6 +85,22 @@ export function cardsInRound(round: number, seats: number, specials = false): nu
   return Math.min(round, Math.floor(fullDeck(specials).length / seats));
 }
 
+/** Regel für die Ansagen: 0 = frei, 1 = dürfen nicht aufgehen, 2 = müssen aufgehen. */
+export type BidRule = 0 | 1 | 2;
+
+/**
+ * Welche Ansagen sind erlaubt? Die Regel trifft nur, wer zuletzt ansagt: Bei „dürfen nicht aufgehen“
+ * ist die Zahl gesperrt, mit der die Summe genau die Stichzahl ergäbe – dann verfehlt immer jemand.
+ * Bei „müssen aufgehen“ bleibt nur diese Zahl; ist schon mehr angesagt, als es Stiche gibt, nur die 0.
+ */
+export function allowedBids(cards: number, said: readonly number[], seats: number, rule: BidRule): number[] {
+  const all = Array.from({ length: cards + 1 }, (_, n) => n);
+  if (rule === 0 || said.length !== seats - 1) return all;
+  const rest = cards - said.reduce((a, b) => a + b, 0);
+  if (rule === 1) return all.filter((n) => n !== rest);
+  return [Math.max(0, rest)];
+}
+
 /**
  * Wie viele Runden hat die Partie? „Ganzer Stapel“ (0): so viele, bis in der letzten Runde alle
  * Karten verteilt sind – je mehr am Tisch sitzen, desto weniger. Sonst die gewählte Zahl, höchstens das.
@@ -116,10 +133,15 @@ export interface SticheleiView {
   rounds: number;
   /** Karten je Person in dieser Runde. */
   cards: number;
-  /** Aufgedeckte Trumpfkarte – null: Runde ohne Trumpf. */
+  /** Aufgedeckte Trumpfkarte – null: keine Farbkarte aufgedeckt (Stapel leer oder Komet). */
   trump: Card | null;
+  /** Trumpffarbe dieser Runde – aus der Trumpfkarte oder vom Geber gewählt; null: ohne Trumpf. */
+  trumpSuit: Suit | null;
   /** Alle fürs Trumpf-Bestimmen aufgedeckten Karten in Reihenfolge (übersprungene Nebel, zuletzt Trumpf oder Komet). */
   turned: Card[];
+  /** Regel für die Ansagen (siehe BidRule) und die Zahlen, die der Platz am Zug ansagen darf. */
+  bidRule: BidRule;
+  bidOptions: number[];
   /** Wird mit Komet und Nebel gespielt? */
   specials: boolean;
   dealerSeatId: string | null;
@@ -143,9 +165,12 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private round = 0;
   private rounds = 0;
   private specials = false;
+  private bidRule: BidRule = 0;
   private dealer = 0;
   private trump: Card | null = null;
   private turned: Card[] = [];
+  private trumpSuit: Suit | null = null;
+  private cometChoice = true;
   private hands = new Map<string, Card[]>();
   private bids = new Map<string, number>();
   private tricks = new Map<string, number>();
@@ -178,6 +203,25 @@ export class SticheleiGame extends TableGame<SticheleiView> {
         ],
         default: 1,
       },
+      {
+        id: 'ansage',
+        label: 'Ansagen',
+        options: [
+          { value: 0, label: 'Frei' },
+          { value: 1, label: 'Gehen nie auf' },
+          { value: 2, label: 'Gehen auf' },
+        ],
+        default: 0,
+      },
+      {
+        id: 'komet',
+        label: 'Komet als Trumpfkarte',
+        options: [
+          { value: 1, label: 'Geber wählt Trumpf' },
+          { value: 0, label: 'Ohne Trumpf' },
+        ],
+        default: 1,
+      },
     ]);
   }
 
@@ -189,6 +233,8 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   protected onStart(): void {
     this.match++;
     this.specials = this.settings.sonder === 1;
+    this.bidRule = this.settings.ansage as BidRule;
+    this.cometChoice = this.settings.komet === 1;
     this.rounds = roundsFor(this.settings.runden, this.seats.length, this.specials);
     this.round = 0;
     this.dealer = this.seats.length - 1;
@@ -204,6 +250,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     this.trick = [];
     this.lastTrick = null;
     this.trump = null;
+    this.trumpSuit = null;
     this.turned = [];
     this.history = [];
     this.scores.clear();
@@ -245,12 +292,15 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       turned = pile.shift();
     }
     this.trump = turned && !isSpecial(turned) ? turned : null;
+    this.trumpSuit = this.trump ? suitOf(this.trump) : null;
     this.bids = new Map();
     this.tricks = new Map(this.seats.map((seat) => [seat.id, 0]));
     this.trick = [];
     this.lastTrick = null;
-    this.stage = 'bid';
-    this.current = (this.dealer + 1) % this.seats.length;
+    // Komet aufgedeckt: Je nach Einstellung wählt, wer gibt, die Trumpffarbe – sonst bleibt die Runde ohne Trumpf
+    const choose = this.cometChoice && turned !== undefined && isComet(turned);
+    this.stage = choose ? 'trump' : 'bid';
+    this.current = choose ? this.dealer : (this.dealer + 1) % this.seats.length;
   }
 
   private cardCount(): number {
@@ -272,6 +322,8 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     switch (type) {
+      case 'trump':
+        return this.chooseTrump(payload.suit);
       case 'bid':
         return this.bid(payload.value);
       case 'play':
@@ -283,11 +335,26 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     }
   }
 
+  private chooseTrump(suit: unknown): ActionResult {
+    if (this.stage !== 'trump') return 'Der Trumpf steht schon fest.';
+    if (typeof suit !== 'string' || !(SUITS as readonly string[]).includes(suit)) return 'Wähl eine der vier Farben.';
+    this.trumpSuit = suit as Suit;
+    this.stage = 'bid';
+    this.current = (this.dealer + 1) % this.seats.length;
+    return null;
+  }
+
   private bid(value: unknown): ActionResult {
+    if (this.stage === 'trump') return 'Erst wird der Trumpf gewählt.';
     if (this.stage !== 'bid') return 'Angesagt wird vor dem Ausspielen.';
     const count = this.cardCount();
     if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > count) {
       return `Sag eine Zahl von 0 bis ${count} an.`;
+    }
+    if (!this.bidOptions().includes(value)) {
+      return this.bidRule === 1
+        ? `Die Ansagen dürfen nicht aufgehen – ${value} geht für dich nicht.`
+        : `Die Ansagen müssen aufgehen – für dich bleibt ${this.bidOptions()[0]}.`;
     }
     this.bids.set(this.seats[this.current].id, value);
     this.nextTurn();
@@ -296,6 +363,10 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       this.current = (this.dealer + 1) % this.seats.length;
     }
     return null;
+  }
+
+  private bidOptions(): number[] {
+    return allowedBids(this.cardCount(), [...this.bids.values()], this.seats.length, this.bidRule);
   }
 
   private play(card: unknown): ActionResult {
@@ -310,7 +381,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       this.nextTurn();
       return null;
     }
-    const winner = trickWinner(this.trick, this.trump ? suitOf(this.trump) : null);
+    const winner = trickWinner(this.trick, this.trumpSuit);
     this.tricks.set(winner.seatId, this.tricks.get(winner.seatId)! + 1);
     this.lastTrick = { seq: ++this.seq, plays: this.trick, winnerSeatId: winner.seatId };
     this.trick = [];
@@ -341,7 +412,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
 
   /** Nach einem vollen Stich bleibt er kurz liegen, bevor der Computer weiterspielt. */
   override botPauseMs(): number {
-    return this.stage === 'play' && this.trick.length === 0 && this.lastTrick ? 1500 : 0;
+    return this.stage === 'play' && this.trick.length === 0 && this.lastTrick ? 1700 : 0;
   }
 
   // ---- Computer-Spieler ------------------------------------------------------------------------
@@ -350,8 +421,14 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     const seat = this.currentSeat();
     if (!seat?.bot) return 'Der Computer ist nicht dran.';
     const hand = this.hands.get(seat.id)!;
-    const trump = this.trump ? suitOf(this.trump) : null;
-    if (this.stage === 'bid') return this.bid(botBid(hand, trump, this.seats.length));
+    const trump = this.trumpSuit;
+    if (this.stage === 'trump') return this.chooseTrump(botTrump(hand));
+    if (this.stage === 'bid') {
+      // Die Wunsch-Ansage – oder die nächste erlaubte, wenn die Regel sie sperrt
+      const wish = botBid(hand, trump, this.seats.length);
+      const options = this.bidOptions();
+      return this.bid(options.reduce((best, n) => (Math.abs(n - wish) < Math.abs(best - wish) ? n : best)));
+    }
     const need = this.bids.get(seat.id)! - this.tricks.get(seat.id)!;
     return this.play(botCard(hand, this.trick, trump, need > 0, this.seats.length));
   }
@@ -368,6 +445,9 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       cards: running ? this.cardCount() : 0,
       trump: running ? this.trump : null,
       turned: running ? [...this.turned] : [],
+      trumpSuit: running ? this.trumpSuit : null,
+      bidRule: running ? this.bidRule : (this.settings.ansage as BidRule),
+      bidOptions: this.phase === 'playing' && this.stage === 'bid' ? this.bidOptions() : [],
       specials: running ? this.specials : this.settings.sonder === 1,
       dealerSeatId: running ? this.seats[this.dealer]?.id ?? null : null,
       hands: Object.fromEntries(
@@ -388,6 +468,12 @@ export class SticheleiGame extends TableGame<SticheleiView> {
         : [],
     };
   }
+}
+
+/** Trumpfwahl des Computers: die Farbe, von der er am meisten (und bei Gleichstand die höheren) Karten hält. */
+export function botTrump(hand: readonly Card[]): Suit {
+  const weight = (suit: Suit) => hand.filter((c) => !isSpecial(c) && suitOf(c) === suit).reduce((n, c) => n + 20 + rankOf(c), 0);
+  return [...SUITS].sort((x, y) => weight(y) - weight(x))[0];
 }
 
 /**
