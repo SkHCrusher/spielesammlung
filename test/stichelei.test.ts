@@ -251,6 +251,7 @@ describe('Stichelei: Rundenzahl', () => {
     assert.equal(last.rounds, 13);
     assert.equal(last.cards, 13);
     assert.equal(last.trump, null, 'keine Karte mehr zum Aufdecken');
+    assert.deepEqual(last.turned, []);
     assert.equal(game.view(new Set(['dev-a'])).history.length, 13);
   });
 });
@@ -295,9 +296,12 @@ describe('Stichelei: Komet und Nebel', () => {
   test('Trumpf aufdecken: Nebel wird übersprungen, Komet heißt ohne Trumpf', () => {
     const fog = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'n1', 'n2', 'c7'] });
     assert.equal(view(fog.game).trump, 'c7');
+    assert.deepEqual(view(fog.game).turned, ['n1', 'n2', 'c7'], 'alle aufgedeckten Karten sind zu sehen');
     assert.equal(view(fog.game).specials, true);
     const comet = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'k1'] });
     assert.equal(view(comet.game).trump, null);
+    assert.deepEqual(view(comet.game).turned, ['k1'], 'auch der Komet, der den Trumpf verhindert');
+    assert.deepEqual(view(table({ deck: ['a5', 'a9', 'b2', 'c7'] }).game).turned, ['c7']);
     assert.equal(view(table().game).specials, false);
   });
 
