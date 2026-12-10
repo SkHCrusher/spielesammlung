@@ -3,8 +3,8 @@
 
 import { randomInt } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { after, before } from 'node:test';
-import { chromium, webkit, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { after, afterEach, before } from 'node:test';
+import { chromium, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,6 +40,18 @@ after(async () => {
   await new Promise((resolve) => server.httpServer.close(resolve));
 });
 
+/**
+ * Nach jedem Test alle Geräte dieses Tests schließen. Sonst sammeln sich über eine Datei Dutzende
+ * offene Seiten an (samt laufender Partien mit Computer-Gegnern) – in WebKit blieb dann die
+ * Verbindung einer neuen Seite bis zu 20 Sekunden ohne Antwort, obwohl der Server sofort annahm.
+ */
+const contexts = new Set<BrowserContext>();
+afterEach(async () => {
+  const open = [...contexts];
+  contexts.clear();
+  await Promise.all(open.map((context) => context.close().catch(() => {})));
+});
+
 export type TestPage = Page & { errors: string[] };
 
 /** Neues Gerät mit eigener Geräte-ID; JS-Fehler werden in page.errors gesammelt. */
@@ -48,6 +60,7 @@ export async function phone(options: BrowserContextOptions): Promise<TestPage> {
   // Firefox/WebKit kennen isMobile nicht in jeder Kombination – nur Chromium bekommt es durchgereicht.
   if (browserName !== 'chromium') delete contextOptions.isMobile;
   const context = await env.browser.newContext(contextOptions);
+  contexts.add(context);
   const page = (await context.newPage()) as TestPage;
   page.errors = [];
   // WebKit meldet eine Verbindung, die ein Seitenwechsel abbricht, als Fehler („… due to access control checks“,
