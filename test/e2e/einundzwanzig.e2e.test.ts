@@ -670,6 +670,51 @@ describe('Einundzwanzig: zurück in die Partie', () => {
   }
   const roomCode = (page: Page) => page.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
 
+  // DIAGNOSE (nicht mergen): derselbe Ablauf mehrfach, mit Zustand der Seite beim Fehlschlag
+  for (let run = 1; run <= 20; run++) {
+    test(`Diagnose ${run}: App neu geöffnet → Frage erscheint`, async () => {
+      const page = await phone({ viewport: { width: 1000, height: 700 } });
+      const log: string[] = [];
+      const t0 = Date.now();
+      const note = (text: string) => log.push(`${Date.now() - t0} ${text}`.slice(0, 220));
+      page.on('console', (m) => note(`console ${m.type()} ${m.text()}`));
+      page.on('requestfailed', (r) => note(`failed ${r.url().replace(env.url, '')} ${r.failure()?.errorText}`));
+      page.on('framenavigated', (f) => f === page.mainFrame() && note(`nav ${f.url().replace(env.url, '')}`));
+      page.on('request', (r) => r.url().includes('socket.io') && note(`req ${r.method()} ${r.url().split('?')[1]} ${(r.postData() ?? '').slice(0, 80)}`));
+      page.on('response', (r) => { if (r.url().includes('socket.io')) void r.text().then((t) => note(`res ${r.status()} ${r.url().split('?')[1]} ${t.slice(0, 80)}`)).catch(() => note(`res ${r.status()} (kein Text)`)); });
+      page.on('websocket', (ws) => {
+        note('ws open');
+        ws.on('framesent', (f) => note(`ws > ${String(f.payload).slice(0, 80)}`));
+        ws.on('framereceived', (f) => note(`ws < ${String(f.payload).slice(0, 80)}`));
+        ws.on('close', () => note('ws close'));
+      });
+      await playedRound(page);
+      const code = await roomCode(page);
+      await page.reload();
+      await page.locator('.ez-round-result', { hasText: 'Du gewinnst 5 €' }).waitFor();
+      note('--- goto home');
+      await page.goto(env.url);
+      try {
+        await page.locator('#back-dialog[open]').waitFor({ timeout: 13000 });
+      } catch {
+        const state = await page.evaluate(() => ({
+          url: location.href,
+          room: (window as unknown as { Sammlung: { roomCode: string | null } }).Sammlung.roomCode,
+          last: localStorage.getItem('letzter-raum'),
+          art: localStorage.getItem('letzter-raum-art'),
+          body: document.body.className,
+          dialogs: [...document.querySelectorAll('dialog')].map((d) => `${d.id}:${d.open}`).join(' '),
+          status: document.getElementById('status')?.textContent,
+          home: !document.getElementById('home')?.hidden,
+          toast: document.querySelector('.toast')?.textContent ?? null,
+        }));
+        const server = (await import('./setup.js')) as unknown as { saves: unknown };
+        void server;
+        throw new Error(`DIAGNOSE Raum ${code}: ${JSON.stringify(state)}\n${log.slice(-70).join('\n')}`);
+      }
+    });
+  }
+
   test('Seite neu geladen: ohne Umweg zurück am Tisch; App neu geöffnet (Startseite): erst fragen', async () => {
     const page = await phone({ viewport: { width: 1000, height: 700 } });
     await playedRound(page);
