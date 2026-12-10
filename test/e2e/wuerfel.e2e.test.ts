@@ -286,6 +286,39 @@ describe('Würfelglück im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('weiterer Fünferpasch: 100 Punkte extra, und als Joker zählt auch die große Straße voll', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'local');
+    await startGame(page);
+    const pick = async (category: string) => {
+      await page.locator('#felt .jackpot').waitFor({ state: 'detached', timeout: 8000 });
+      await page.click(`#sheet [data-pick="${category}"]`);
+      await page.click('#confirm-ok');
+    };
+    const grand = () => page.textContent('#sheet tr.grand td');
+    await roll(page, [3, 3, 3, 3, 3]);
+    await pick('fuenferpasch');
+    await page.locator('#sheet td.val', { hasText: '50' }).waitFor();
+
+    // Zweiter Fünferpasch: erst ins passende obere Feld – dazu 100 Punkte extra
+    await roll(page, [2, 2, 2, 2, 2]);
+    await page.locator('#table-hint', { hasText: 'Fünferpasch-Joker: +100 Punkte extra!' }).waitFor();
+    assert.deepEqual(await page.$$eval('#sheet [data-pick]', (els) => els.map((el) => (el as HTMLElement).dataset.pick)), ['zweier']);
+    await pick('zweier');
+    await page.locator('#sheet .pace.extra', { hasText: '+100' }).waitFor();
+    assert.match(await grand() ?? '', /160/);
+
+    // Dritter: Zweier ist voll → Joker, die große Straße bringt 40 – und wieder 100 extra
+    await roll(page, [2, 2, 2, 2, 2]);
+    await page.locator('#table-hint', { hasText: 'Fünferpasch-Joker' }).waitFor();
+    assert.match(await page.textContent('#sheet [data-pick="grosseStrasse"]') ?? '', /40/);
+    await pick('grosseStrasse');
+    await page.locator('#sheet .pace.extra', { hasText: '+200' }).waitFor();
+    assert.match(await grand() ?? '', /300/);
+    assert.match(await page.textContent('#rules-dialog, #rules') ?? '', /100 Punkte extra/);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Fünferpasch bei „Bewegung reduzieren“: nur der Hinweis', async () => {
     const page = await phone({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
     await createRoom(page, 'Anna', 'local');

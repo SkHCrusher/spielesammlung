@@ -215,7 +215,7 @@ describe('Eintragen', () => {
     assert.equal(v.turn!.seatId, ben.id);
     assert.equal(v.turn!.rollsUsed, 0);
     assert.deepEqual(v.turn!.held, [false, false, false, false, false]);
-    assert.deepEqual(v.lastAction, { seq: 1, seatId: anna.id, category: 'grosseStrasse', points: 40, joker: false });
+    assert.deepEqual(v.lastAction, { seq: 1, seatId: anna.id, category: 'grosseStrasse', points: 40, joker: false, bonus: 0 });
   });
 
   test('Streichen: Feld mit 0 Punkten belegen', () => {
@@ -245,6 +245,47 @@ describe('Eintragen', () => {
     assert.match(game.score('fullHouse') ?? '', /passende obere Feld/);
     assert.equal(game.score('fuenfer'), null);
     assert.equal(view(game).lastAction!.joker, true);
+  });
+
+  test('weiterer Fünferpasch: 100 Punkte extra, wenn im Feld schon 50 stehen – auch als Joker in der großen Straße', () => {
+    // 1. Fünferpasch (50), 2. Fünfer oben (25 + 100), 3. Joker unten: große Straße (40 + 100)
+    const { game } = startedGame(scriptedDice(5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5), ['Solo']);
+    const seat = game.seats[0].id;
+    game.roll();
+    assert.equal(view(game).turn!.extra, false, 'der erste Fünferpasch bringt keinen Bonus');
+    assert.equal(game.score('fuenferpasch'), null);
+    assert.equal(view(game).lastAction!.bonus, 0);
+    assert.equal(view(game).sheets[seat].totals.total, 50);
+
+    game.roll();
+    assert.equal(view(game).turn!.extra, true);
+    assert.equal(game.score('fuenfer'), null);
+    assert.deepEqual(view(game).lastAction, { seq: 2, seatId: seat, category: 'fuenfer', points: 25, joker: true, bonus: 100 });
+    assert.equal(view(game).sheets[seat].totals.extra, 100);
+    assert.equal(view(game).sheets[seat].totals.total, 50 + 25 + 100);
+
+    game.roll();
+    assert.equal(view(game).turn!.options.grosseStrasse, 40, 'Joker: die Straße zählt voll');
+    assert.equal(game.score('grosseStrasse'), null);
+    const t = view(game).sheets[seat].totals;
+    assert.equal(t.extra, 200);
+    assert.equal(t.lower, 50 + 40 + 200, 'der Bonus zählt zum unteren Teil');
+    assert.equal(t.total, 50 + 25 + 40 + 200);
+    assert.equal(view(game).history[2].result!.bonus, 100);
+  });
+
+  test('gestrichener Fünferpasch: Joker ja, aber kein 100er-Bonus', () => {
+    const { game } = startedGame(scriptedDice(1, 2, 3, 4, 6, 2, 2, 2, 2, 2), ['Solo']);
+    const seat = game.seats[0].id;
+    game.roll();
+    assert.equal(game.score('fuenferpasch'), null);
+    game.roll();
+    assert.equal(view(game).turn!.joker, true);
+    assert.equal(view(game).turn!.extra, false);
+    assert.equal(game.score('zweier'), null);
+    assert.equal(view(game).lastAction!.bonus, 0);
+    assert.equal(view(game).sheets[seat].totals.extra, 0);
+    assert.equal(view(game).sheets[seat].totals.total, 10);
   });
 
   test('Optionen und Tipp erst nach dem Würfeln', () => {
@@ -281,8 +322,8 @@ describe('Würfelverlauf', () => {
     game.roll();
     game.score('grosseStrasse');
     h = view(game).history;
-    assert.deepEqual(h[0].result, { category: 'sechser', points: 18, joker: false });
-    assert.deepEqual(h[1], { seatId: ben.id, round: 1, rolls: [{ dice: [1, 2, 3, 4, 5], kept: [false, false, false, false, false] }], result: { category: 'grosseStrasse', points: 40, joker: false } });
+    assert.deepEqual(h[0].result, { category: 'sechser', points: 18, joker: false, bonus: 0 });
+    assert.deepEqual(h[1], { seatId: ben.id, round: 1, rolls: [{ dice: [1, 2, 3, 4, 5], kept: [false, false, false, false, false] }], result: { category: 'grosseStrasse', points: 40, joker: false, bonus: 0 } });
   });
 
   test('neue Runde beginnt mit leerem Verlauf', () => {
@@ -343,9 +384,9 @@ describe('Spielende', () => {
     assert.equal(v.phase, 'finished');
     assert.equal(v.turn, null);
     for (const seat of v.seats) assert.equal(v.sheets[seat.id].totals.filled, CATEGORIES.length);
-    // Rangliste absteigend nach Punkten: Anna 170, Ben 62
+    // Rangliste absteigend nach Punkten: Anna 170 + 100 Bonus (ein weiterer Fünferpasch nach dem Eintrag), Ben 62
     assert.deepEqual(v.ranking.map((r) => r.seatId), [game.seats[0].id, game.seats[1].id]);
-    assert.deepEqual(v.ranking.map((r) => r.total), [170, 62]);
+    assert.deepEqual(v.ranking.map((r) => r.total), [270, 62]);
     assert.equal(v.ranking[0].total, v.sheets[v.seats[0].id].totals.total);
     assert.equal(game.roll(), 'Das Spiel läuft nicht.');
   });
@@ -353,11 +394,13 @@ describe('Spielende', () => {
   test('Nochmal spielen: gleiche Personen, leerer Bogen', () => {
     const { game } = startedGame(scriptedDice(...Array(13 * 5).fill(3)), ['Solo']);
     playToEnd(game);
+    assert.ok(view(game).sheets[game.seats[0].id].totals.extra > 0, 'lauter Fünferpasche: es gab den 100er-Bonus');
     assert.equal(game.restart(), null);
     assert.equal(game.phase, 'setup');
     assert.deepEqual(game.seats.map((s) => s.name), ['Solo']);
     assert.equal(view(game).lastAction, null);
     assert.equal(game.start(), null);
+    assert.equal(view(game).sheets[game.seats[0].id].totals.extra, 0, 'der Bonus beginnt wieder bei null');
     assert.deepEqual(view(game).sheets[game.seats[0].id].sheet, {});
     assert.equal(view(game).turn!.round, 1);
   });

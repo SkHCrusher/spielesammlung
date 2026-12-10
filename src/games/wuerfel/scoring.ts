@@ -23,6 +23,8 @@ export const FULL_HOUSE_POINTS = 25;
 export const SMALL_STRAIGHT_POINTS = 30;
 export const LARGE_STRAIGHT_POINTS = 40;
 export const FIVE_OF_A_KIND_POINTS = 50;
+/** Jeder weitere Fünferpasch bringt diese Punkte extra – wenn im Fünferpasch-Feld schon 50 stehen. */
+export const EXTRA_FIVE_OF_A_KIND_POINTS = 100;
 
 export type Sheet = Partial<Record<Category, number>>;
 export type Dice = readonly number[];
@@ -93,6 +95,11 @@ export interface ScoreOptions {
   joker: boolean;
 }
 
+/** Bringt dieser Wurf den 100er-Bonus? Ein weiterer Fünferpasch, wenn im Feld schon die 50 stehen (nicht gestrichen). */
+export function earnsExtra(sheet: Sheet, dice: Dice): boolean {
+  return isFiveOfAKind(dice) && sheet.fuenferpasch === FIVE_OF_A_KIND_POINTS;
+}
+
 /**
  * Welche Felder darf man mit diesem Wurf belegen?
  *
@@ -136,6 +143,8 @@ export interface Totals {
   upper: number;
   bonus: number;
   upperTotal: number;
+  /** Bonus für weitere Fünferpasche (je 100) – zählt zum unteren Teil. */
+  extra: number;
   lower: number;
   total: number;
   /** Wie viele Punkte oben noch bis zum Bonus fehlen (0, wenn erreicht). */
@@ -150,7 +159,8 @@ export interface Totals {
   filled: number;
 }
 
-export function totals(sheet: Sheet): Totals {
+/** Summen eines Bogens; `extraPasche` = weitere Fünferpasche, für die es den 100er-Bonus gab. */
+export function totals(sheet: Sheet, extraPasche = 0): Totals {
   let upper = 0;
   let pace = 0;
   let maxStillPossible = 0;
@@ -164,11 +174,13 @@ export function totals(sheet: Sheet): Totals {
     }
   }
   const bonus = upper >= BONUS_THRESHOLD ? BONUS_POINTS : 0;
-  const lower = LOWER.reduce((acc, cat) => acc + (sheet[cat] ?? 0), 0);
+  const extra = extraPasche * EXTRA_FIVE_OF_A_KIND_POINTS;
+  const lower = LOWER.reduce((acc, cat) => acc + (sheet[cat] ?? 0), 0) + extra;
   return {
     upper,
     bonus,
     upperTotal: upper + bonus,
+    extra,
     lower,
     total: upper + bonus + lower,
     bonusMissing: Math.max(0, BONUS_THRESHOLD - upper),

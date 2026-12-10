@@ -32,7 +32,7 @@
       <li><b>Schnell eintragen:</b> Ein Feld kurz antippen und dann bestätigen – oder das Feld <b>3 Sekunden gedrückt halten</b>, dann wird es sofort eingetragen.</li>
       <li>Nach 13 Runden ist der Bogen voll. Die meisten Punkte gewinnen.</li>
       <li><b>Bonus:</b> Mit mindestens 63 Punkten oben (Einser bis Sechser) gibt es 35 Punkte extra. Faustregel: in jedem Feld dreimal die Augenzahl – die Plus/Minus-Zahl im Bogen zeigt, wo du stehst.</li>
-      <li><b>Joker:</b> Ein weiterer Fünferpasch, obwohl das Feld schon belegt ist, muss ins passende obere Feld. Ist das voll, darfst du ihn unten beliebig nutzen – Full House und Straßen zählen dann voll.</li>
+      <li><b>Joker:</b> Ein weiterer Fünferpasch, obwohl das Feld schon belegt ist, muss ins passende obere Feld. Ist das voll, darfst du ihn unten beliebig nutzen – Full House und Straßen zählen dann voll. Stehen im Fünferpasch-Feld schon die 50, gibt es für jeden weiteren Fünferpasch außerdem <b>100 Punkte extra</b> (nicht, wenn das Feld gestrichen wurde).</li>
     </ul>
     <dl class="rules-table">${ALL.map((c) => `<dt>${c.label}</dt><dd>${c.help}</dd>`).join('')}</dl>`;
 
@@ -151,7 +151,9 @@
       ? `${esc(seat.name)} ist offline – du kannst für ${esc(seat.name)} weiterspielen.`
       : 'Los geht’s – würfle!';
     else if (rolling) hint = '…';
-    else if (t.joker) hint = '<b>Fünferpasch-Joker!</b> Das Feld ist schon belegt – siehe Regeln (?).';
+    else if (t.joker) hint = t.extra
+      ? '<b>Fünferpasch-Joker: +100 Punkte extra!</b> Das Feld ist schon belegt – siehe Regeln (?).'
+      : '<b>Fünferpasch-Joker!</b> Das Feld ist schon belegt – siehe Regeln (?).';
     else if (t.rollsLeft === 0) hint = 'Wähle ein Feld im Bogen – oder halte es 3 Sekunden gedrückt.';
     else hint = 'Tippe Würfel an, um sie zu halten – oder trag direkt ein.';
     $('table-hint').innerHTML = hint;
@@ -233,7 +235,7 @@
       <tr class="sum bonus-row"><th data-help="bonus" tabindex="0"><span>Bonus <small>${compact ? 'fehlt' : 'ab 63'}</small></span></th>${seats.map((seat) => td(seat, bonusCell(seat))).join('')}</tr>
       <tr class="section"><th colspan="${seats.length + 1}">Unterer Teil</th></tr>
       ${LOWER.map(row).join('')}
-      ${sumRow('Summe', (s) => totalsOf(s).lower)}
+      ${sumRow('Summe', (s) => `${totalsOf(s).lower}${totalsOf(s).extra ? `<sup class="pace plus extra" title="Bonus für weitere Fünferpasche (je 100) – schon mitgezählt">+${totalsOf(s).extra}</sup>` : ''}`)}
       ${sumRow('Oben + Bonus', (s) => totalsOf(s).upperTotal, 'minor')}
       ${sumRow('Gesamt', (s) => `<b>${totalsOf(s).total}</b>`, 'grand')}
     </tbody></table>`;
@@ -277,7 +279,7 @@
       const r = turn.result;
       const result = !r ? '<span class="hist-result open">läuft …</span>'
         : r.points === 0 ? `<span class="hist-result zero">streicht ${LABEL[r.category]}</span>`
-          : `<span class="hist-result">${LABEL[r.category]} <b>${r.points}</b>${r.joker ? ' (Joker)' : ''}</span>`;
+          : `<span class="hist-result">${LABEL[r.category]} <b>${r.points}</b>${r.joker ? ' (Joker)' : ''}${r.bonus ? ` <b class="hist-bonus">+${r.bonus}</b>` : ''}</span>`;
       return `<li class="hist-turn" style="--c:${app.seatColor(turn.seatId)}">
         <div class="hist-head">${seat ? app.avatar(seat, 'sm') : ''}<b>${esc(seat?.name ?? '?')}</b><span class="hist-round">Runde ${turn.round}</span>${result}</div>
         ${rolls}</li>`;
@@ -323,7 +325,7 @@
       const who = app.seatName(a.seatId);
       app.toast(a.points === 0
         ? `${who} streicht ${LABEL[a.category]}`
-        : `${who}: ${a.points} bei ${LABEL[a.category]}${a.joker ? ' (Joker)' : ''}`);
+        : `${who}: ${a.points} bei ${LABEL[a.category]}${a.joker ? ' (Joker)' : ''}${a.bonus ? ` – dazu ${a.bonus} Punkte Bonus` : ''}`);
     }
     lastActionSeq = a ? a.seq : (lastActionSeq ?? 0);
 
