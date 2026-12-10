@@ -19,7 +19,9 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 ## Spiele
 ### Würfelglück
 Fünf Würfel, drei Würfe, 13 Felder (Einser–Sechser, Dreier-/Viererpasch, Full House, kleine/große Straße,
-Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fünferpasche.
+Fünferpasch, Chance). Bonus 35 ab 63 Punkten oben. Joker-Regel für weitere Fünferpasche (wie im
+amerikanischen Original): erst ins passende obere Feld, sonst unten frei – Full House und Straßen zählen dann voll;
+dazu 100 Punkte extra je weiterem Fünferpasch, wenn im Feld schon 50 stehen.
 - 1–6 Plätze, Menschen beliebig verteilt auf Geräte (mehrere Personen an einem Handy möglich) und Computer-Gegner.
 - Hilfen: mögliche Punkte direkt im Bogen, „Passt“-Schnellwahl mit Tipp (★), Bonus-Fortschritt
   mit Plus/Minus zum Soll, Erklärung per Tipp auf den Feldnamen.

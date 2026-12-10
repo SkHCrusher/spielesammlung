@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  earnsExtra,
   BONUS_POINTS,
   CATEGORIES,
   LOWER,
@@ -164,6 +165,19 @@ describe('totals – Summen und Bonus', () => {
     assert.equal(t.upper, 24);
     assert.equal(t.total, 91);
     assert.equal(t.filled, 5);
+  });
+
+  test('Bonus für weitere Fünferpasche: je 100, zählt unten und in die Gesamtsumme', () => {
+    const sheet: Sheet = { fuenferpasch: 50, fuenfer: 25 };
+    assert.equal(totals(sheet).extra, 0);
+    const t = totals(sheet, 2);
+    assert.equal(t.extra, 200);
+    assert.equal(t.lower, 250);
+    assert.equal(t.total, 275);
+    assert.equal(earnsExtra({ fuenferpasch: 50 }, [3, 3, 3, 3, 3]), true);
+    assert.equal(earnsExtra({ fuenferpasch: 0 }, [3, 3, 3, 3, 3]), false, 'gestrichen: kein Bonus');
+    assert.equal(earnsExtra({}, [3, 3, 3, 3, 3]), false, 'der erste Fünferpasch');
+    assert.equal(earnsExtra({ fuenferpasch: 50 }, [3, 3, 3, 3, 4]), false);
   });
 
   test('voller Bogen mit Höchstpunktzahl ohne Joker', () => {

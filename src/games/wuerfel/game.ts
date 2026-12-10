@@ -5,6 +5,8 @@ import { TableGame, type ActionResult, type Random } from '../table.js';
 import { decide } from './bot.js';
 import {
   CATEGORIES,
+  earnsExtra,
+  EXTRA_FIVE_OF_A_KIND_POINTS,
   isCategory,
   scoreOptions,
   suggestCategory,
@@ -23,6 +25,8 @@ export interface LastAction {
   category: Category;
   points: number;
   joker: boolean;
+  /** 100, wenn der Zug den Bonus für einen weiteren Fünferpasch brachte – sonst 0. */
+  bonus: number;
 }
 
 /** Ein Zug im Würfelverlauf: alle Würfe (welche Würfel dabei gehalten waren) und das Ergebnis. */
@@ -30,7 +34,7 @@ export interface HistoryTurn {
   seatId: string;
   round: number;
   rolls: { dice: number[]; kept: boolean[] }[];
-  result: { category: Category; points: number; joker: boolean } | null;
+  result: { category: Category; points: number; joker: boolean; bonus: number } | null;
 }
 
 export interface WuerfelView {
@@ -45,6 +49,8 @@ export interface WuerfelView {
     rollSeq: number;
     options: Partial<Record<Category, number>>;
     joker: boolean;
+    /** Bringt dieser Wurf den 100er-Bonus für einen weiteren Fünferpasch? */
+    extra: boolean;
     suggestion: Category | null;
   } | null;
   lastAction: LastAction | null;
@@ -55,6 +61,8 @@ export interface WuerfelView {
 
 export class WuerfelGame extends TableGame<WuerfelView> {
   private sheets = new Map<string, Sheet>();
+  /** Je Platz: weitere Fünferpasche, für die es den 100er-Bonus gab. */
+  private extras = new Map<string, number>();
   private dice: number[] = Array(DICE_COUNT).fill(1);
   private held: boolean[] = Array(DICE_COUNT).fill(false);
   private rollsUsed = 0;
@@ -69,6 +77,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
 
   protected onStart(): void {
     this.sheets = new Map(this.seats.map((s) => [s.id, {}]));
+    this.extras = new Map();
     this.lastAction = null;
     this.history = [];
     this.resetTurn();
@@ -76,6 +85,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
 
   protected onRestart(): void {
     this.sheets = new Map();
+    this.extras = new Map();
     this.lastAction = null;
     this.history = [];
   }
@@ -135,9 +145,12 @@ export class WuerfelGame extends TableGame<WuerfelView> {
         ? 'Dieses Feld ist schon belegt.'
         : 'Bei einem weiteren Fünferpasch musst du zuerst das passende obere Feld nehmen.';
     }
+    // Amerikanische Regel: Jeder weitere Fünferpasch bringt 100 Punkte extra, wenn im Feld schon 50 stehen
+    const bonus = earnsExtra(sheet, this.dice) ? EXTRA_FIVE_OF_A_KIND_POINTS : 0;
+    if (bonus) this.extras.set(seat.id, (this.extras.get(seat.id) ?? 0) + 1);
     sheet[category] = points;
-    this.history.at(-1)!.result = { category, points, joker };
-    this.lastAction = { seq: ++this.actionSeq, seatId: seat.id, category, points, joker };
+    this.history.at(-1)!.result = { category, points, joker, bonus };
+    this.lastAction = { seq: ++this.actionSeq, seatId: seat.id, category, points, joker, bonus };
     this.advance();
     return null;
   }
@@ -190,14 +203,14 @@ export class WuerfelGame extends TableGame<WuerfelView> {
     const sheets = Object.fromEntries(
       this.seats.map((s) => {
         const sheet = this.sheets.get(s.id) ?? {};
-        return [s.id, { sheet, totals: totals(sheet) }];
+        return [s.id, { sheet, totals: totals(sheet, this.extras.get(s.id)) }];
       }),
     );
 
     const ranking =
       this.phase === 'finished'
         ? this.seats
-            .map((s) => ({ seatId: s.id, total: totals(this.sheets.get(s.id)!).total }))
+            .map((s) => ({ seatId: s.id, total: totals(this.sheets.get(s.id)!, this.extras.get(s.id)).total }))
             .sort((a, b) => b.total - a.total)
         : [];
 
@@ -214,6 +227,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
             rollSeq: this.rollSeq,
             options,
             joker,
+            extra: this.rollsUsed > 0 && earnsExtra(this.sheets.get(seat.id)!, this.dice),
             suggestion,
           }
         : null,

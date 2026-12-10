@@ -546,7 +546,7 @@ describe('Spielzüge', () => {
     s = await ben.waitFor((st) => st.game.lastAction !== null);
     assert.equal(s.game.sheets[s.game.seats[0].id].sheet.dreierpasch, 27);
     assert.equal(s.game.turn!.seatId, s.game.seats[1].id, 'jetzt ist Ben dran');
-    assert.deepEqual(s.game.lastAction, { seq: 1, seatId: s.game.seats[0].id, category: 'dreierpasch', points: 27, joker: false });
+    assert.deepEqual(s.game.lastAction, { seq: 1, seatId: s.game.seats[0].id, category: 'dreierpasch', points: 27, joker: false, bonus: 0 });
   });
 
   test('nur das Gerät, das dran ist, darf würfeln, halten und eintragen', async () => {
