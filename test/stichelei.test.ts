@@ -491,6 +491,7 @@ describe('Stichelei: Computer', () => {
         const v = game.view(new Set(['dev-a']), 'dev-a');
         if (v.stage === 'scored') assert.equal(game.move('next', { seatId: a }), null);
         else if (game.isBotTurn()) assert.equal(game.botStep(), null);
+        else if (v.stage === 'trump') assert.equal(game.move('trump', { suit: 'b' }), null);
         else if (v.stage === 'bid') assert.equal(bid(game, 0), null);
         else assert.equal(play(game, v.playable[0]), null);
       }
