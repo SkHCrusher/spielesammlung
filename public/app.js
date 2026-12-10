@@ -874,7 +874,14 @@ window.Sammlung = (() => {
     // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
     // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.
     const secret = getClientId();
-    socket = io({ auth: (cb) => cb({ clientId: secret, room: resumeCode() }) });
+    // Gleich per WebSocket verbinden (Long-Polling nur als Ausweg): Der Umweg über Polling mit späterem
+    // Wechsel kostet Zeit – und in Safari blieb die erste Anfrage nach einem Seitenwechsel teils viele
+    // Sekunden hängen, sodass die Seite so lange ohne Verbindung war.
+    socket = io({
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
+      auth: (cb) => cb({ clientId: secret, room: resumeCode() }),
+    });
 
     socket.on('app:hello', (hello) => {
       // Neue Version auf dem Server → Hinweis mit „Aktualisieren“ (kein Neuladen ohne Zutun).

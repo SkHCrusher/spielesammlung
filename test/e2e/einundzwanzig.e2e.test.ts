@@ -672,7 +672,7 @@ describe('Einundzwanzig: zurück in die Partie', () => {
 
   // DIAGNOSE (nicht mergen): derselbe Ablauf mehrfach, mit Zustand der Seite beim Fehlschlag
   for (let run = 1; run <= 20; run++) {
-    test(`Diagnose ${run}: App neu geöffnet → Frage erscheint`, async () => {
+    test(`Diagnose ${run}: App neu geöffnet → Frage erscheint`, async (t) => {
       const page = await phone({ viewport: { width: 1000, height: 700 } });
       const log: string[] = [];
       const t0 = Date.now();
@@ -695,7 +695,9 @@ describe('Einundzwanzig: zurück in die Partie', () => {
       note('--- goto home');
       await page.goto(env.url);
       try {
+        const began = Date.now();
         await page.locator('#back-dialog[open]').waitFor({ timeout: 13000 });
+        t.diagnostic(`DAUER ${Date.now() - began} ms`);
       } catch {
         const state = await page.evaluate(() => ({
           url: location.href,
