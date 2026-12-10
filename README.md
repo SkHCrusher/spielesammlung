@@ -150,11 +150,16 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede Person am eigenen Handy).
 
 - **Karten:** vier Farben (Sonne, Mond, Stern, Blatt) mit den Werten 1 bis 13; die 13 ist die höchste.
-- **Runden:** in Runde 1 eine Karte je Person, jede Runde eine mehr (5, 8 oder 10 Runden). Nach dem Austeilen
+- **Runden:** in Runde 1 eine Karte je Person, jede Runde eine mehr – bis der ganze Stapel verteilt ist
+  (zu viert 14 Runden, ohne Sonderkarten 13; wahlweise kurz mit 5 oder 8 Runden). Nach dem Austeilen
   wird eine Karte aufgedeckt – ihre Farbe ist Trumpf. Bleibt keine übrig, gibt es keinen Trumpf.
 - **Ansage:** reihum sagt jede Person, wie viele Stiche sie macht.
 - **Ausspielen:** Farbe bedienen ist Pflicht; wer nicht kann, legt beliebig. Höchster Trumpf sticht, sonst die
   höchste Karte der angespielten Farbe. Wer sticht, spielt aus.
+- **Sonderkarten** (in der Lobby abschaltbar, je drei): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
+  sticht nie. Beide dürfen jederzeit gelegt werden. Von mehreren Kometen gewinnt der erste; liegen nur Nebel, ebenfalls
+  der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe, nach einem Kometen legen alle frei.
+  Als Trumpf aufgedeckt: Komet = ohne Trumpf, Nebel = nächste Karte.
 - **Punkte:** genau getroffen 10 + 5 je Stich, sonst 5 Abzug je Stich daneben.
 - Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen.
 

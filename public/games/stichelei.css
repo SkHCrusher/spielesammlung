@@ -28,9 +28,15 @@
   font-size: calc(var(--w) * .3); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em;
 }
 .st-card b.st-flip { top: auto; left: auto; bottom: calc(var(--w) * .1); right: calc(var(--w) * .14); transform: rotate(180deg); }
+/* Sonderkarten: Komet und Nebel als ganze Kartenbilder (gezeichnet in stichelei.js) */
+.st-defs { position: absolute; }
+.st-card.st-special { overflow: hidden; background: var(--paper); box-shadow: inset 0 0 0 1px rgba(44, 42, 38, .3), 0 3px 6px rgba(0, 0, 0, .35); }
+.st-card.st-special svg.st-full { display: block; width: 100%; height: 100%; }
+.st-card.st-special text { font: 800 11.5px var(--font); letter-spacing: .12em; }
+.st-card.s-k { box-shadow: inset 0 0 0 1px rgba(122, 74, 12, .5), 0 0 10px rgba(255, 200, 90, .35), 0 3px 6px rgba(0, 0, 0, .35); }
 .st-card.mini { --w: 30px; box-shadow: inset 0 0 0 1px rgba(44, 42, 38, .25), 0 1px 3px rgba(0, 0, 0, .4); }
-.st-card.mini svg { width: 40%; margin-top: 34%; }
-.st-card.mini b { font-size: 12px; top: 2px; left: 4px; }
+.st-card.mini svg { width: 54%; margin: 0; }
+.st-card.mini b { font-size: 10px; top: 2px; left: 3px; }
 .st-card.mini .st-flip { display: none; }
 
 /* Bild für Regal und Spielseite: drei aufgefächerte Karten */
@@ -45,7 +51,7 @@
 .st-layout > .sync-veil { align-items: flex-start; padding-top: min(30vh, 220px); border-radius: 22px; }
 
 .st-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .92rem; color: var(--muted); }
-.st-info b { color: var(--text); }
+.st-round b { color: var(--text); }
 .st-trump { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .07); color: var(--text); font-size: .82rem; text-transform: uppercase; letter-spacing: .08em; }
 .st-trump > b { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--theme-accent); }
 .st-trump.none { color: var(--muted); padding: 6px 12px; }
@@ -74,14 +80,15 @@
   background: radial-gradient(ellipse at 50% 30%, var(--theme-1), var(--theme-2) 95%);
   box-shadow: inset 0 0 0 5px var(--theme-rim), inset 0 0 0 6px rgba(255, 255, 255, .08), 0 18px 34px -24px rgba(0, 0, 0, .9);
 }
-.st-trick { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 112px; }
-.st-play { display: grid; justify-items: center; gap: 4px; width: 66px; }
+.st-trick { display: flex; justify-content: center; align-items: flex-start; gap: 8px; flex-wrap: wrap; min-height: 112px; }
+.st-play { display: grid; justify-items: center; align-content: start; gap: 5px; width: 66px; }
 .st-play .st-card { --w: 58px; }
 .st-play.new .st-card { animation: st-drop .28s cubic-bezier(.2, 1.4, .5, 1) both; }
 @keyframes st-drop { from { transform: translateY(-18px) scale(1.12) rotate(-5deg); opacity: 0; } }
 .st-play.won .st-card { box-shadow: 0 0 0 3px var(--theme-accent), 0 0 18px rgba(255, 184, 107, .6); transform: translateY(-4px); }
 .st-who {
-  max-width: 100%; padding: 0 6px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.5;
+  display: block; box-sizing: border-box; text-align: center;
+  max-width: 100%; height: 20px; padding: 0 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 20px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--c); color: #11151c;
 }
 .st-status { margin: 0; text-align: center; font-size: .95rem; color: rgba(255, 255, 255, .88); min-height: 1.5em; }
@@ -105,7 +112,7 @@
 .st-result th, .st-result td { padding: 7px 10px; text-align: center; border-bottom: 1px solid var(--panel-border); }
 .st-result thead th { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
 .st-result tbody th { text-align: left; font-weight: 700; white-space: nowrap; }
-.st-result tbody th .avatar { vertical-align: -5px; margin-right: 4px; }
+.st-result tbody th .avatar { vertical-align: middle; margin: -3px 4px 0 0; }
 .st-result tr:last-child th, .st-result tr:last-child td { border-bottom: 0; }
 .st-result .hit .st-pts { color: #7ee0a1; font-weight: 800; }
 .st-result .miss .st-pts { color: #ff8a8a; font-weight: 800; }
@@ -125,7 +132,7 @@
 .st-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 0; padding: 10px 14px 4px; min-height: 100px; }
 .st-hand .st-card { --w: clamp(54px, 15vw, 70px); margin: 0 -7px; cursor: default; transition: transform .15s, filter .15s; }
 .st-hand .st-card:disabled { color: var(--suit); }
-.st-hand .st-card.ok { cursor: pointer; transform: translateY(-10px); box-shadow: inset 0 0 0 1.5px rgba(44, 42, 38, .22), inset 0 0 0 calc(var(--w) * .07) var(--paper), inset 0 0 0 calc(var(--w) * .07 + 1.5px) color-mix(in srgb, var(--suit) 45%, transparent), 0 0 0 2px var(--theme-accent), 0 8px 14px rgba(0, 0, 0, .45); }
+.st-hand .st-card.ok { cursor: pointer; transform: translateY(-10px); outline: 2px solid var(--theme-accent); outline-offset: 0; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .45)); }
 .st-hand .st-card.no { filter: brightness(.55) saturate(.6); }
 .st-hand .st-card.ok:active { transform: translateY(-16px) scale(1.04); }
 @media (hover: hover) { .st-hand .st-card.ok:hover { transform: translateY(-16px); z-index: 2; } }
