@@ -75,18 +75,17 @@
 
   /** Rahmen, Eckzier und Schriftband – für beide Sonderkarten gleich, nur das Metall wechselt. */
   const frame = (metal, panel, name, ink) => `
-    <rect width="100" height="140" fill="#fbf6ea"/>
-    <rect x="4.5" y="4.5" width="91" height="131" rx="8" fill="none" stroke="url(#${metal})" stroke-width="3.4"/>
-    <rect x="10" y="10" width="80" height="120" rx="5" fill="url(#${panel})"/>
-    <rect x="10" y="10" width="80" height="120" rx="5" fill="none" stroke="url(#${metal})" stroke-width="1.3"/>
-    <rect x="13.5" y="13.5" width="73" height="113" rx="3" fill="none" stroke="url(#${metal})" stroke-width=".5" opacity=".8"/>
-    ${[[10, 10, 1, 1], [90, 10, -1, 1], [10, 130, 1, -1], [90, 130, -1, -1]].map(([x, y, sx, sy]) => `
-      <g transform="translate(${x} ${y}) scale(${sx} ${sy})" fill="none" stroke="url(#${metal})" stroke-width="1.1" stroke-linecap="round">
-        <path d="M4 15C4 8 8 4 15 4M4 21C5 12 12 5 21 4"/><path d="M7 7l3.2 3.2" stroke-width="1.6"/>
-        <circle cx="9.5" cy="9.5" r="1.5" fill="url(#${metal})" stroke="none"/>
+    <rect width="100" height="140" fill="url(#${metal})"/>
+    <rect x="5" y="5" width="90" height="130" rx="5" fill="url(#${panel})" stroke="${ink}" stroke-width=".6" stroke-opacity=".5"/>
+    <rect x="8.5" y="8.5" width="83" height="123" rx="3" fill="none" stroke="url(#${metal})" stroke-width=".9"/>
+    ${[[8.5, 8.5, 1], [91.5, 8.5, -1]].map(([x, y, sx]) => `
+      <g transform="translate(${x} ${y}) scale(${sx} 1)" fill="none" stroke="url(#${metal})" stroke-width="1.1" stroke-linecap="round">
+        <path d="M3 15C3 8 8 3 15 3M3 22C4 12 12 4 22 3"/>
+        <circle cx="8.5" cy="8.5" r="1.6" fill="url(#${metal})" stroke="none"/>
       </g>`).join('')}
-    <path d="M14 104h72l-5 8.5 5 8.5H14l5-8.5Z" fill="url(#${metal})" stroke="${ink}" stroke-width=".7" stroke-opacity=".45"/>
-    <text x="50" y="116.6" text-anchor="middle" fill="${ink}">${name}</text>`;
+    <path d="M9 102h82l-6 10.5 6 10.5H9l6-10.5Z" fill="url(#${metal})" stroke="${ink}" stroke-width=".8" stroke-opacity=".55"/>
+    <path d="M17 105h66M17 120h66" fill="none" stroke="${ink}" stroke-width=".5" stroke-opacity=".35"/>
+    <text x="50" y="117.4" text-anchor="middle" fill="${ink}">${name}</text>`;
   const star = (cx, cy, r, extra = '') => {
     const points = Array.from({ length: 16 }, (_, i) => {
       const radius = i % 2 ? r * 0.36 : i % 4 === 0 ? r : r * 0.62;
@@ -97,17 +96,18 @@
   };
   const SPECIAL_ART = {
     // Komet: goldener Stern mit Feuerschweif über dem Nachthimmel
-    k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
-      <g fill="#fff" opacity=".85">${[[22, 26, 0.9], [36, 19, 0.6], [80, 62, 0.8], [26, 50, 0.6], [74, 88, 0.7], [44, 34, 0.5], [82, 24, 0.6], [20, 78, 0.5], [58, 92, 0.6]]
+k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
+      <g fill="#fff" opacity=".85">${[[20, 30, 0.9], [34, 17, 0.6], [84, 66, 0.8], [18, 54, 0.6], [78, 90, 0.7], [44, 30, 0.5], [86, 30, 0.6], [70, 78, 0.5], [16, 80, 0.5]]
         .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
-      <path d="M67 37C52 52 38 70 20 97c20-12 39-27 54-47Z" fill="url(#st-tail)"/>
-      <path d="M66 36C55 46 44 58 30 77M71 43C60 56 48 68 34 86" fill="none" stroke="#fff6cf" stroke-width=".8" stroke-linecap="round" opacity=".7"/>
-      <circle cx="68" cy="38" r="21" fill="url(#st-glow)"/>
-      <g stroke="url(#st-gold)" stroke-width=".7" stroke-linecap="round" opacity=".9">
-        <path d="M68 13v6M68 57v6M43 38h6M87 38h6M50.5 20.5l4 4M81.5 51.5l4 4M85.5 20.5l-4 4"/></g>
-      ${star(68, 38, 15, 'fill="url(#st-gold)" stroke="#7a4a0c" stroke-width=".6" stroke-linejoin="round"')}
-      ${star(68, 38, 6.5, 'fill="#fffbe6"')}
-      ${star(29, 31, 3.8, 'fill="url(#st-gold)"')}${star(76, 96, 3.4, 'fill="url(#st-gold)"')}`,
+      <g transform="translate(-4 0)">
+      <path d="M60 38C46 52 33 68 19 93c20-11 38-26 52-45Z" fill="url(#st-tail)"/>
+      <path d="M58 38C48 48 38 60 27 76M65 45C55 57 44 68 32 83" fill="none" stroke="#fff6cf" stroke-width=".9" stroke-linecap="round" opacity=".7"/>
+      <circle cx="62" cy="40" r="24" fill="url(#st-glow)"/>
+      <g stroke="url(#st-gold)" stroke-width=".8" stroke-linecap="round" opacity=".9">
+        <path d="M62 12v6M34 40h6M84 40h6M42 20l4 4M82 20l-4 4M82 60l-4-4"/></g>
+      ${star(62, 40, 18, 'fill="url(#st-gold)" stroke="#7a4a0c" stroke-width=".7" stroke-linejoin="round"')}
+      ${star(62, 40, 7.5, 'fill="#fffbe6"')}</g>
+      ${star(27, 34, 3.6, 'fill="url(#st-gold)"')}${star(78, 84, 3.2, 'fill="url(#st-gold)"')}`,
     // Nebel: blasser Mond hinter ziehenden Schwaden
     n: `${frame('st-silver', 'st-haze', 'NEBEL', '#2f3948')}
       <circle cx="64" cy="36" r="15" fill="#f7f9fc" opacity=".75"/>
@@ -178,9 +178,11 @@
   // ---- Zeichnen --------------------------------------------------------------------------------
 
   function renderInfo() {
+    // Alles, was fürs Trumpf-Bestimmen aufgedeckt wurde, bleibt sichtbar – auch ein Komet (dann ohne Trumpf)
+    const shown = game.turned.map((card) => cardHtml(card, { cls: 'mini' })).join('');
     const trump = game.trump
-      ? `<span class="st-trump s-${suitOf(game.trump)}">Trumpf ${cardHtml(game.trump, { cls: 'mini' })}<b>${SUIT_NAMES[suitOf(game.trump)]}</b></span>`
-      : '<span class="st-trump none">Ohne Trumpf</span>';
+      ? `<span class="st-trump s-${suitOf(game.trump)}">Trumpf ${shown}<b>${SUIT_NAMES[suitOf(game.trump)]}</b></span>`
+      : `<span class="st-trump none">${shown}${shown ? 'Ohne Trumpf' : 'Ohne Trumpf · Stapel leer'}</span>`;
     $('st-info').innerHTML = `
       <span class="st-round">Runde <b>${game.round}</b> von ${game.rounds} · ${game.cards} ${game.cards === 1 ? 'Karte' : 'Karten'}</span>${trump}`;
   }

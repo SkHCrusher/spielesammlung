@@ -118,6 +118,8 @@ export interface SticheleiView {
   cards: number;
   /** Aufgedeckte Trumpfkarte – null: Runde ohne Trumpf. */
   trump: Card | null;
+  /** Alle fürs Trumpf-Bestimmen aufgedeckten Karten in Reihenfolge (übersprungene Nebel, zuletzt Trumpf oder Komet). */
+  turned: Card[];
   /** Wird mit Komet und Nebel gespielt? */
   specials: boolean;
   dealerSeatId: string | null;
@@ -143,6 +145,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private specials = false;
   private dealer = 0;
   private trump: Card | null = null;
+  private turned: Card[] = [];
   private hands = new Map<string, Card[]>();
   private bids = new Map<string, number>();
   private tricks = new Map<string, number>();
@@ -201,6 +204,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     this.trick = [];
     this.lastTrick = null;
     this.trump = null;
+    this.turned = [];
     this.history = [];
     this.scores.clear();
   }
@@ -233,9 +237,14 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     }
     for (const hand of this.hands.values()) sortHand(hand);
     // Trumpf aufdecken: Ein Nebel zählt nicht (nächste Karte), ein Komet heißt „ohne Trumpf“
+    this.turned = [];
     let turned = pile.shift();
-    while (turned && isFog(turned)) turned = pile.shift();
-    this.trump = turned && !isComet(turned) ? turned : null;
+    while (turned) {
+      this.turned.push(turned);
+      if (!isFog(turned)) break;
+      turned = pile.shift();
+    }
+    this.trump = turned && !isSpecial(turned) ? turned : null;
     this.bids = new Map();
     this.tricks = new Map(this.seats.map((seat) => [seat.id, 0]));
     this.trick = [];
@@ -358,6 +367,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       rounds: running ? this.rounds : roundsFor(this.settings.runden, Math.max(this.seats.length, this.limits.minSeats), this.settings.sonder === 1),
       cards: running ? this.cardCount() : 0,
       trump: running ? this.trump : null,
+      turned: running ? [...this.turned] : [],
       specials: running ? this.specials : this.settings.sonder === 1,
       dealerSeatId: running ? this.seats[this.dealer]?.id ?? null : null,
       hands: Object.fromEntries(

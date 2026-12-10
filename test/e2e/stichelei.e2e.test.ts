@@ -136,6 +136,18 @@ describe('Stichelei im Browser', () => {
     assert.ok(Math.abs(mini.x) <= 1 && Math.abs(mini.y) <= 1, `Trumpf-Zeichen nicht mittig: ${JSON.stringify(mini)}`);
     assert.deepEqual(page.errors, []);
 
+    // Wird ein Komet aufgedeckt, gibt es keinen Trumpf – die Karte bleibt trotzdem oben zu sehen
+    const blank = await phone();
+    await createRoom(blank, 'Cleo', 'solo', 'stichelei');
+    await blank.locator('#seat-list .seat').nth(3).waitFor();
+    (await game(blank)).stackDeck('a5', 'a9', 'b2', 'c3', 'n2', 'k1');
+    await startGame(blank);
+    assert.match(await blank.textContent('#st-info .st-trump') ?? '', /Ohne Trumpf/);
+    assert.deepEqual(await blank.$$eval('#st-info .st-trump .st-card', (els) => els.map((el) => el.getAttribute('aria-label'))), ['Nebel', 'Komet']);
+    const overflow = await blank.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `${overflow}px seitlicher Überlauf`);
+    assert.deepEqual(blank.errors, []);
+
     // Ohne Sonderkarten: der Stapel hat nur Farbkarten
     const plain = await phone();
     await createRoom(plain, 'Ben', 'solo', 'stichelei');
