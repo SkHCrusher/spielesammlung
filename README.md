@@ -168,6 +168,21 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 - **Punkte:** genau getroffen 20 + 10 je Stich, sonst 10 Abzug je Stich daneben.
 - Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen.
 
+
+### Inselflucht
+Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Gestrandete je
+Gruppe sollen einmal um die Lagune und über den eigenen Steg aufs Rettungsfloß in der Mitte.
+
+- **Insel:** ein Strandweg mit 40 Feldern rund um die Lagune, vier Lager in den Ecken, vier Stege mit je vier
+  Plätzen zum Floß. Zu zweit sitzen die Gruppen gegenüber.
+- **Raus aus dem Lager:** nur mit einer 6 – dann aber Pflicht. Das Startfeld muss geräumt werden, solange noch
+  Figuren im Lager warten. Nach einer 6 wird noch einmal gewürfelt.
+- **Drei Würfe** hat, wer keine Figur bewegen könnte (alle im Lager oder schon ganz vorn auf dem Steg).
+- **Schlagen:** Wer auf einer fremden Figur landet, schickt sie ins Lager; auf eigene Figuren darf man nicht.
+  Schlagzwang ist in der Lobby einstellbar (Standard: aus).
+- **Steg:** sicher vor Schlägen, genaue Augenzahl nötig, eigene Figuren werden dort nicht übersprungen.
+- Der Server liefert die ziehbaren Figuren (`options`); der Client zeigt sie an und lässt die Figur Feld für Feld laufen.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
@@ -222,6 +237,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
 - `src/games/stichelei/` – Stichelei: Karten, Ansage, Stiche, Wertung, Computer-Gegner, Ansicht je Gerät.
+- `src/games/inselflucht/` – Inselflucht: Würfeln, Zugregeln, Schlagen, Steg und Floß, Computer-Gegner.
 - `src/games/flickenland/` – Rostland (hieß zuerst „Flickenland“, daher die Ordner- und Adressnamen): Plättchen, Gebiete, Wertung, Computer-Gegner.
 - `public/app.js` – Client-Rahmen `Sammlung`: Regal, Spielseite, Spielarten, Lobby, Einladen, Ergebnis
 - `public/games/<spiel>.js|.css` – Spieltisch und Design eines Spiels (meldet sich mit `Sammlung.registerGame` an)

@@ -7,6 +7,7 @@ import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
 import { SchiffeGame } from './schiffe/game.js';
+import { InselfluchtGame } from './inselflucht/game.js';
 import { SticheleiGame } from './stichelei/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
@@ -81,6 +82,16 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: ['solo', 'online'],
     soloBots: 3,
     create: (random) => new SticheleiGame(random),
+  },
+  inselflucht: {
+    id: 'inselflucht',
+    title: 'Inselflucht',
+    tagline: 'Gestrandet! Würfelt eure vier Schiffbrüchigen einmal um die Lagune und über den Steg aufs Rettungsfloß – und schickt die anderen zurück ins Lager.',
+    players: { min: 2, max: 4 },
+    duration: '20–40 Min.',
+    modes: ['solo', 'local', 'online'],
+    soloBots: 3,
+    create: (random) => new InselfluchtGame(random),
   },
 };
 
