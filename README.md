@@ -170,7 +170,7 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 
 
 ### Inselflucht
-Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Gestrandete je
+Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Schildkröten je
 Gruppe sollen einmal rund um die Insel und über den eigenen Steg aufs Rettungsfloß in der Mitte.
 
 - **Insel:** ein geschwungener Rundweg mit 40 Feldern (je Gruppe genau zehn Felder bis zum
