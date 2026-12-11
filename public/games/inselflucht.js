@@ -40,13 +40,14 @@
   const wave = (deg, parts) => parts.reduce((sum, [amp, freq, shift]) => sum + amp * Math.sin(freq * rad(deg) + shift), 0);
   /** Der Rundweg schlängelt sich: Abstand zur Mitte je Richtung. Jede Gruppe hat trotzdem genau zehn Felder je Viertel. */
   const trackR = (deg) => 151 - 11 * Math.sin(2 * rad(deg)) ** 4 + wave(deg, [[3, 3, 0.6], [2.5, 5, 2.1], [1.5, 2, 4]]);
-  /** Küste: rundlich, leicht unregelmäßig. */
-  const coastR = (deg) => 188 + wave(deg, [[3, 3, 1], [2, 7, 2], [1.5, 4, 5]]);
+  /** Küste: rundlich, leicht unregelmäßig – mit einer kleinen Bucht, wo der Bach mündet. */
+  const MOUTH = 89;
+  const coastR = (deg) => 188 + wave(deg, [[3, 3, 1], [2, 7, 2], [1.5, 4, 5]]) - 22 * Math.exp(-((((((deg - MOUTH) % 360) + 540) % 360 - 180) / 5) ** 2));
   /** Das Innere der Insel ist grün; in der Mitte liegt der Teich mit dem Floß. */
   const greenR = (deg) => trackR(deg) - 17 + wave(deg, [[2, 6, 1.3], [1.5, 9, 0.4]]);
   const pondR = (deg) => 41 + wave(deg, [[2, 3, 0.4], [1.5, 5, 2]]);
   /** Der Bach vom Teich zum Meer: [Abstand zur Mitte, Richtung]. Den Rundweg kreuzt er zwischen Feld 24 und 25. */
-  const CREEK = [[30, 84], [68, 97], [112, 79], [150, 85.5], [176, 91], [204, 88]];
+  const CREEK = [[30, 84], [68, 97], [112, 79], [150, 85.5], [160, 89], [185, MOUTH]];
   const BRIDGE = [24, 25];
   /** Winkel eines Feldes auf dem Strandweg; Feld 0 liegt oben links, weiter im Uhrzeigersinn. */
   const fieldAngle = (index) => -135 + index * (360 / TRACK);
@@ -73,7 +74,7 @@
 
   const fix = (n) => Math.round(n * 10) / 10;
   /** Geschlossene Linie um die Mitte mit Abstand `r(winkel)`. */
-  const blob = (r) => `M${Array.from({ length: 120 }, (_, i) => polar(r(i * 3), i * 3).map(fix).join(' ')).join('L')}Z`;
+  const blob = (r) => `M${Array.from({ length: 240 }, (_, i) => polar(r(i * 1.5), i * 1.5).map(fix).join(' ')).join('L')}Z`;
   const ring = ([x, y], r) => `M${fix(x - r)} ${fix(y)}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
 
   const MONKEY = `<g class="if-monkey"><circle cx="-3.6" cy="-.6" r="1.7" fill="#6b4226"/><circle cx="3.6" cy="-.6" r="1.7" fill="#6b4226"/>
@@ -143,6 +144,7 @@
       <defs>
         <radialGradient id="if-sea" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="#2bb6c9"/><stop offset="1" stop-color="#136f93"/></radialGradient>
         <clipPath id="if-land"><path d="${land}"/></clipPath>
+        <linearGradient id="if-flow" gradientUnits="userSpaceOnUse" x1="0" y1="240" x2="0" y2="362"><stop offset="0" stop-color="#5fd3d6"/><stop offset="1" stop-color="#2bb6c9"/></linearGradient>
       </defs>
       <rect width="400" height="400" rx="26" fill="url(#if-sea)"/>
       <g class="if-deco" aria-hidden="true">
@@ -153,8 +155,9 @@
       <path d="${land}" class="if-sand"/>
       <path d="${blob(greenR)}" class="if-green"/>
       <path d="${trail}" class="if-trail"/>
-      <g clip-path="url(#if-land)"><path d="${creek}" class="if-creek-bank"/><path d="${creek}" class="if-creek"/></g>
+      <g clip-path="url(#if-land)"><path d="${creek}" class="if-creek-bank"/></g>
       <path d="${blob(pondR)}" class="if-creek-bank pond"/>
+      <g clip-path="url(#if-land)"><path d="${creek}" class="if-creek" stroke="url(#if-flow)"/></g>
       <path d="${blob(pondR)}" class="if-pond"/>
       <path d="${bridge}" class="if-jetty"/><path d="${bridge}" class="if-jetty-grain"/>
       ${camps}
@@ -252,9 +255,11 @@
       $('if-board').innerHTML = boardSvg(owners);
       layer().innerHTML = game.seats.map((seat) => (game.groups[seat.id]?.pieces ?? []).map((_, piece) => `
         <g class="if-piece" data-seat="${seat.id}" data-piece="${piece}" style="--c:${app.seatColor(seat.id)}">
-          <circle r="14" class="if-hit"/><circle r="12.5" class="if-glow"/>
-          <ellipse cx="0" cy="6.5" rx="7.5" ry="2.6" class="if-shade"/>
-          <circle r="8.6" class="if-body"/><circle cx="-2.6" cy="-2.8" r="2.6" class="if-shine"/></g>`).join('')).join('');
+          <circle cy="-5" r="15" class="if-hit"/><ellipse cy="2" rx="11.5" ry="6.5" class="if-glow"/>
+          <ellipse cx="1.5" cy="3.4" rx="9" ry="3.6" class="if-shade"/>
+          <g class="if-fig"><path d="M-7.8 1.4C-7.8 5.4 7.8 5.4 7.8 1.4L3-9.5H-3Z" class="if-body"/>
+            <path d="M-4.6 1.6L-1.6-8.4" class="if-shine-line"/>
+            <circle cy="-13" r="5.8" class="if-body"/><circle cx="-1.9" cy="-14.9" r="1.8" class="if-shine"/></g></g>`).join('')).join('');
       for (const el of layer().children) el.classList.add('still');
     }
     const turn = game.currentSeatId;
@@ -277,6 +282,13 @@
       el.dataset.pos = group.pieces[piece];
       if ((walking.get(`${el.dataset.seat}:${piece}`) ?? 0) > now) continue;
       place(el, spot(group.slot, group.pieces[piece], piece));
+    }
+    // Wer weiter unten steht, steht vorn (die Figuren ragen nach oben über ihr Feld hinaus)
+    if (![...walking.values()].some((until) => until > now)) {
+      const kids = [...layer().children];
+      const y = (el) => spot(game.groups[el.dataset.seat].slot, Number(el.dataset.pos), Number(el.dataset.piece))[1];
+      const order = kids.slice().sort((p, q) => y(p) - y(q));
+      if (order.some((el, i) => el !== kids[i])) layer().append(...order);
     }
     // Erst nach dem ersten Hinstellen gleiten die Figuren
     requestAnimationFrame(() => { for (const el of layer()?.children ?? []) el.classList.remove('still'); });
