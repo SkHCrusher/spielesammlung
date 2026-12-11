@@ -86,7 +86,7 @@ export const GAMES: Record<string, GameDefinition> = {
   inselflucht: {
     id: 'inselflucht',
     title: 'Inselflucht',
-    tagline: 'Gestrandet! Würfelt eure vier Schiffbrüchigen einmal um die Lagune und über den Steg aufs Rettungsfloß – und schickt die anderen zurück ins Lager.',
+    tagline: 'Gestrandet! Würfelt eure vier Schiffbrüchigen einmal rund um die Insel und über den Steg aufs Rettungsfloß – und schickt die anderen zurück ins Lager.',
     players: { min: 2, max: 4 },
     duration: '20–40 Min.',
     modes: ['solo', 'local', 'online'],
