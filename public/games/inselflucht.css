@@ -32,7 +32,7 @@
 .if-svg { display: block; width: 100%; height: auto; border-radius: 26px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .if-surf { fill: none; stroke: rgba(255, 255, 255, .32); stroke-width: 11; stroke-linejoin: round; }
 .if-sand { fill: #f2d79b; }
-.if-trail { fill: none; stroke: #e4c583; stroke-width: 25; stroke-linejoin: round; opacity: .8; }
+.if-trail { fill: none; stroke: #ecd093; stroke-width: 26; stroke-linejoin: round; opacity: 1; }
 .if-shore { fill: none; stroke: #fbe9bd; stroke-width: 5; stroke-linejoin: round; opacity: .9; }
 
 /* Leben auf der Insel: Wellen, Palmen im Wind, ein Äffchen, Krabben, Felsen – nur Zierde */
@@ -55,9 +55,17 @@
   .if-wave { opacity: .35; transform: scale(1.04); }
 }
 
-.if-camp-ring { fill: color-mix(in srgb, var(--c) 26%, #f7e4b5); stroke: var(--c); stroke-width: 2.5; }
+.if-green { fill: #bfdc8e; stroke: #d6e3a0; stroke-width: 5; stroke-linejoin: round; }
+.if-creek-bank { fill: none; stroke: #f7e6b4; stroke-width: 27; stroke-linecap: round; stroke-linejoin: round; }
+.if-creek-bank.pond { fill: #f7e6b4; stroke-width: 7; }
+.if-creek { fill: none; stroke: #45c3cf; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }
+.if-pond { fill: #5fd3d6; stroke: #45c3cf; stroke-width: 2; }
+
+.if-camp-edge { fill: none; stroke: var(--c); stroke-width: 29; stroke-linecap: round; stroke-linejoin: round; }
+.if-camp-arc { fill: none; stroke: color-mix(in srgb, var(--c) 26%, #f7e4b5); stroke-width: 24.5; stroke-linecap: round; stroke-linejoin: round; }
 .if-camp-spot { fill: #fff8e6; stroke: color-mix(in srgb, var(--c) 70%, #6b4a1c); stroke-width: 1.6; }
-.if-camp.off .if-camp-ring { fill: #ecd6a2; stroke: #d9c08a; stroke-dasharray: 4 4; }
+.if-camp.off .if-camp-edge { stroke: #d9c08a; }
+.if-camp.off .if-camp-arc { stroke: #ecd6a2; }
 .if-camp.off .if-camp-spot { fill: #f2deb0; stroke: #d9c08a; }
 
 .if-jetty { stroke: #a8743a; stroke-width: 25; stroke-linecap: round; }

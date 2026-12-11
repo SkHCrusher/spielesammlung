@@ -1,10 +1,10 @@
 // „Inselflucht“: Würfel-Laufspiel für zwei bis vier. Jede Gruppe Gestrandeter (vier Figuren) läuft
-// einmal um die Lagune und über den eigenen Steg aufs Rettungsfloß. Regeln, Würfel und Computer
+// einmal rund um die Insel und über den eigenen Steg aufs Rettungsfloß. Regeln, Würfel und Computer
 // laufen hier auf dem Server; der Client zeigt Insel und Figuren und schickt Würfeln und Ziehen.
 
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
-/** Felder auf dem Strandweg rund um die Lagune. */
+/** Felder auf dem Rundweg der Insel. */
 export const TRACK = 40;
 /** Figuren je Gruppe – und Plätze auf dem Steg. */
 export const PIECES = 4;

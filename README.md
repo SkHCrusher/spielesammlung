@@ -171,10 +171,11 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 
 ### Inselflucht
 Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Gestrandete je
-Gruppe sollen einmal um die Lagune und über den eigenen Steg aufs Rettungsfloß in der Mitte.
+Gruppe sollen einmal rund um die Insel und über den eigenen Steg aufs Rettungsfloß in der Mitte.
 
-- **Insel:** ein geschwungener Strandweg mit 40 Feldern rund um die Lagune (je Gruppe genau zehn Felder bis zum
-  nächsten Startfeld – die Form ist unregelmäßig, die Wege sind gleich lang), vier Lager, vier Stege mit je vier
+- **Insel:** ein geschwungener Rundweg mit 40 Feldern (je Gruppe genau zehn Felder bis zum
+  nächsten Startfeld – die Form ist unregelmäßig, die Wege sind gleich lang), zwei Felder liegen auf einer Brücke
+  über den Bach vom Teich zum Meer. Vier Lager als Bögen am Strand, vier Stege mit je vier
   Plätzen zum Floß. Zu zweit sitzen die Gruppen gegenüber.
 - **Raus aus dem Lager:** nur mit einer 6 – dann aber Pflicht. Das Startfeld muss geräumt werden, solange noch
   Figuren im Lager warten. Nach einer 6 wird noch einmal gewürfelt.
