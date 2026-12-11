@@ -51,15 +51,15 @@
 .if-crab-body { animation: if-scuttle .5s ease-in-out infinite alternate; }
 @keyframes if-scuttle { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .if-wave, .if-sway, .if-monkey, .if-crab, .if-crab-body { animation: none; }
+  .if-wave, .if-sway, .if-monkey, .if-crab, .if-crab-body, .if-piece.can .if-fig { animation: none; }
   .if-wave { opacity: .35; transform: scale(1.04); }
 }
 
 .if-green { fill: #bfdc8e; stroke: #d6e3a0; stroke-width: 5; stroke-linejoin: round; }
 .if-creek-bank { fill: none; stroke: #f7e6b4; stroke-width: 27; stroke-linecap: round; stroke-linejoin: round; }
 .if-creek-bank.pond { fill: #f7e6b4; stroke-width: 7; }
-.if-creek { fill: none; stroke: #45c3cf; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }
-.if-pond { fill: #5fd3d6; stroke: #45c3cf; stroke-width: 2; }
+.if-creek { fill: none; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; }
+.if-pond { fill: #5fd3d6; }
 
 .if-camp-edge { fill: none; stroke: var(--c); stroke-width: 29; stroke-linecap: round; stroke-linejoin: round; }
 .if-camp-arc { fill: none; stroke: color-mix(in srgb, var(--c) 26%, #f7e4b5); stroke-width: 24.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -70,12 +70,12 @@
 
 .if-jetty { stroke: #a8743a; stroke-width: 25; stroke-linecap: round; }
 .if-jetty-grain { stroke: #8f5f2b; stroke-width: 25; stroke-linecap: butt; stroke-dasharray: 1.5 7; opacity: .55; }
-.if-goal { fill: color-mix(in srgb, var(--c) 55%, #fff6dc); stroke: var(--c); stroke-width: 2; }
+.if-goal { fill: color-mix(in srgb, var(--c) 30%, #fff6dc); stroke: var(--c); stroke-width: 2; }
 .if-lane.off { opacity: .45; }
 .if-lane.off .if-goal { fill: #e6d2a3; stroke: #c9ae76; }
 
 .if-field { fill: #fff8e6; stroke: #b98f4d; stroke-width: 1.6; }
-.if-field.start { fill: var(--c); stroke: #fff; stroke-width: 2.4; }
+.if-field.start { fill: color-mix(in srgb, var(--c) 40%, #fff8e6); stroke: var(--c); stroke-width: 3; }
 .if-field.start.off { fill: #e9d6a8; stroke: #c9ae76; stroke-width: 1.6; }
 
 .if-raft-shadow { fill: rgba(9, 60, 75, .28); }
@@ -90,10 +90,13 @@
 .if-piece.thrown { transition: transform .5s cubic-bezier(.3, -.35, .4, 1); }
 .if-hit { fill: transparent; }
 .if-glow { fill: none; }
-.if-shade { fill: rgba(0, 0, 0, .28); }
-.if-body { fill: var(--c); stroke: #fff; stroke-width: 2; }
-.if-shine { fill: rgba(255, 255, 255, .55); }
-.if-piece.walk .if-body { stroke-width: 2.6; }
+.if-shade { fill: rgba(0, 0, 0, .34); }
+.if-body { fill: var(--c); stroke: #14212b; stroke-width: 1.5; stroke-linejoin: round; }
+.if-shine-line { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.8; stroke-linecap: round; }
+.if-shine { fill: rgba(255, 255, 255, .65); }
+.if-piece.can .if-fig { animation: if-hop .9s ease-in-out infinite; }
+@keyframes if-hop { 50% { transform: translateY(-3.5px); } }
+.if-piece.walk .if-fig { transform: translateY(-2px); }
 .if-piece.can { cursor: pointer; outline: none; }
 .if-piece.can .if-glow { stroke: var(--theme-accent); stroke-width: 3; animation: if-pulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .if-piece.can:focus-visible .if-glow { stroke: #fff; }
