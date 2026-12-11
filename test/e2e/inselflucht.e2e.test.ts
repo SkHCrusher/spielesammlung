@@ -89,6 +89,16 @@ describe('Inselflucht im Browser', () => {
     const state = await shown(page);
     assert.equal(state.seats.find((s) => s.id === (state as unknown as { currentSeatId: string }).currentSeatId)!.name, 'Ben');
     assert.match(await status(page).textContent() ?? '', /Ben ist dran – würfle/);
+    // Name (fett) und Text stehen in einer Zeile – nicht als getrennte Spalten nebeneinander
+    const gap = await status(page).evaluate((el) => {
+      const name = el.querySelector('b')!;
+      const range = document.createRange();
+      range.selectNodeContents(name.nextSibling!);
+      const [text] = range.getClientRects();
+      const bold = name.getBoundingClientRect();
+      return { x: Math.abs(text.left - bold.right), y: Math.abs(text.bottom - bold.bottom) };
+    });
+    assert.ok(gap.x < 8 && gap.y < 3, `der Text schließt direkt an den Namen an (${JSON.stringify(gap)})`);
     assert.deepEqual(page.errors, []);
   });
 
