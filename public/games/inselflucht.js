@@ -5,7 +5,7 @@
 (() => {
   const RULES = `
     <ul>
-      <li><b>Ziel:</b> Bring deine vier Gestrandeten einmal rund um die Insel und über deinen Steg aufs Rettungsfloß. Wer zuerst alle vier dort hat, gewinnt.</li>
+      <li><b>Ziel:</b> Bring deine vier Schildkröten einmal rund um die Insel und über deinen Steg aufs Rettungsfloß. Wer zuerst alle vier dort hat, gewinnt.</li>
       <li><b>Würfeln:</b> Wer dran ist, würfelt und zieht eine eigene Figur um die Augenzahl im Uhrzeigersinn weiter.</li>
       <li><b>Raus aus dem Lager:</b> Nur mit einer <b>6</b> kommt eine Figur aus dem Lager auf dein Startfeld – und dann muss sie auch.
         Das Startfeld muss wieder frei werden, solange noch Figuren im Lager warten.</li>
@@ -255,11 +255,15 @@
       $('if-board').innerHTML = boardSvg(owners);
       layer().innerHTML = game.seats.map((seat) => (game.groups[seat.id]?.pieces ?? []).map((_, piece) => `
         <g class="if-piece" data-seat="${seat.id}" data-piece="${piece}" style="--c:${app.seatColor(seat.id)}">
-          <circle cy="-5" r="15" class="if-hit"/><ellipse cy="2" rx="11.5" ry="6.5" class="if-glow"/>
-          <ellipse cx="1.5" cy="3.4" rx="9" ry="3.6" class="if-shade"/>
-          <g class="if-fig"><path d="M-7.8 1.4C-7.8 5.4 7.8 5.4 7.8 1.4L3-9.5H-3Z" class="if-body"/>
-            <path d="M-4.6 1.6L-1.6-8.4" class="if-shine-line"/>
-            <circle cy="-13" r="5.8" class="if-body"/><circle cx="-1.9" cy="-14.9" r="1.8" class="if-shine"/></g></g>`).join('')).join('');
+          <circle cy="-1" r="15" class="if-hit"/><circle r="12.5" class="if-glow"/>
+          <ellipse cx="1.5" cy="3.5" rx="10" ry="7.5" class="if-shade"/>
+          <g class="if-fig"><g transform="translate(0 3) scale(1.15)">
+            <ellipse cx="-6.5" cy="2.5" rx="3" ry="2" class="if-skin"/><ellipse cx="6.5" cy="2.5" rx="3" ry="2" class="if-skin"/>
+            <ellipse cx="-6" cy="-5" rx="2.6" ry="1.9" class="if-skin"/><ellipse cx="6" cy="-5" rx="2.6" ry="1.9" class="if-skin"/>
+            <circle cy="-10.5" r="4.2" class="if-skin"/><circle cx="-1.6" cy="-11.2" r=".7" class="if-eye"/><circle cx="1.6" cy="-11.2" r=".7" class="if-eye"/>
+            <ellipse cy="-1.5" rx="7.8" ry="7" class="if-body"/>
+            <path d="M0-6.2l4 2.4v4.6l-4 2.4-4-2.4v-4.6Z" class="if-plate"/>
+            <path d="M0-6.2V-8.4M4-3.8l3-1.6M4 .8l3 1.6M0 3.2V5.4M-4 .8l-3 1.6M-4-3.8l-3-1.6" class="if-seam"/></g></g></g>`).join('')).join('');
       for (const el of layer().children) el.classList.add('still');
     }
     const turn = game.currentSeatId;
@@ -283,7 +287,7 @@
       if ((walking.get(`${el.dataset.seat}:${piece}`) ?? 0) > now) continue;
       place(el, spot(group.slot, group.pieces[piece], piece));
     }
-    // Wer weiter unten steht, steht vorn (die Figuren ragen nach oben über ihr Feld hinaus)
+    // Wer weiter unten steht, steht vorn (die Figuren ragen etwas über ihr Feld hinaus)
     if (![...walking.values()].some((until) => until > now)) {
       const kids = [...layer().children];
       const y = (el) => spot(game.groups[el.dataset.seat].slot, Number(el.dataset.pos), Number(el.dataset.piece))[1];

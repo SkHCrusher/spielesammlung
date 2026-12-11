@@ -51,7 +51,7 @@
 .if-crab-body { animation: if-scuttle .5s ease-in-out infinite alternate; }
 @keyframes if-scuttle { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .if-wave, .if-sway, .if-monkey, .if-crab, .if-crab-body, .if-piece.can .if-fig { animation: none; }
+  .if-wave, .if-sway, .if-monkey, .if-crab, .if-crab-body, .if-piece.can .if-fig, .if-piece.walk .if-fig { animation: none; }
   .if-wave { opacity: .35; transform: scale(1.04); }
 }
 
@@ -90,13 +90,16 @@
 .if-piece.thrown { transition: transform .5s cubic-bezier(.3, -.35, .4, 1); }
 .if-hit { fill: transparent; }
 .if-glow { fill: none; }
-.if-shade { fill: rgba(0, 0, 0, .34); }
+.if-shade { fill: rgba(0, 0, 0, .28); }
 .if-body { fill: var(--c); stroke: #14212b; stroke-width: 1.5; stroke-linejoin: round; }
-.if-shine-line { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.8; stroke-linecap: round; }
-.if-shine { fill: rgba(255, 255, 255, .65); }
+.if-skin { fill: #9ad08a; stroke: #14212b; stroke-width: 1.4; }
+.if-eye { fill: #14212b; }
+.if-plate { fill: rgba(255, 255, 255, .35); stroke: #14212b; stroke-width: .8; stroke-linejoin: round; }
+.if-seam { fill: none; stroke: #14212b; stroke-width: .8; }
 .if-piece.can .if-fig { animation: if-hop .9s ease-in-out infinite; }
 @keyframes if-hop { 50% { transform: translateY(-3.5px); } }
-.if-piece.walk .if-fig { transform: translateY(-2px); }
+.if-piece.walk .if-fig { animation: if-waddle .24s ease-in-out infinite alternate; }
+@keyframes if-waddle { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
 .if-piece.can { cursor: pointer; outline: none; }
 .if-piece.can .if-glow { stroke: var(--theme-accent); stroke-width: 3; animation: if-pulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .if-piece.can:focus-visible .if-glow { stroke: #fff; }
