@@ -139,7 +139,7 @@ describe('Spieleregal', () => {
 
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['alone', 'solo', 'local', 'online']);
