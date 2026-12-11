@@ -35,79 +35,130 @@
   // ---- Insel: alle Maße im Raster 400 × 400 -------------------------------------------------------
   const TRACK = 40;
   const C = 200;
-  const RING = 150;
-  const LANE = [124, 101, 78, 55];
   const rad = (deg) => (deg * Math.PI) / 180;
   const polar = (r, deg) => [C + r * Math.cos(rad(deg)), C + r * Math.sin(rad(deg))];
+  const wave = (deg, parts) => parts.reduce((sum, [amp, freq, shift]) => sum + amp * Math.sin(freq * rad(deg) + shift), 0);
+  /** Der Strandweg schlängelt sich: Abstand zur Mitte je Richtung. Jede Gruppe hat trotzdem genau zehn Felder je Viertel. */
+  const trackR = (deg) => 145 + wave(deg, [[6, 3, 0.6], [5, 5, 2.1], [3, 2, 4]]);
+  /** Küste: unregelmäßig, mit Landzungen für die vier Lager. */
+  const coastR = (deg) => 181 + 34 * Math.sin(2 * rad(deg)) ** 4 + wave(deg, [[4, 3, 1], [3, 7, 2], [2, 4, 5]]);
+  const lagoonR = (deg) => trackR(deg) - 17 + wave(deg, [[2, 6, 1.3], [1.5, 9, 0.4]]);
   /** Winkel eines Feldes auf dem Strandweg; Feld 0 liegt oben links, weiter im Uhrzeigersinn. */
   const fieldAngle = (index) => -135 + index * (360 / TRACK);
+  const fieldSpot = (index) => polar(trackR(fieldAngle(index)), fieldAngle(index));
   const slotAngle = (slot) => -135 + slot * 90;
   const laneAngle = (slot) => slotAngle(slot) - 360 / TRACK / 2;
+  /** Die vier Plätze eines Stegs: vom Strand bis kurz vors Floß. */
+  const laneSpot = (slot, step) => {
+    const from = trackR(laneAngle(slot)) - 23;
+    return polar(from - (step * (from - 55)) / 3, laneAngle(slot));
+  };
+  /** Die Lager liegen nicht ganz gleich – jede Landzunge ist ein bisschen anders. */
+  const CAMPS = [[220, -3, 12], [224, 2, -8], [219, -2, 20], [223, 3, -15]];
+  const campCenter = (slot) => polar(CAMPS[slot][0], slotAngle(slot) + CAMPS[slot][1]);
   const campSpot = (slot, piece) => {
-    const [x, y] = polar(222, slotAngle(slot));
-    return [x + (piece % 2 ? 13 : -13), y + (piece < 2 ? -13 : 13)];
+    const [x, y] = campCenter(slot);
+    const [dx, dy] = polar(18.4, 45 + piece * 90 + CAMPS[slot][2]);
+    return [x + dx - C, y + dy - C];
   };
   /** Wo steht eine Figur der Gruppe im Viertel `slot` mit Position `pos`? */
   function spot(slot, pos, piece) {
     if (pos < 0) return campSpot(slot, piece);
-    if (pos < TRACK) return polar(RING, fieldAngle((slot * 10 + pos) % TRACK));
-    return polar(LANE[pos - TRACK], laneAngle(slot));
+    if (pos < TRACK) return fieldSpot((slot * 10 + pos) % TRACK);
+    return laneSpot(slot, pos - TRACK);
   }
 
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const dieHtml = (value, cls = '') => `<span class="if-cube ${cls}${value ? '' : ' blank'}" aria-label="${value ? `Würfel zeigt ${value}` : 'Würfel'}">${
     Array.from({ length: 9 }, (_, i) => `<i class="${value && PIPS[value].includes(i) ? 'on' : ''}"></i>`).join('')}</span>`;
 
-  const palm = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" class="if-palm">
-    <path d="M0 14C1 6 0 0-1-6" fill="none" stroke="#8a5a2b" stroke-width="3.2" stroke-linecap="round"/>
-    <path d="M-1-6C-8-12-15-9-18-3-11-7-6-6-1-6ZM-1-6C6-13 14-11 17-5 10-8 5-7-1-6ZM-1-6C-5-15-1-21 5-22 1-17 0-12-1-6ZM-1-6C-10-8-13-2-12 4-9-1-6-4-1-6ZM-1-6C8-8 12-2 11 4 8-1 4-4-1-6Z" fill="#2f9e5b"/></g>`;
+  const fix = (n) => Math.round(n * 10) / 10;
+  /** Geschlossene Linie um die Mitte mit Abstand `r(winkel)`. */
+  const blob = (r) => `M${Array.from({ length: 120 }, (_, i) => polar(r(i * 3), i * 3).map(fix).join(' ')).join('L')}Z`;
+  const ring = ([x, y], r) => `M${fix(x - r)} ${fix(y)}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
+
+  const MONKEY = `<g class="if-monkey"><circle cx="-3.6" cy="-.6" r="1.7" fill="#6b4226"/><circle cx="3.6" cy="-.6" r="1.7" fill="#6b4226"/>
+    <circle r="3.9" fill="#7a4b2a"/><ellipse cy="1" rx="2.7" ry="2.3" fill="#e9c9a0"/>
+    <circle cx="-1.1" cy=".2" r=".55" fill="#1d1a16"/><circle cx="1.1" cy=".2" r=".55" fill="#1d1a16"/><path d="M-1 1.9q1 .8 2 0" fill="none" stroke="#1d1a16" stroke-width=".45" stroke-linecap="round"/></g>`;
+  /** Palme mit Fuß bei (x, y); wiegt sich im Wind. `monkey`: Aus der Krone guckt ab und zu ein Äffchen. */
+  const palm = ([x, y], s = 1, delay = 0, monkey = false) => `<g transform="translate(${fix(x)} ${fix(y)}) scale(${s})" class="if-palm">
+    <ellipse cx="2" cy="1" rx="9" ry="2.6" class="if-ground-shade"/>
+    <g class="if-sway" style="animation-delay:${delay}s">
+      <path d="M0 0C1-8 0-14-1-20" fill="none" stroke="#8a5a2b" stroke-width="3.2" stroke-linecap="round"/>
+      ${monkey ? `<g transform="translate(7 -25)">${MONKEY}</g>` : ''}
+      <path d="M-1-20C-8-26-15-23-18-17-11-21-6-20-1-20ZM-1-20C6-27 14-25 17-19 10-22 5-21-1-20ZM-1-20C-5-29-1-35 5-36 1-31 0-26-1-20ZM-1-20C-10-22-13-16-12-10-9-15-6-18-1-20ZM-1-20C8-22 12-16 11-10 8-15 4-18-1-20Z" fill="#2f9e5b"/>
+      <circle cx="-2" cy="-18.5" r="1.5" fill="#6b4420"/><circle cx="1" cy="-18" r="1.4" fill="#5c3a18"/>
+    </g></g>`;
+  const rock = ([x, y], s = 1, turn = 0) => `<g transform="translate(${fix(x)} ${fix(y)}) rotate(${turn}) scale(${s})" class="if-rock">
+    <path d="M-9 4C-10-2-6-7-1-7 4-8 9-4 9 1 10 5 6 6 0 6-4 6-8 6-9 4Z" fill="#8d949b"/>
+    <path d="M-6-1C-5-5-2-6 1-6 4-6 6-4 7-2 3-4-2-4-6-1Z" fill="#b9c0c6"/><path d="M-9 4C-6 5 4 6 9 3 9 5 6 6 0 6-4 6-8 6-9 4Z" fill="#6c737a"/></g>`;
+  /** Krabbe: wandert auf ihrem Strandstück hin und her. */
+  const crab = ([x, y], seconds, delay, flip = 1) => `<g transform="translate(${fix(x)} ${fix(y)}) scale(${flip} 1)"><g class="if-crab" style="animation-duration:${seconds}s;animation-delay:${delay}s">
+    <g class="if-crab-body"><path d="M-3.4.6l-2.6 1.8M-3.2-.6l-3-.2M3.4.6l2.6 1.8M3.2-.6l3-.2M-2.6 1.6l-1.6 2.4M2.6 1.6l1.6 2.4" stroke="#b8402f" stroke-width=".8" stroke-linecap="round" fill="none"/>
+    <ellipse rx="3.7" ry="2.6" fill="#e8573f"/><circle cx="-4.6" cy="-2.8" r="1.5" fill="#e8573f"/><circle cx="4.6" cy="-2.8" r="1.5" fill="#e8573f"/>
+    <circle cx="-1.2" cy="-2.6" r=".6" fill="#1d1a16"/><circle cx="1.2" cy="-2.6" r=".6" fill="#1d1a16"/></g></g></g>`;
 
   /** Die Insel ohne Figuren; `owners[slot]` = Farbe der Gruppe in diesem Viertel (oder undefined). */
   function boardSvg(owners) {
     const tint = (slot) => owners[slot] ?? '#cdbf9c';
     const used = (slot) => owners[slot] !== undefined;
+    const land = `${blob(coastR)}${[0, 1, 2, 3].map((slot) => ring(campCenter(slot), 37 + (slot % 2) * 2)).join('')}`;
     const camps = [0, 1, 2, 3].map((slot) => {
-      const [x, y] = polar(222, slotAngle(slot));
+      const [x, y] = campCenter(slot);
       return `<g class="if-camp ${used(slot) ? '' : 'off'}" style="--c:${tint(slot)}">
-        <circle cx="${x}" cy="${y}" r="38" class="if-camp-sand"/>
-        <circle cx="${x}" cy="${y}" r="30" class="if-camp-ring"/>
-        ${[0, 1, 2, 3].map((p) => { const [sx, sy] = campSpot(slot, p); return `<circle cx="${sx}" cy="${sy}" r="9.5" class="if-camp-spot"/>`; }).join('')}
+        <circle cx="${fix(x)}" cy="${fix(y)}" r="30" class="if-camp-ring"/>
+        ${[0, 1, 2, 3].map((p) => { const [sx, sy] = campSpot(slot, p); return `<circle cx="${fix(sx)}" cy="${fix(sy)}" r="9.5" class="if-camp-spot"/>`; }).join('')}
       </g>`;
     }).join('');
     const lanes = [0, 1, 2, 3].map((slot) => {
       const a = laneAngle(slot);
-      const [x1, y1] = polar(140, a);
+      const [x1, y1] = polar(trackR(a) - 8, a);
       const [x2, y2] = polar(38, a);
-      const planks = LANE.map((r, i) => { const [x, y] = polar(r, a); return `<circle cx="${x}" cy="${y}" r="10" class="if-goal" data-goal="${slot}-${i}"/>`; }).join('');
+      const planks = [0, 1, 2, 3].map((i) => { const [x, y] = laneSpot(slot, i); return `<circle cx="${fix(x)}" cy="${fix(y)}" r="10" class="if-goal" data-goal="${slot}-${i}"/>`; }).join('');
       return `<g class="if-lane ${used(slot) ? '' : 'off'}" style="--c:${tint(slot)}">
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="if-jetty"/>
-        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="if-jetty-grain"/>
+        <line x1="${fix(x1)}" y1="${fix(y1)}" x2="${fix(x2)}" y2="${fix(y2)}" class="if-jetty"/>
+        <line x1="${fix(x1)}" y1="${fix(y1)}" x2="${fix(x2)}" y2="${fix(y2)}" class="if-jetty-grain"/>
         ${planks}</g>`;
     }).join('');
+    const trail = `M${Array.from({ length: TRACK }, (_, i) => fieldSpot(i).map(fix).join(' ')).join('L')}Z`;
     const fields = Array.from({ length: TRACK }, (_, i) => {
-      const [x, y] = polar(RING, fieldAngle(i));
+      const [x, y] = fieldSpot(i);
       const start = i % 10 === 0;
       const slot = i / 10;
-      return `<circle cx="${x}" cy="${y}" r="10.2" class="if-field ${start ? `start ${used(slot) ? '' : 'off'}` : ''}" ${start ? `style="--c:${tint(slot)}"` : ''} data-field="${i}"/>`;
+      return `<circle cx="${fix(x)}" cy="${fix(y)}" r="9.6" class="if-field ${start ? `start ${used(slot) ? '' : 'off'}` : ''}" ${start ? `style="--c:${tint(slot)}"` : ''} data-field="${i}"/>`;
     }).join('');
     const logs = [-18, -9, 0, 9, 18].map((dx) => `<rect x="${C + dx - 4}" y="${C - 24}" width="8" height="48" rx="4" class="if-log"/>`).join('');
+    const shore = (deg, off) => polar(coastR(deg) + off, deg);
+    const beach = (deg, part = 0.5) => polar(trackR(deg) + 10 + (coastR(deg) - trackR(deg) - 10) * part, deg);
     return `<svg viewBox="0 0 400 400" class="if-svg" role="img" aria-label="Insel mit Strandweg, vier Lagern und dem Floß in der Lagune">
       <defs>
         <radialGradient id="if-sea" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="#2bb6c9"/><stop offset="1" stop-color="#136f93"/></radialGradient>
         <radialGradient id="if-lagoon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7fe3e0"/><stop offset="1" stop-color="#31b9c7"/></radialGradient>
       </defs>
       <rect width="400" height="400" rx="26" fill="url(#if-sea)"/>
-      <circle cx="${C}" cy="${C}" r="196" class="if-surf"/>
-      <circle cx="${C}" cy="${C}" r="190" class="if-sand"/>
+      <g class="if-deco" aria-hidden="true">
+        <path d="${land}" class="if-wave"/><path d="${land}" class="if-wave late"/>
+        ${rock(shore(-63, 9), 1.1, 12)}${rock(shore(24, 8), .8, -30)}${rock(shore(101, 9), 1, 160)}${rock(shore(108, 15), .6, 40)}${rock(shore(-171, 9), .9, 75)}
+      </g>
+      <path d="${land}" class="if-surf"/>
+      <path d="${land}" class="if-sand"/>
+      <path d="${trail}" class="if-trail"/>
       ${camps}
-      <circle cx="${C}" cy="${C}" r="135" fill="url(#if-lagoon)" class="if-water"/>
-      <circle cx="${C}" cy="${C}" r="135" class="if-shore"/>
-      ${palm(200, 22)}${palm(378, 204, .95)}${palm(200, 384, .9)}${palm(22, 204)}
+      <path d="${blob(lagoonR)}" fill="url(#if-lagoon)" class="if-water"/>
+      <path d="${blob(lagoonR)}" class="if-shore"/>
+      <g class="if-deco" aria-hidden="true">
+        ${rock(polar(lagoonR(2) - 9, 2), .8, 20)}${rock(polar(lagoonR(-96) - 8, -96), .6, -50)}${rock(polar(lagoonR(176) - 10, 176), .7, 110)}
+        ${rock(beach(-112, .55), .55, 30)}${rock(beach(128, .5), .6, -20)}${rock(beach(-20, .6), .5, 80)}
+        ${crab(beach(-78, .5), 13, 0)}${crab(beach(152, .5), 17, -6, -1)}${crab(beach(93, .55), 15, -3)}${crab(beach(8, .5), 19, -11, -1)}
+      </g>
       ${lanes}
       <g class="if-raft"><circle cx="${C}" cy="${C}" r="36" class="if-raft-shadow"/>${logs}
         <rect x="${C - 24}" y="${C - 15}" width="48" height="4" rx="2" class="if-rope"/><rect x="${C - 24}" y="${C + 11}" width="48" height="4" rx="2" class="if-rope"/>
         <path d="M${C} ${C + 4}V${C - 30}" class="if-mast"/><path d="M${C + 1.5} ${C - 29}l17 8-17 8Z" class="if-flag"/></g>
       ${fields}
+      <g class="if-deco" aria-hidden="true">
+        ${palm(shore(-95, -7), .6, 0)}${palm(shore(-12, -4), .9, -1.4)}${palm(shore(15, -3), .7, -3)}${palm(shore(66, 0), .85, -2.2)}${palm(shore(118, -4), .7, -.6)}${palm(shore(178, -4), 1, -3.6, true)}${palm(shore(-158, -4), .75, -1.9)}
+      </g>
       <g id="if-pieces"></g>
     </svg>`;
   }
