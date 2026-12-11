@@ -108,7 +108,8 @@
   padding: 12px 14px; border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-border);
 }
 .if-side { display: grid; gap: 8px; }
-.if-status { margin: 0; min-height: 2.8em; display: flex; align-items: center; }
+/* Kein Flex: Namen in <b> und der übrige Text sollen als ein Fließtext umbrechen */
+.if-status { margin: 0; }
 .if-side .btn { justify-self: start; min-width: 150px; }
 .if-die { padding: 5px; border-radius: 18px; background: color-mix(in srgb, var(--c, transparent) 55%, transparent); }
 .if-cube {
