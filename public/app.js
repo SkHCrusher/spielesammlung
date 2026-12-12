@@ -519,6 +519,23 @@ window.Sammlung = (() => {
       if (value === null) document.documentElement.style.removeProperty(name);
       else document.documentElement.style.setProperty(name, `${Math.round(value)}px`);
     }
+    // Zum Nachsehen am Gerät: Adresse mit #klapp öffnen – zeigt, was der Browser über den Knick meldet
+    if (location.hash === '#klapp') {
+      let box = $('fold-info');
+      if (!box) {
+        box = document.createElement('pre');
+        box.id = 'fold-info';
+        box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;margin:0;padding:10px;border-radius:12px;background:#000c;color:#fff;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;pointer-events:none';
+        document.body.append(box);
+      }
+      box.textContent = [
+        `Klappmodus: ${on ? 'an' : 'aus'} (Wahl: ${choice ?? 'automatisch'})`,
+        `Haltung: ${navigator.devicePosture?.type ?? 'nicht gemeldet'} · folded: ${matchMedia('(device-posture: folded)').matches}`,
+        `Bildschirmteile: ${parts ? Array.from(parts, (r) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`).join(' | ') : 'nicht gemeldet'}`,
+        `übereinander: ${matchMedia(FOLD_SEGMENTS).matches} · nebeneinander: ${matchMedia('(horizontal-viewport-segments: 2)').matches}`,
+        `Fenster: ${window.innerWidth}×${window.innerHeight} · ${matchMedia('(orientation: portrait)').matches ? 'hoch' : 'quer'}`,
+      ].join('\n');
+    }
     // Unten ist Platz: Karten, Würfel und Knöpfe werden größer, je mehr die Hälfte hergibt
     const scale = Math.max(1, Math.min(1.6, window.innerWidth / 520, (window.innerHeight / 2) / 370));
     document.documentElement.style.setProperty('--fold-scale', scale.toFixed(3));
