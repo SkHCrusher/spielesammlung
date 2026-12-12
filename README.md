@@ -199,6 +199,18 @@ Gruppe sollen einmal rund um die Insel und über den eigenen Steg aufs Rettungsf
 - **Steg:** sicher vor Schlägen, genaue Augenzahl nötig, eigene Figuren werden dort nicht übersprungen.
 - Der Server liefert die ziehbaren Figuren (`options`); der Client zeigt sie an und lässt die Figur Feld für Feld laufen.
 
+### Levelsprung
+
+Leiterspiel im Arcade-Gewand für 2–6 (`src/games/levelsprung/game.ts`, `public/games/levelsprung.js`).
+
+- Alle starten unter Level 1 und würfeln sich nach oben; wer zuerst das letzte Level erreicht, gewinnt.
+- Boost (Anfang → weiter oben) trägt hinauf, Glitch (Anfang → weiter unten) wirft zurück.
+- Schild-Feld: ein Schild (höchstens einer) fängt den nächsten Glitch ab. Blitz-Feld und eine 6: noch einmal würfeln.
+- Einstellungen: 36, 64 oder 100 Level; ins Ziel „drüber reicht“ oder „genau treffen“ (zu hoch = stehen bleiben).
+- Jede Partie bekommt ein neu ausgelostes Brett (`makeBoard`): kein Feld doppelt belegt, Sprünge über eine bis
+  drei Reihen und höchstens zwei Spalten, in der obersten Reihe lauert immer ein Glitch.
+- Der Client zeigt Würfel, Schritte und Sprung als Animation; der Computer wartet so lange (`botPauseMs`).
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
