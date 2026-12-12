@@ -246,6 +246,15 @@ describe('Rostland im Browser', () => {
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
     // Aufteilung: woher die Punkte kommen
     assert.match(await page.textContent('#podium .pdetail') ?? '', /Ödland 4/);
+    // Ergebnis ansehen – und von dort wieder zurück zur Siegerehrung
+    await page.click('#view-result');
+    await page.locator('#finish-back').click();
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.equal(await page.locator('#finish-back').isVisible(), false);
+    // Von der Siegerehrung geht es direkt zurück zum Regal
+    await page.click('#finish-leave');
+    await page.locator('body:not([data-view="play"])').waitFor();
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0);
     assert.deepEqual(page.errors, []);
   });
 

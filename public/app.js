@@ -502,7 +502,12 @@ window.Sammlung = (() => {
   const FOLD_POSTURE = '(device-posture: folded) and (orientation: portrait)';
   /** Groß und hochkant genug, dass zwei Hälften Sinn ergeben – dann gibt es den Knopf auch ohne Meldung des Browsers. */
   const FOLD_ROOMY = '(min-width: 560px) and (min-height: 700px) and (orientation: portrait) and (pointer: coarse)';
-  const foldAuto = () => matchMedia(FOLD_SEGMENTS).matches || matchMedia(FOLD_POSTURE).matches;
+  /**
+   * Sieht nach einem aufgeklappten Faltgerät aus: hochkant, fast quadratisch, schmaler als jedes Tablet, nur Finger.
+   * Manche Browser melden den Knick nicht – dann gilt der Klappmodus hier als Vorgabe (der Knopf schaltet ihn ab).
+   */
+  const FOLD_LIKELY = '(min-width: 600px) and (max-width: 740px) and (min-aspect-ratio: 62/100) and (max-aspect-ratio: 80/100) and (pointer: coarse) and (hover: none)';
+  const foldAuto = () => matchMedia(FOLD_SEGMENTS).matches || matchMedia(FOLD_POSTURE).matches || matchMedia(FOLD_LIKELY).matches;
   function applyFold() {
     const auto = foldAuto();
     const choice = store.get('fold');
@@ -533,6 +538,7 @@ window.Sammlung = (() => {
         `Haltung: ${navigator.devicePosture?.type ?? 'nicht gemeldet'} · folded: ${matchMedia('(device-posture: folded)').matches}`,
         `Bildschirmteile: ${parts ? Array.from(parts, (r) => `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`).join(' | ') : 'nicht gemeldet'}`,
         `übereinander: ${matchMedia(FOLD_SEGMENTS).matches} · nebeneinander: ${matchMedia('(horizontal-viewport-segments: 2)').matches}`,
+        `sieht nach Faltgerät aus: ${matchMedia(FOLD_LIKELY).matches}`,
         `Fenster: ${window.innerWidth}×${window.innerHeight} · ${matchMedia('(orientation: portrait)').matches ? 'hoch' : 'quer'}`,
       ].join('\n');
     }
@@ -560,6 +566,7 @@ window.Sammlung = (() => {
       matchMedia(query).addEventListener('change', () => { store.remove('fold'); applyFold(); });
     }
     matchMedia(FOLD_ROOMY).addEventListener('change', applyFold);
+    matchMedia(FOLD_LIKELY).addEventListener('change', applyFold);
     window.addEventListener('resize', applyFold);
     new ResizeObserver(() => requestAnimationFrame(applyFold)).observe(document.querySelector('.topbar'));
     applyFold();
@@ -588,6 +595,8 @@ window.Sammlung = (() => {
     const module = games[state.type];
     $('rules-dialog-body').innerHTML = module?.rules ?? '';
     if (state.game.phase === 'setup') {
+      orderPending = true;
+      hideOrder();
       renderLobby(state);
       if ($('finish-dialog').open) $('finish-dialog').close();
       finishDismissed = false;
@@ -601,11 +610,38 @@ window.Sammlung = (() => {
     }
     showView('play');
     module.render(state, app);
+    if (orderPending) {
+      orderPending = false;
+      if (state.game.phase === 'playing') showOrder(state.game);
+    }
     // Neue Runde startet nur die Spielleitung
     $('play-again').hidden = !app.isHost();
     $('finish-wait').hidden = app.isHost();
     $('finish-wait').textContent = `${app.hostName()} kann eine neue Runde starten.`;
     maybeShowFinish();
+    renderFinishBack();
+  }
+
+  // Beim Start kurz zeigen, wer in welcher Reihenfolge dran ist – nur, wenn man den Start miterlebt hat
+  let orderPending = false;
+  let orderTimer = 0;
+  function showOrder(game) {
+    if (game.seats.length < 2) return;
+    $('order-title').textContent = game.fixedOrder ? 'Reihenfolge' : 'Reihenfolge ausgelost';
+    $('order-list').innerHTML = game.seats.map((seat, i) => `<li style="--c:${app.seatColor(seat.id)};--i:${i}">
+      <span class="order-no">${i + 1}.</span>${app.avatar(seat, 'sm')}<span class="order-name">${esc(seat.name)}</span></li>`).join('');
+    $('order-veil').hidden = false;
+    clearTimeout(orderTimer);
+    orderTimer = setTimeout(hideOrder, 3800);
+  }
+  function hideOrder() {
+    clearTimeout(orderTimer);
+    $('order-veil').hidden = true;
+  }
+
+  /** Wer das Ergebnis ansieht, kommt über diesen Knopf zurück zur Siegerehrung (nochmal spielen, zum Regal). */
+  function renderFinishBack() {
+    $('finish-back').hidden = !(app.room?.game.phase === 'finished' && finishDismissed && !$('finish-dialog').open);
   }
 
   /** Ergebnis zeigen, sobald das Spiel vorbei ist – Spiele mit Animation dürfen kurz zurückhalten (holdFinish). */
@@ -632,6 +668,7 @@ window.Sammlung = (() => {
 
     const n = game.seats.length;
     const host = app.isHost();
+    const fixed = !!game.fixedOrder;
     $('seat-list').innerHTML = game.seats.map((seat, i) => {
       let device = '';
       if (seat.bot) device = 'Computer';
@@ -643,11 +680,13 @@ window.Sammlung = (() => {
       const kick = online && host && !own && !seat.bot;
       const editable = own || host;
       return `<li class="seat" style="--c:${app.seatColor(seat.id)}">
-        <span class="seat-no">${i + 1}</span>
+        <span class="seat-no">${fixed ? i + 1 : '·'}</span>
         ${app.avatar(seat, 'lg')}
         <div class="seat-text"><strong>${esc(seat.name)}</strong>
           ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' · offline' : ''}</span>` : ''}</div>
-        ${editable ? `<button class="icon-btn subtle" data-rename="${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
+        ${fixed && host && n > 1 ? `<span class="seat-move"><button class="icon-btn subtle" data-move="${seat.id}" data-by="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach vorn">▲</button>
+          <button class="icon-btn subtle" data-move="${seat.id}" data-by="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach hinten">▼</button></span>` : ''}
+        ${editable ? `<button class="icon-btn subtle" data-rename=""${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
         ${kick ? `<button class="icon-btn subtle" data-kick="${seat.ownerId}" title="Aus dem Raum entfernen" aria-label="${esc(seat.name)} aus dem Raum entfernen">✕</button>`
           : editable ? `<button class="icon-btn subtle" data-remove="${seat.id}" title="Entfernen" aria-label="${esc(seat.name)} entfernen">✕</button>` : ''}
       </li>`;
@@ -660,7 +699,16 @@ window.Sammlung = (() => {
     $('add-seat-label').textContent = online ? 'Person an diesem Gerät hinzufügen' : 'Person hinzufügen';
     $('add-bot').hidden = full || !host || alone;
     $('add-bot').lastChild.textContent = solo && game.seats.some((s) => s.bot) ? ' Noch ein Computer' : ' Computer dazu';
-    $('shuffle').hidden = n < 2 || !host;
+    $('lobby-order').hidden = n < 2;
+    for (const button of $('lobby-order').querySelectorAll('[data-order]')) {
+      const on = (button.dataset.order === '1') === fixed;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+      button.disabled = !host;
+    }
+    $('order-hint').textContent = fixed
+      ? `Gespielt wird in der Reihenfolge der Liste${host ? ' – mit den Pfeilen verschiebst du die Plätze' : ''}.`
+      : 'Wer anfängt und wer danach kommt, wird bei jedem Start neu ausgelost.';
     $('start').hidden = !host;
     // Ein Spiel kann Einstellungen ausblenden, die in dieser Spielart nichts bewirken: alle (true) oder einzelne (Liste)
     const hide = games[state.type]?.hideSettings?.(state);
@@ -820,9 +868,11 @@ window.Sammlung = (() => {
       input.focus();
     });
     $('add-bot').addEventListener('click', () => app.emit('game:addBot'));
-    $('shuffle').addEventListener('click', async () => {
-      if (await app.emit('game:shuffle')) app.toast('Reihenfolge ausgelost');
+    $('lobby-order').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-order]');
+      if (button && !button.disabled) app.emit('game:order', { fixed: button.dataset.order === '1' });
     });
+    $('order-card').addEventListener('click', hideOrder);
     $('start').addEventListener('click', () => app.emit('game:start'));
     $('lobby-settings').addEventListener('click', (e) => {
       const button = e.target.closest('[data-setting]');
@@ -844,6 +894,8 @@ window.Sammlung = (() => {
     });
 
     $('seat-list').addEventListener('click', (e) => {
+      const move = e.target.closest('[data-move]');
+      if (move) return app.emit('game:moveSeat', { seatId: move.dataset.move, by: Number(move.dataset.by) });
       const remove = e.target.closest('[data-remove]');
       if (remove) return app.emit('game:removeSeat', { seatId: remove.dataset.remove });
       const kick = e.target.closest('[data-kick]');
@@ -877,6 +929,16 @@ window.Sammlung = (() => {
 
     $('view-result').addEventListener('click', () => { finishDismissed = true; $('finish-dialog').close(); });
     $('finish-dialog').addEventListener('cancel', () => { finishDismissed = true; });
+    $('finish-dialog').addEventListener('close', renderFinishBack);
+    $('finish-back').addEventListener('click', () => {
+      finishDismissed = false;
+      maybeShowFinish();
+      renderFinishBack();
+    });
+    $('finish-leave').addEventListener('click', () => {
+      $('finish-dialog').close();
+      $('leave').click();
+    });
     $('play-again').addEventListener('click', () => {
       finishDismissed = true;
       $('finish-dialog').close();

@@ -3,7 +3,9 @@
 // Computer-Spieler takten und Spielzüge mit Rechteprüfung an das jeweilige Spiel weitergeben.
 
 import { getGame, isMode } from './games/registry.js';
+import { randomInt } from 'node:crypto';
 import type { ActionResult } from './games/table.js';
+import type { Random } from './games/table.js';
 import type { SaveStore } from './saves.js';
 import { MAX_PLAYERS, publicId, RoomStore, sanitizeName, text, type Room } from './rooms.js';
 
@@ -53,6 +55,8 @@ export interface LobbyOptions {
   botDelayMs?: number;
   /** Speicher für Spielstände („Alleine spielen“ später fortsetzen). */
   saves?: SaveStore;
+  /** Zufall fürs Auslosen der Reihenfolge beim Start (Tests legen ihn fest). */
+  seatOrder?: Random;
 }
 
 /** Zustand eines Raums für die Clients; `viewerId` = Gerät, für das er bestimmt ist (verdeckte Spiele). */
@@ -80,6 +84,7 @@ export class Lobby {
   private evictors = new Map<string, Set<() => void>>();
   private readonly botDelayMs: number;
   private readonly saves?: SaveStore;
+  private readonly seatOrder: Random;
   /** Fehlgeschlagene Beitritte je Adresse (Raumcodes durchprobieren) und neue Räume je Adresse. */
   private readonly joinFails = new Limiter(20, 60_000);
   private readonly creates = new Limiter(120, 60_000);
@@ -91,6 +96,7 @@ export class Lobby {
   ) {
     this.botDelayMs = options.botDelayMs ?? 1100;
     this.saves = options.saves;
+    this.seatOrder = options.seatOrder ?? randomInt;
   }
 
   /** Neuen Zustand an alle im Raum senden und ggf. den Computer-Spieler anstoßen. */
@@ -341,8 +347,9 @@ export class Lobby {
       'game:addBot': lead((room) => (room.mode === 'alone' ? ALONE : room.game.addBot(clientId))),
       'game:removeSeat': seatAction((room, seatId) => room.game.removeSeat(seatId)),
       'game:renameSeat': seatAction((room, seatId, { name }) => withName(name, (n) => room.game.renameSeat(seatId, n))),
-      'game:shuffle': lead((room) => room.game.shuffleSeats()),
-      'game:start': lead((room) => room.game.start()),
+      'game:order': lead((room, { fixed }) => room.game.setFixedOrder(fixed === true)),
+      'game:moveSeat': lead((room, { seatId, by }) => room.game.moveSeat(text(seatId), typeof by === 'number' ? by : 0)),
+      'game:start': lead((room) => room.game.start(this.seatOrder)),
       'game:restart': lead((room) => room.game.restart()),
       'game:setting': lead((room, { id, value }) => room.game.setSetting(text(id), typeof value === 'number' ? value : NaN)),
       // Beenden darf die Spielleitung – und jede Person im Raum, wenn die Partie hängt, weil die, auf die

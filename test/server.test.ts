@@ -18,6 +18,7 @@ interface RoomState {
     phase: string;
     currentSeatId: string | null;
     away: string[];
+    fixedOrder: boolean;
     seats: { id: string; name: string; ownerId: string; bot: boolean; ownerConnected: boolean }[];
     sheets: Record<string, { sheet: Record<string, number>; totals: { total: number } }>;
     turn: { seatId: string; dice: number[]; held: boolean[]; rollsUsed: number; options: Record<string, number> } | null;
@@ -27,7 +28,7 @@ interface RoomState {
 }
 
 const dice = scriptedDice();
-const server = createGameServer({ random: dice, build: 'test-build', maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000 });
+const server = createGameServer({ random: dice, seatOrder: (_min, max) => max - 1, build: 'test-build', maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000 });
 let url = '';
 const sockets: Socket[] = [];
 
@@ -342,11 +343,43 @@ describe('Räume', () => {
     assert.deepEqual(s.game.seats.map((seat) => [seat.name, seat.ownerId]), [['Anna', host.pub], ['Oma', host.pub]]);
   });
 
+  test('Reihenfolge: beim Start ausgelost – oder fest wie in der Liste, die die Spielleitung umstellt', async () => {
+    const own = createGameServer({ seatOrder: () => 0, dataDir: null });
+    await new Promise<void>((resolve) => own.httpServer.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(own.httpServer.address() as AddressInfo).port}`;
+    const d = await new Device(`reihe-${++counter}-test`, url).ready();
+    await d.emit('room:create', { game: 'flickenland', mode: 'local', name: 'Anna' });
+    for (const name of ['Anna', 'Ben', 'Carla']) await d.emit('game:addSeat', { name });
+    const names = (st: { game: { seats: { name: string }[] } }) => st.game.seats.map((seat) => seat.name).join();
+    let s = await d.waitFor((st) => st.game.seats.length === 3);
+    assert.equal(s.game.fixedOrder, false, 'Vorgabe: auslosen');
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+    s = await d.waitFor((st) => st.game.phase === 'playing');
+    assert.equal(names(s), 'Ben,Carla,Anna', 'beim Start gemischt');
+    assert.equal(s.game.currentSeatId, s.game.seats[0].id);
+    // feste Reihenfolge: bleibt, wie die Liste steht
+    await d.emit('game:end');
+    await d.emit('game:restart');
+    s = await d.waitFor((st) => st.game.phase === 'setup');
+    assert.equal((await d.emit('game:moveSeat', { seatId: s.game.seats[2].id, by: 1 })).ok, false, 'hinter dem Ende ist nichts');
+    assert.deepEqual(await d.emit('game:order', { fixed: true }), { ok: true });
+    assert.deepEqual(await d.emit('game:moveSeat', { seatId: s.game.seats[2].id, by: -1 }), { ok: true });
+    assert.deepEqual(await d.emit('game:start'), { ok: true });
+    s = await d.waitFor((st) => st.game.phase === 'playing');
+    assert.equal(s.game.fixedOrder, true);
+    assert.equal(names(s), 'Ben,Anna,Carla');
+    assert.equal((await d.emit('game:order', { fixed: false })).ok, false, 'nur vor dem Start');
+    d.close();
+    own.lobby.stop();
+    own.io.close();
+    await new Promise((resolve) => own.httpServer.close(resolve));
+  });
+
   test('umbenennen, entfernen, auslosen', async () => {
     const { host } = await roomWith('Anna', 'Ben');
     const seats = (await host.waitFor((s) => s.game.seats.length === 2)).game.seats;
     assert.deepEqual(await host.emit('game:renameSeat', { seatId: seats[1].id, name: 'Benni' }), { ok: true });
-    assert.deepEqual(await host.emit('game:shuffle'), { ok: true });
+    assert.deepEqual(await host.emit('game:order', { fixed: true }), { ok: true });
     assert.deepEqual(await host.emit('game:removeSeat', { seatId: seats[0].id }), { ok: true });
     const s = await host.waitFor((st) => st.game.seats.length === 1);
     assert.deepEqual(s.game.seats.map((seat) => seat.name), ['Benni']);
@@ -376,7 +409,7 @@ describe('Spielleitung', () => {
     assert.equal((await ben.waitFor((s) => s.game.seats.length === 2)).hostId, host.pub);
     const denied = { ok: false, error: 'Das kann nur die Spielleitung.' };
     assert.deepEqual(await ben.emit('game:start'), denied);
-    assert.deepEqual(await ben.emit('game:shuffle'), denied);
+    assert.deepEqual(await ben.emit('game:order', { fixed: true }), denied);
     assert.deepEqual(await ben.emit('game:addBot'), denied);
     // Eigene Plätze darf jede/r verwalten, fremde nicht
     const seats = ben.state!.game.seats;
@@ -407,7 +440,7 @@ describe('Spielleitung', () => {
     const seen = ben.states.length;
     assert.deepEqual(await ben.emit('room:join', { code, name: 'Ben' }), { ok: false, error: 'Die Spielleitung hat dich aus diesem Raum entfernt.' });
     assert.equal((await ben.emit('game:addSeat', { name: 'X' })).ok, false);
-    await host.emit('game:shuffle');
+    await host.emit('game:order', { fixed: true });
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(ben.states.length, seen);
   });
@@ -419,7 +452,7 @@ describe('Spielleitung', () => {
     // Offline: niemand sitzt fest
     host.close();
     await ben.waitFor((s) => s.players.some((p) => p.id === host.pub && !p.connected), 'Anna offline');
-    assert.deepEqual(await ben.emit('game:shuffle'), { ok: true });
+    assert.deepEqual(await ben.emit('game:order', { fixed: true }), { ok: true });
     // Verlassen: Leitung geht an das nächste Gerät
     ben.socket.emit('room:leave');
     const s = await carla.waitFor((st) => st.players.length === 2, 'Ben weg');
@@ -427,7 +460,7 @@ describe('Spielleitung', () => {
     const anna = await new Device(host.id).ready();
     await anna.emit('room:join', { code: s.code, name: 'Anna' });
     await carla.waitFor((st) => st.players.every((p) => p.connected));
-    assert.deepEqual(await carla.emit('game:shuffle'), { ok: false, error: 'Das kann nur die Spielleitung.' });
+    assert.deepEqual(await carla.emit('game:order', { fixed: true }), { ok: false, error: 'Das kann nur die Spielleitung.' });
     anna.socket.emit('room:leave');
     assert.equal((await carla.waitFor((st) => st.players.length === 1)).hostId, carla.pub);
     assert.deepEqual(await carla.emit('game:start'), { ok: true });
@@ -697,7 +730,7 @@ describe('Spielzüge', () => {
 
 describe('Spielarten', () => {
   // Eigener Server mit echtem Zufall und schnellem Computer – der Computer würfelt selbst.
-  const fast = createGameServer({ botDelayMs: 5 });
+  const fast = createGameServer({ botDelayMs: 5, seatOrder: (_min, max) => max - 1 });
   let fastUrl = '';
   before(async () => {
     await new Promise<void>((resolve) => fast.httpServer.listen(0, '127.0.0.1', resolve));
@@ -777,7 +810,7 @@ describe('Spielarten', () => {
     const d = await new Device(`langsam-${++counter}-test`, `http://127.0.0.1:${(slow.httpServer.address() as AddressInfo).port}`).ready();
     await d.emit('room:create', { game: 'wuerfel', mode: 'solo', name: 'Tobi' });
     const s = await d.waitFor((st) => st.game.seats.length === 2);
-    await d.emit('game:shuffle'); // Würfelquelle liefert hier echten Zufall – Reihenfolge erzwingen:
+    await d.emit('game:order', { fixed: true }); // sonst wird beim Start ausgelost – Reihenfolge erzwingen:
     await d.emit('game:removeSeat', { seatId: s.game.seats[0].id });
     await d.emit('game:addSeat', { name: 'Tobi' });
     await d.waitFor((st) => st.game.seats[0]?.bot === true && st.game.seats.length === 2);
@@ -818,7 +851,7 @@ describe('Spielarten', () => {
   });
 
   test('Computer pausiert, solange niemand verbunden ist, und macht danach weiter', async () => {
-    const paced = createGameServer({ botDelayMs: 150 });
+    const paced = createGameServer({ botDelayMs: 150, seatOrder: (_min, max) => max - 1 });
     await new Promise<void>((resolve) => paced.httpServer.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${(paced.httpServer.address() as AddressInfo).port}`;
     const d = await new Device(`pause-${++counter}-test`, base).ready();

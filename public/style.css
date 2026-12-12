@@ -341,6 +341,30 @@ html.fold body[data-view="play"] .dialog {
 html.fold .away-veil { padding-top: calc(var(--fold-b-start) + var(--fold-gap)); padding-bottom: 12px; }
 #fold-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
 
+/* ---- Reihenfolge: Wahl in der Einrichtung, Anzeige beim Start ------------------------------- */
+.lobby-order { display: grid; gap: 8px; }
+.lobby-order .hint { margin: 0; }
+.seat-move { display: flex; }
+.seat-move .icon-btn { width: 34px; font-size: .8rem; }
+.seat-move .icon-btn:disabled { opacity: .3; }
+/* liegt über dem Spiel, lässt aber alles daneben bedienbar – verschwindet von selbst oder beim Antippen */
+.order-veil { position: fixed; inset: 0; z-index: 14; display: grid; place-items: center; padding: 18px; pointer-events: none; }
+.order-veil[hidden], body:not([data-view="play"]) .order-veil { display: none; }
+.order-card {
+  pointer-events: auto; display: grid; gap: 10px; min-width: min(100%, 250px); max-width: min(100%, 360px); padding: 18px 22px;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  border-radius: 22px; background: var(--panel-solid, #1b2029); border: 1px solid var(--panel-border);
+  box-shadow: 0 24px 60px -18px #000, 0 0 0 100vmax rgba(8, 11, 16, .45);
+  animation: order-in .3s ease both, order-out .35s ease 3.45s both;
+}
+.order-title { font-weight: 800; font-size: 1.1rem; text-align: center; }
+.order-card ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.order-card li { display: flex; align-items: center; gap: 10px; min-width: 0; animation: order-in .3s ease both; animation-delay: calc(var(--i) * 90ms + 120ms); }
+.order-no { width: 1.6em; color: var(--muted); font-weight: 800; text-align: right; }
+.order-name { font-weight: 700; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes order-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes order-out { to { opacity: 0; transform: translateY(-8px); } }
+
 /* ---- Neue Version: Hinweis oben, wegklickbar ------------------------------------------------ */
 /* Wartebildschirm: Die Person, die dran ist, ist nicht verbunden – unter der Kopfzeile, damit Regeln und Verlassen erreichbar bleiben */
 .away-veil {
@@ -507,6 +531,9 @@ body.syncing[data-view="lobby"] .sync-veil {
 .podium .pdetail { color: var(--muted); font-size: .8rem; }
 .podium b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .finish .dialog-actions { justify-content: center; }
+.finish-back { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; box-shadow: 0 12px 30px -10px #000; }
+.finish-back[hidden], body:not([data-view="play"]) .finish-back { display: none; }
+.finish-leave { display: flex; width: 100%; margin-top: 10px; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

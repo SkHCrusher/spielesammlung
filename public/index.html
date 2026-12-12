@@ -141,7 +141,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4v4M9 13h.01M15 13h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           Computer dazu
         </button>
-        <button class="btn ghost" id="shuffle" type="button">Reihenfolge auslosen</button>
+      </div>
+      <div class="panel lobby-order" id="lobby-order" hidden>
+        <div class="setting">
+          <span class="setting-label">Reihenfolge</span>
+          <div class="segmented" role="group" aria-label="Reihenfolge">
+            <button type="button" data-order="0">Zufällig</button>
+            <button type="button" data-order="1">Fest</button>
+          </div>
+        </div>
+        <p class="hint" id="order-hint"></p>
       </div>
       <button class="btn primary big start" id="start" type="button">Spiel starten</button>
       <p class="hint center" id="lobby-hint"></p>
@@ -152,6 +161,13 @@
 
     <p id="status" class="status"></p>
   </main>
+
+  <div class="order-veil" id="order-veil" role="status" hidden>
+    <button class="order-card" id="order-card" type="button" aria-label="Reihenfolge – antippen schließt">
+      <span class="order-title" id="order-title"></span>
+      <ol id="order-list"></ol>
+    </button>
+  </div>
 
   <div class="away-veil" id="away-veil" role="alert" hidden>
     <div class="away-card">
@@ -233,6 +249,9 @@
     </form>
   </dialog>
 
+  <!-- Nach „Ergebnis ansehen“: von hier geht es zurück zur Siegerehrung -->
+  <button class="btn primary finish-back" id="finish-back" type="button" hidden>Zur Siegerehrung</button>
+
   <dialog id="finish-dialog" class="dialog" tabindex="-1">
     <div class="finish">
       <p class="eyebrow">Spiel beendet</p>
@@ -243,6 +262,7 @@
         <button class="btn ghost" id="view-result" type="button">Ergebnis ansehen</button>
         <button class="btn primary" id="play-again" type="button">Nochmal spielen</button>
       </div>
+      <button class="btn ghost finish-leave" id="finish-leave" type="button">Zurück zum Regal</button>
     </div>
   </dialog>
 

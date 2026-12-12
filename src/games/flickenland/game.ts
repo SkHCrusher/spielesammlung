@@ -28,15 +28,15 @@ export const REACH = 30;
  */
 export const DECK: readonly (readonly [code: string, count: number])[] = [
   // Ödland und Ruinen
-  ['0000', 2], ['0000K', 3], ['2000K', 2],
+  ['0000', 2], ['0000K', 4], ['2000K', 2],
   // Pfade: Ende, gerade, Bogen, Kreuzungen
-  ['2000', 3], ['0202', 8], ['2200', 9], ['2220', 4], ['2222', 2],
+  ['2000', 1], ['0202', 8], ['2200', 8], ['2220', 4], ['2222', 1],
   // Stadt an einer Kante – allein, am Pfad, am Bogen, an der Kreuzung
-  ['1000', 6], ['1020', 3], ['1202', 5], ['1220', 4], ['1022', 4], ['1222', 3],
+  ['1000', 7], ['1020', 3], ['1202', 4], ['1220', 3], ['1022', 3], ['1222', 3],
   // Stadt über zwei Kanten: quer durch, über Eck (auch mit Pfad)
-  ['1010', 2], ['1100', 2], ['1100T', 1], ['1122', 4],
-  // Große Stadtstücke – bewusst selten
-  ['1110', 2], ['1110T', 1], ['1112T', 1], ['1111T', 1],
+  ['1010', 3], ['1100', 4], ['1100T', 1], ['1122', 4],
+  // Große Stadtstücke – eher selten
+  ['1110', 3], ['1110T', 1], ['1112', 1], ['1112T', 1], ['1111T', 1],
 ];
 /** Alle Plättchen des Satzes einzeln. */
 export const deckCodes = (): string[] => DECK.flatMap(([code, count]) => Array<string>(count).fill(code));
