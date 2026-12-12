@@ -355,12 +355,11 @@ describe('Reihenfolge', () => {
     assert.deepEqual(await names(), ['Ben', 'Anna', 'Carla']);
     assert.equal(await page.getByRole('button', { name: 'Ben nach vorn' }).isDisabled(), true);
     await startGame(page);
-    // Beim Start steht für alle da, wer wann dran ist – verschwindet von selbst oder beim Antippen
+    // Beim Start steht für alle da, wer wann dran ist – ohne das Spiel aufzuhalten
     await page.locator('#order-veil:not([hidden])').waitFor();
     assert.equal(await page.textContent('#order-title'), 'Reihenfolge');
     assert.deepEqual(await page.locator('#order-list .order-name').allTextContents(), ['Ben', 'Anna', 'Carla']);
-    await page.click('#order-card');
-    assert.equal(await page.locator('#order-veil').isVisible(), false);
+    await page.click('#roll');
     assert.deepEqual(page.errors, []);
   });
 

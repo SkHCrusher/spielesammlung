@@ -872,7 +872,6 @@ window.Sammlung = (() => {
       const button = e.target.closest('[data-order]');
       if (button && !button.disabled) app.emit('game:order', { fixed: button.dataset.order === '1' });
     });
-    $('order-card').addEventListener('click', hideOrder);
     $('start').addEventListener('click', () => app.emit('game:start'));
     $('lobby-settings').addEventListener('click', (e) => {
       const button = e.target.closest('[data-setting]');

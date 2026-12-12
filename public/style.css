@@ -347,14 +347,13 @@ html.fold .away-veil { padding-top: calc(var(--fold-b-start) + var(--fold-gap));
 .seat-move { display: flex; }
 .seat-move .icon-btn { width: 34px; font-size: .8rem; }
 .seat-move .icon-btn:disabled { opacity: .3; }
-/* liegt über dem Spiel, lässt aber alles daneben bedienbar – verschwindet von selbst oder beim Antippen */
+/* liegt kurz über dem Spiel und verschwindet von selbst; fängt keine Berührung ab – es kann sofort losgehen */
 .order-veil { position: fixed; inset: 0; z-index: 14; display: grid; place-items: center; padding: 18px; pointer-events: none; }
 .order-veil[hidden], body:not([data-view="play"]) .order-veil { display: none; }
 .order-card {
-  pointer-events: auto; display: grid; gap: 10px; min-width: min(100%, 250px); max-width: min(100%, 360px); padding: 18px 22px;
-  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  display: grid; gap: 10px; min-width: min(100%, 250px); max-width: min(100%, 360px); padding: 18px 22px;
   border-radius: 22px; background: var(--panel-solid, #1b2029); border: 1px solid var(--panel-border);
-  box-shadow: 0 24px 60px -18px #000, 0 0 0 100vmax rgba(8, 11, 16, .45);
+  box-shadow: 0 24px 60px -18px #000, 0 0 0 100vmax rgba(8, 11, 16, .3);
   animation: order-in .3s ease both, order-out .35s ease 3.45s both;
 }
 .order-title { font-weight: 800; font-size: 1.1rem; text-align: center; }

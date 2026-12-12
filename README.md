@@ -20,7 +20,7 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
   auf dem Knick. Schaltet sich ein, wenn der Browser den Knick meldet (Device Posture / Viewport Segments),
   wenn das Gerät nach einem aufgeklappten Faltgerät aussieht (hochkant, fast quadratisch, schmaler als ein Tablet),
   sonst über den Knopf in der Kopfzeile. Spiele teilen ihren Tisch dafür in `.fold-a` und `.fold-b`.
-- Reihenfolge: Wird bei jedem Start neu ausgelost (Vorgabe) und beim Start allen kurz gezeigt. Wer am Tisch in
+- Reihenfolge: Wird bei jedem Start neu ausgelost (Vorgabe) und beim Start allen kurz gezeigt (ohne das Spiel aufzuhalten). Wer am Tisch in
   fester Reihenfolge sitzt, stellt in der Einrichtung auf „Fest“ und ordnet die Liste mit den Pfeilen.
 - Siegerehrung: „Nochmal spielen“, „Ergebnis ansehen“ (von dort führt „Zur Siegerehrung“ zurück) und
   „Zurück zum Regal“.
