@@ -32,6 +32,8 @@ export interface GameServerOptions {
 }
 
 /** Baut HTTP-Server, Socket.IO und Lobby auf – ohne zu lauschen (praktisch für Tests). */
+const OUTDATED = 'Es gibt eine neue Version – bitte aktualisiere die Seite, um weiterzuspielen.';
+
 export function createGameServer(options: GameServerOptions = {}) {
   const build = options.build ?? process.env.SOURCE_COMMIT ?? String(Date.now());
   const app = express();
@@ -154,6 +156,9 @@ export function createGameServer(options: GameServerOptions = {}) {
     const clientId = sanitizeClientId(socket.handshake.auth?.clientId);
     if (!clientId) return next(new Error('Ungültige Geräte-ID'));
     socket.data.clientId = clientId;
+    // Mit welcher Version die Seite geladen wurde (beim ersten Verbinden noch unbekannt = frisch geladen)
+    const loaded = socket.handshake.auth?.build;
+    socket.data.build = typeof loaded === 'string' && loaded ? loaded.slice(0, 80) : build;
     next();
   });
 
@@ -174,6 +179,11 @@ export function createGameServer(options: GameServerOptions = {}) {
     if (typeof resume === 'string' && resume) client.handle('room:join', { code: resume, resume: true }, () => {});
     socket.onAny((event: string, ...args: unknown[]) => {
       const ack = typeof args.at(-1) === 'function' ? args.pop() : undefined;
+      // Seite älter als der Server: Sie kennt womöglich andere Regeln – erst aktualisieren, dann weiterspielen
+      if (event.startsWith('game:') && socket.data.build !== build) {
+        if (typeof ack === 'function') ack({ ok: false, error: OUTDATED, outdated: true });
+        return;
+      }
       client.handle(event, args[0], ack);
     });
     // Uhrenabgleich: Clients messen damit den Abstand ihrer Uhr zur Serverzeit (z. B. damit der

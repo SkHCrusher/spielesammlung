@@ -450,6 +450,7 @@ window.Sammlung = (() => {
     app.roomCode = null;
     app.room = null;
     renderAway(null);
+    renderOutdated();
     finishDismissed = false;
     store.remove('letzter-raum');
     store.remove('letzter-raum-art');
@@ -494,6 +495,55 @@ window.Sammlung = (() => {
     if (veil.hidden) awayTimer = setTimeout(() => { if (awayKey) veil.hidden = false; }, 1500);
   }
 
+  // ---- Klappmodus: Gerät in der Mitte geknickt – oben steht das Spielfeld, unten liegt die Bedienung ----
+  // Automatisch, wenn der Browser den Knick meldet (Viewport Segments / Device Posture); sonst von Hand
+  // über den Knopf in der Kopfzeile. Die Wahl von Hand gilt, bis sich die Haltung des Geräts ändert.
+  const FOLD_SEGMENTS = '(vertical-viewport-segments: 2)';
+  const FOLD_POSTURE = '(device-posture: folded) and (orientation: portrait)';
+  /** Groß und hochkant genug, dass zwei Hälften Sinn ergeben – dann gibt es den Knopf auch ohne Meldung des Browsers. */
+  const FOLD_ROOMY = '(min-width: 560px) and (min-height: 700px) and (orientation: portrait) and (pointer: coarse)';
+  const foldAuto = () => matchMedia(FOLD_SEGMENTS).matches || matchMedia(FOLD_POSTURE).matches;
+  function applyFold() {
+    const auto = foldAuto();
+    const choice = store.get('fold');
+    const on = choice === 'on' || (choice !== 'off' && auto);
+    document.documentElement.classList.toggle('fold', on);
+    const button = $('fold-toggle');
+    button.hidden = !(auto || on || matchMedia(FOLD_ROOMY).matches);
+    button.setAttribute('aria-pressed', String(on));
+    document.documentElement.style.setProperty('--fold-head', `${Math.ceil(document.querySelector('.topbar').getBoundingClientRect().height)}px`);
+    // Meldet der Browser zwei Bildschirmteile übereinander, gelten deren Ränder – sonst die Mitte
+    const parts = (window.viewport ?? window.visualViewport)?.segments;
+    const split = parts?.length === 2 && parts[1].top >= parts[0].bottom - 1 && parts[1].top > 0;
+    for (const [name, value] of [['--fold-a-end', split ? parts[0].bottom : null], ['--fold-b-start', split ? parts[1].top : null]]) {
+      if (value === null) document.documentElement.style.removeProperty(name);
+      else document.documentElement.style.setProperty(name, `${Math.round(value)}px`);
+    }
+    // Unten ist Platz: Karten, Würfel und Knöpfe werden größer, je mehr die Hälfte hergibt
+    const scale = Math.max(1, Math.min(1.6, window.innerWidth / 520, (window.innerHeight / 2) / 370));
+    document.documentElement.style.setProperty('--fold-scale', scale.toFixed(3));
+    // Spiele, die ihre Größe selbst ausrechnen (Automat, Schiffe), messen neu
+    if (document.documentElement.dataset.fold !== String(on)) {
+      document.documentElement.dataset.fold = String(on);
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+  }
+  function bindFold() {
+    $('fold-toggle').addEventListener('click', () => {
+      const on = document.documentElement.classList.contains('fold');
+      store.set('fold', on ? 'off' : 'on');
+      applyFold();
+    });
+    for (const query of [FOLD_SEGMENTS, FOLD_POSTURE]) {
+      // Aufgeklappt oder zugeklappt: Die Haltung des Geräts schlägt eine ältere Wahl von Hand
+      matchMedia(query).addEventListener('change', () => { store.remove('fold'); applyFold(); });
+    }
+    matchMedia(FOLD_ROOMY).addEventListener('change', applyFold);
+    window.addEventListener('resize', applyFold);
+    new ResizeObserver(() => requestAnimationFrame(applyFold)).observe(document.querySelector('.topbar'));
+    applyFold();
+  }
+
   function bindAway() {
     $('away-end').addEventListener('click', () => {
       const button = $('away-end');
@@ -513,6 +563,7 @@ window.Sammlung = (() => {
     const state = app.room;
     setTheme(state.type);
     renderAway(state);
+    renderOutdated();
     const module = games[state.type];
     $('rules-dialog-body').innerHTML = module?.rules ?? '';
     if (state.game.phase === 'setup') {
@@ -890,9 +941,26 @@ window.Sammlung = (() => {
 
   /** Zeigt den Hinweis, wenn der Server eine andere Version meldet als die geladene Seite. */
   function offerUpdate(serverBuild) {
-    if (!build || !serverBuild || serverBuild === build || serverBuild === updateDismissed) return;
+    if (!build || !serverBuild || serverBuild === build) return;
+    outdated = true;
+    renderOutdated();
+    if (serverBuild === updateDismissed || app.roomCode) return;
     $('update-bar').dataset.build = serverBuild;
     $('update-bar').hidden = false;
+  }
+
+  /**
+   * Im Raum gilt: alle auf derselben Version, sonst greifen womöglich verschiedene Regeln. Wer eine ältere
+   * Seite offen hat, kann erst nach dem Aktualisieren weiterspielen (der Server lehnt seine Züge ab) – oder geht.
+   */
+  let outdated = false;
+  function renderOutdated() {
+    const block = outdated && !!app.roomCode;
+    $('update-veil').hidden = !block;
+    if (block) {
+      $('update-bar').hidden = true;
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    }
   }
 
   /** Fragt den Server nach seiner Version – beim Zurückkehren in die App und ab und zu zwischendurch. */
@@ -905,11 +973,20 @@ window.Sammlung = (() => {
   }
 
   function bindUpdate() {
-    $('update-now').addEventListener('click', () => {
+    const reload = () => {
       // Erst trennen: Antworten, die jetzt noch eintreffen, sollen den gemerkten Raum nicht anfassen –
       // nach dem Neuladen geht es geordnet zurück (oder zum gespeicherten Stand).
       socket?.disconnect();
       location.reload();
+    };
+    $('update-now').addEventListener('click', reload);
+    $('update-veil-now').addEventListener('click', reload);
+    $('update-veil-leave').addEventListener('click', () => {
+      // Raum verlassen und das Regal gleich in der neuen Version laden
+      socket?.emit('room:leave');
+      leftRoom();
+      socket?.disconnect();
+      location.href = '/';
     });
     $('update-later').addEventListener('click', () => {
       updateDismissed = $('update-bar').dataset.build;
@@ -923,11 +1000,12 @@ window.Sammlung = (() => {
   function connect() {
     bindUpdate();
     bindAway();
+    bindFold();
     // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
     // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
     // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.
     const secret = getClientId();
-    socket = io({ auth: (cb) => cb({ clientId: secret, room: resumeCode() }) });
+    socket = io({ auth: (cb) => cb({ clientId: secret, room: resumeCode(), build: build ?? undefined }) });
 
     socket.on('app:hello', (hello) => {
       // Neue Version auf dem Server → Hinweis mit „Aktualisieren“ (kein Neuladen ohne Zutun).

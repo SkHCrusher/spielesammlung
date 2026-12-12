@@ -412,3 +412,6 @@
   .btn.roll { min-width: 0; padding: 12px 22px; }
   .table-hint { font-size: .84rem; }
 }
+
+/* Klappmodus: Würfeltisch und Namensleiste passen zusammen in die untere Hälfte */
+html.fold .table-wrap.fold-b > * { zoom: calc(var(--fold-scale, 1) * .88); }

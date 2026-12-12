@@ -268,3 +268,35 @@ main:has(> #play > .sv-layout.battle), main:has(> #play > .sv-layout.pair) { pad
   .sv-layout.pair .sv-seas { grid-template-columns: repeat(2, auto); justify-content: center; align-items: start; gap: 14px; }
   .sv-layout.pair .sv-sea { width: min(calc((100vw - 60px) / 2), 420px, calc(var(--frei) - 3.4em - 14px - var(--kopf))); }
 }
+
+/* ---- Klappmodus: oben Lage und eigenes Meer, unten das Zielfeld (dort wird getippt) ---------------------- */
+html.fold .sv-layout {
+  position: fixed; inset: var(--fold-head, 52px) 0 0; z-index: 1; max-width: none; margin: 0; gap: 0 12px;
+  padding: 0 max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: none;
+  grid-template-rows: var(--fold-a-h) calc(2 * var(--fold-gap)) minmax(0, 1fr) auto;
+  justify-items: center; align-items: center; --kopf: 46px;
+}
+html.fold .sv-layout .sv-status { grid-area: 1 / 1; min-height: 0; margin: 0; }
+html.fold .sv-layout .sv-seas { grid-area: 3 / 1; min-width: 0; }
+html.fold .sv-layout .sv-controls { grid-area: 4 / 1; padding-top: 10px; width: 100%; }
+html.fold .sv-layout .sv-pass { grid-area: 3 / 1; }
+/* Aufstellen: das Meer liegt unten, damit man die Schiffe bequem zieht */
+html.fold .sv-layout .sv-sea.placing { max-width: none; width: min(100vw - 24px, var(--fold-b-h) - 80px - var(--kopf)); }
+/* Schlacht: Lage links, eigenes Meer rechts – darunter groß das Zielfeld */
+html.fold .sv-layout.battle { grid-template-columns: minmax(0, 1fr) auto; }
+html.fold .sv-layout.battle .sv-seas { display: contents; }
+html.fold .sv-layout.battle .sv-status { grid-area: 1 / 1; }
+html.fold .sv-layout.battle .sv-sea.small {
+  grid-area: 1 / 2; max-width: none; width: min(56vw, var(--fold-a-h) - 20px - var(--kopf));
+  padding: 8px; border-radius: 18px; box-shadow: inset 0 0 0 5px var(--theme-rim);
+}
+html.fold .sv-layout.battle .sv-sea.small .sv-sea-name { font-size: .9rem; }
+html.fold .sv-layout.battle .sv-sea.big { grid-area: 3 / 1 / 4 / 3; max-width: none; width: min(100vw - 24px, 560px, var(--fold-b-h) - 30px - var(--kopf)); }
+html.fold .sv-layout.battle .sv-controls { grid-column: 1 / 3; }
+/* Spielende und Zuschauer: ein Meer je Hälfte */
+html.fold .sv-layout.pair .sv-seas { display: contents; }
+html.fold .sv-layout.pair .sv-status { align-self: start; margin-top: 10px; }
+html.fold .sv-layout.pair .sv-sea { max-width: none; width: min(100vw - 24px, var(--fold-b-h) - 30px - var(--kopf), var(--fold-a-h) - 4.6em - var(--kopf)); }
+html.fold .sv-layout.pair .sv-sea:first-child { grid-area: 1 / 1; align-self: end; margin-bottom: 8px; }
+html.fold .sv-layout.pair .sv-sea:last-child { grid-area: 3 / 1; }

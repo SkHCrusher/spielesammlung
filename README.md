@@ -11,8 +11,14 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 - Räume: 4-stelliger Code, Einladung per Link `/<spiel>?raum=CODE`, max. 8 Geräte. Räume „gegen den
   Computer“ und „an einem Gerät“ nehmen keine fremden Geräte auf.
 - Computer-Gegner zieht der Server Schritt für Schritt (sichtbar für alle); er pausiert, solange niemand verbunden ist.
-- Nach einem Update lädt der Client automatisch neu (Server meldet seine Version mit `app:hello`,
-  statische Dateien werden mit `Cache-Control: no-cache` ausgeliefert).
+- Nach einem Update meldet der Server seine Version (`app:hello`, `/api/version`): Im Regal erscheint ein
+  Hinweis „Neue Version da“. Im Raum wird das Weiterspielen gesperrt, bis die Seite aktualisiert ist (oder man
+  geht zurück zum Regal) – der Server lehnt Züge einer veralteten Seite ab, damit für alle dieselben Regeln gelten.
+- Ist die Person, die dran ist, nicht verbunden, spielt niemand für sie: Alle sehen einen Wartebildschirm und
+  können die Partie gemeinsam beenden.
+- Klappmodus (Gerät in der Mitte geknickt): oben Spielfeld und Stand, unten Karten, Würfel und Knöpfe, nichts
+  auf dem Knick. Schaltet sich ein, wenn der Browser den Knick meldet (Device Posture / Viewport Segments),
+  sonst über den Knopf in der Kopfzeile. Spiele teilen ihren Tisch dafür in `.fold-a` und `.fold-b`.
 - Geräte werden über eine feste ID (localStorage) erkannt: Wer kurz die Verbindung verliert oder neu lädt,
   kommt automatisch an seinen Platz zurück. Leere Räume werden nach 2 Stunden aufgeräumt.
 
@@ -151,13 +157,13 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 
 - **Karten:** vier Farben (Sonne, Mond, Stern, Blatt) mit den Werten 1 bis 13; die 13 ist die höchste.
 - **Runden:** in Runde 1 eine Karte je Person, jede Runde eine mehr – bis der ganze Stapel verteilt ist
-  (zu viert 14 Runden, ohne Sonderkarten 13; wahlweise kurz mit 5 oder 8 Runden). Nach dem Austeilen
+  (zu viert 15 Runden, ohne Sonderkarten 13; wahlweise kurz mit 5 oder 8 Runden). Nach dem Austeilen
   wird eine Karte aufgedeckt – ihre Farbe ist Trumpf. Bleibt keine übrig, gibt es keinen Trumpf.
 - **Ansage:** reihum sagt jede Person, wie viele Stiche sie macht. Einstellbar: frei, „gehen nie auf“ (die letzte
   Ansage darf die Summe nicht genau auf die Stichzahl bringen) oder „gehen auf“ (für die letzte bleibt nur der Rest).
 - **Ausspielen:** Farbe bedienen ist Pflicht; wer nicht kann, legt beliebig. Höchster Trumpf sticht, sonst die
   höchste Karte der angespielten Farbe. Wer sticht, spielt aus.
-- **Sonderkarten** (in der Lobby abschaltbar, je drei): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
+- **Sonderkarten** (in der Lobby abschaltbar, je vier): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
   sticht nie. Beide dürfen jederzeit gelegt werden. Von mehreren Kometen gewinnt der erste; liegen nur Nebel, ebenfalls
   der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe, nach einem Kometen legen alle frei.
   Als Trumpf aufgedeckt: Nebel = nächste Karte; beim Kometen wählt, wer gibt, die Trumpffarbe (einstellbar: ohne Trumpf).

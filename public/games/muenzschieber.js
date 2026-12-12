@@ -21,14 +21,18 @@
 
   const TEMPLATE = `
     <div class="ms-layout" id="ms-layout">
-      <div class="ms-players" id="ms-players"></div>
-      <div class="ms-cabinet" id="ms-cabinet">
-        <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
-        <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
-        <div class="ms-fxs" id="ms-fxs" aria-hidden="true"></div>
+      <div class="fold-a">
+        <div class="ms-players" id="ms-players"></div>
+        <div class="ms-cabinet" id="ms-cabinet">
+          <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
+          <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
+          <div class="ms-fxs" id="ms-fxs" aria-hidden="true"></div>
+        </div>
       </div>
-      <div class="ms-controls" id="ms-controls"></div>
-      <p class="ms-foot" id="ms-foot"></p>
+      <div class="fold-b">
+        <div class="ms-controls" id="ms-controls"></div>
+        <p class="ms-foot" id="ms-foot"></p>
+      </div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
@@ -95,7 +99,14 @@
     const ratio = (b.edge + TRAY) / b.width;
     let w;
     let h;
-    if (matchMedia(LANDSCAPE).matches) {
+    const half = cabinet.parentElement;
+    if (document.documentElement.classList.contains('fold') && half.clientHeight > 0) {
+      // Klappmodus: Der Automat passt samt Namensleiste in die obere Hälfte
+      w = Math.min(560, half.clientWidth - 24) - 2 * pad;
+      h = w * ratio;
+      const maxH = Math.max(140, half.clientHeight - 20 - $('ms-players').offsetHeight - 10 - 2 * pad);
+      if (h > maxH) { h = maxH; w = h / ratio; }
+    } else if (matchMedia(LANDSCAPE).matches) {
       // Quer: die Höhe bestimmt die Größe, der Automat steht links
       h = Math.max(120, cabinet.clientHeight - 2 * pad);
       w = h / ratio;
@@ -877,7 +888,8 @@
     canvas.addEventListener('pointerdown', (e) => { dragging = true; setAim(e.clientX); });
     canvas.addEventListener('pointermove', (e) => { if (dragging) setAim(e.clientX); });
     window.addEventListener('pointerup', () => { dragging = false; });
-    new ResizeObserver(() => resize()).observe($('ms-cabinet'));
+    // Im nächsten Bild messen: Die neue Größe des Automaten ändert seinen Rahmen – sonst meldet Safari eine Schleife
+    new ResizeObserver(() => requestAnimationFrame(() => resize())).observe($('ms-cabinet'));
     root.addEventListener('click', (e) => {
       const target = e.target.closest('button');
       if (!target || target.disabled) return;

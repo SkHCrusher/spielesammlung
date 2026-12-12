@@ -38,7 +38,7 @@
 
   const TEMPLATE = `
     <div class="game-layout">
-      <div class="table-wrap">
+      <div class="table-wrap fold-b fold-own">
         <div class="felt" id="felt">
           <div class="turn-banner" id="turn-banner"></div>
           <div class="dice-row" id="dice"></div>
@@ -52,7 +52,7 @@
         </div>
         <div class="players-strip" id="players-strip"></div>
       </div>
-      <div class="sheet-wrap">
+      <div class="sheet-wrap fold-a fold-own">
         <div class="sheet" id="sheet"></div>
         <p class="sheet-hint">Tippe auf einen Feldnamen für eine Erklärung.</p>
         <details class="history" id="history">

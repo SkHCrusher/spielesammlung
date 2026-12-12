@@ -137,3 +137,15 @@
   .if-players { grid-template-columns: 1fr; }
   .if-panel { grid-template-columns: 1fr; justify-items: start; }
 }
+
+/* Klappmodus: Die Insel füllt die obere Hälfte, die Leiste steht daneben (schmal: darüber) */
+html.fold .if-layout .fold-a { flex-direction: row; justify-content: center; }
+html.fold .if-layout .fold-a > * { margin: 0; }
+html.fold .if-layout .if-board { width: min(var(--fold-a-h) - 20px, 100cqw - 190px); max-width: none; }
+html.fold .if-layout .if-players { grid-template-columns: 1fr; flex: 1 1 0; max-width: 230px; min-width: 0; }
+@media (max-width: 559px) {
+  html.fold .if-layout .fold-a { flex-direction: column; }
+  html.fold .if-layout .if-players { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none; max-width: none; }
+  html.fold .if-layout .if-board { width: min(100cqw, var(--fold-a-h) - 130px); }
+}
+html.fold .if-layout .fold-b > * { zoom: calc(var(--fold-scale, 1) * 1.2); }
