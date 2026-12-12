@@ -144,7 +144,10 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
   Ödland 1 je zwei Plättchen.
-- Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`). Für die Partie wird daraus ein Stapel
+- Die Schlusswertung wird Posten für Posten gezählt (Pfade, Städte, Ruinen, zuletzt Ödland); die Siegerehrung
+  zeigt je Person, woher die Punkte kommen (`parts`).
+- Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`) – viele Pfade und kleine Stadtstücke, große
+  Stadtstücke sind selten. Für die Partie wird daraus ein Stapel
   gemischt – eines für den Start und je Person 8, 12, 16, 20 oder 24 (Vorgabe 16); reicht ein Satz nicht,
   kommt ein weiterer dazu. Die Anzeige nennt, wie viele Plättchen noch kommen und wie viele davon
   Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.

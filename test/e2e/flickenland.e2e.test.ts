@@ -238,8 +238,14 @@ describe('Rostland im Browser', () => {
       await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 4);
     }
     // Schlusswertung: Ödland aus neun Plättchen → 4 Punkte, zusammen 8
+    // … gezählt wird Posten für Posten: erst danach steht der Endstand da und die Siegerehrung erscheint
+    await page.waitForFunction(() => /Schlusswertung 1\/1: .*\+4 \(Ödland\)/.test(document.querySelector('#fl-status')?.textContent ?? ''));
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet aufs Zählen');
     await page.locator('#finish-dialog[open]').waitFor();
     assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
+    assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
+    // Aufteilung: woher die Punkte kommen
+    assert.match(await page.textContent('#podium .pdetail') ?? '', /Ödland 4/);
     assert.deepEqual(page.errors, []);
   });
 
