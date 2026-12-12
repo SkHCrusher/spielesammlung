@@ -72,10 +72,13 @@ function dealUnknown(table: BotTable, random: () => number): Card[][] {
   throw new Error('Karten lassen sich nicht verteilen');
 }
 
+/** So oft legt ein anderer Platz in der Probe irgendeine erlaubte Karte – Menschen spielen nicht nach Faustregel. */
+const WILD = 0.15;
+
 /** Spielt eine Verteilung mit der Faustregel zu Ende; liefert die Stiche je Platz. */
 function playOut(
   hands: Card[][], trickIn: readonly { seat: number; card: Card }[], turnIn: number, tricksIn: readonly number[],
-  targets: readonly number[], trump: Suit | null,
+  targets: readonly number[], trump: Suit | null, me = -1, random: () => number = () => 1,
 ): number[] {
   const seats = hands.length;
   const tricks = [...tricksIn];
@@ -90,7 +93,12 @@ function playOut(
     }
     const hand = hands[turn];
     if (hand.length === 0) return tricks;
-    const card = botCard(hand, trick, trump, tricks[turn] < targets[turn], seats);
+    // Die anderen spielen nicht immer nach Lehrbuch: ab und zu legen sie in der Probe irgendeine erlaubte Karte
+    let card: Card;
+    if (turn !== me && random() < WILD) {
+      const options = playable(hand, trick);
+      card = options[Math.floor(random() * options.length)];
+    } else card = botCard(hand, trick, trump, tricks[turn] < targets[turn], seats);
     hand.splice(hand.indexOf(card), 1);
     trick.push({ seatId: String(turn), card });
     turn = (turn + 1) % seats;
@@ -117,7 +125,7 @@ export function chooseCard(table: BotTable): Card {
     for (const deal of deals) {
       const hands = deal.map((hand) => [...hand]);
       hands[table.me].splice(hands[table.me].indexOf(card), 1);
-      const tricks = playOut(hands, [...table.trick, { seat: table.me, card }], (table.me + 1) % table.seats, table.tricks, targets, table.trump);
+      const tricks = playOut(hands, [...table.trick, { seat: table.me, card }], (table.me + 1) % table.seats, table.tricks, targets, table.trump, table.me, random);
       sum += roundPoints(targets[table.me], tricks[table.me]);
     }
     // Bei Gleichstand gilt die Faustregel
@@ -146,7 +154,7 @@ export function chooseBid(table: BotTable, options: readonly number[]): number {
       const hands = deal.map((hand) => [...hand]);
       // Wer noch nicht angesagt hat, sagt in der Probe nach der Faustregel an
       const targets = table.bids.map((said, seat) => (seat === table.me ? bid : said ?? botBid(hands[seat], table.trump, table.seats)));
-      const tricks = playOut(hands, [], table.leader, table.tricks, targets, table.trump);
+      const tricks = playOut(hands, [], table.leader, table.tricks, targets, table.trump, table.me, random);
       sum += roundPoints(bid, tricks[table.me]);
     }
     const score = sum / runs - Math.abs(bid - guess) * 0.01;

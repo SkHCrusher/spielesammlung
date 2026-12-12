@@ -171,7 +171,9 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
   fliegt nach kurzer Zeit zur Person, die ihn gewonnen hat – der Tisch ist dann frei.
 - **Punkte:** genau getroffen 20 + 10 je Stich, sonst 10 Abzug je Stich daneben.
 - Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen.
-
+- **Computer-Gegner** rechnen durch statt zu schätzen: Sie merken sich gespielte Karten und wer eine Farbe nicht
+  mehr bedient hat, verteilen die übrigen Karten viele Male zufällig und wählen Ansage und Karte mit dem besten
+  Schnitt (`src/games/stichelei/bot.ts`). In fremde Hände schauen sie nicht.
 
 ### Inselflucht
 Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Schildkröten je
