@@ -511,7 +511,9 @@ window.Sammlung = (() => {
   function applyFold() {
     const auto = foldAuto();
     const choice = store.get('fold');
-    const on = choice === 'on' || (choice !== 'off' && auto);
+    // Von Hand eingeschaltet gilt nur dort, wo zwei Hälften Platz haben – auf dem kleinen Bildschirm bleibt alles wie gewohnt
+    const roomy = auto || matchMedia(FOLD_ROOMY).matches;
+    const on = (choice === 'on' && roomy) || (choice !== 'off' && auto);
     document.documentElement.classList.toggle('fold', on);
     const button = $('fold-toggle');
     button.hidden = !(auto || on || matchMedia(FOLD_ROOMY).matches);

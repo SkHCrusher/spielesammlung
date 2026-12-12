@@ -55,6 +55,12 @@ describe('Levelsprung im Browser', () => {
     await page.locator('.ls-svg').waitFor();
     assert.equal(await page.locator('.ls-cell').count(), 36);
     assert.equal(await page.locator('.ls-cell.goal').getAttribute('data-level'), '36');
+    // Der Weg ist zu erkennen: an jedem Reihenende ein Pfeil nach oben, dazwischen Pfeile in Laufrichtung
+    assert.equal(await page.locator('.ls-turn').count(), 5);
+    assert.equal(await page.locator('.ls-way').count(), 30);
+    // Auf dem Handy bekommt das Brett die ganze Breite
+    const board = (await page.locator('.ls-svg').boundingBox())!;
+    assert.ok(board.width >= 340, `Brett ${board.width}px breit`);
     await page.click('#open-rules');
     const rules = await page.textContent('#rules-dialog-body') ?? '';
     for (const word of ['Boost', 'Glitch', 'Schild', 'Blitz', 'Sechs']) assert.match(rules, new RegExp(word));
