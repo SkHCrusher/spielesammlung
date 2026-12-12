@@ -34,6 +34,8 @@
 
   // ---- Insel: alle Maße im Raster 400 × 400 -------------------------------------------------------
   const TRACK = 40;
+  /** Letzter Platz auf dem Steg. */
+  const LAST = TRACK + 3;
   const C = 200;
   const rad = (deg) => (deg * Math.PI) / 180;
   const polar = (r, deg) => [C + r * Math.cos(rad(deg)), C + r * Math.sin(rad(deg))];
@@ -241,6 +243,25 @@
     }).join('');
   }
 
+  /** Wohin die Figur als Nächstes läuft: aus dem Lager zum Startfeld, am Ende des Stegs zum Floß. */
+  function ahead(slot, pos, piece) {
+    if (pos < 0) return spot(slot, 0, piece);
+    return pos >= LAST ? [C, C] : spot(slot, pos + 1, piece);
+  }
+
+  /** Stellt die Figur auf ihren Platz und dreht sie in Laufrichtung (auf dem kürzesten Weg). */
+  function stand(el, slot, pos, piece) {
+    const [x, y] = spot(slot, pos, piece);
+    const [nx, ny] = ahead(slot, pos, piece);
+    place(el, [x, y]);
+    const turn = el.querySelector('.if-turn');
+    const want = (Math.atan2(ny - y, nx - x) * 180) / Math.PI + 90;
+    const now = Number(turn.dataset.angle ?? want);
+    const angle = now + ((((want - now) % 360) + 540) % 360) - 180;
+    turn.dataset.angle = angle;
+    turn.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+  }
+
   function place(el, [x, y]) {
     el.style.transform = `translate(${x}px, ${y}px)`;
   }
@@ -257,13 +278,13 @@
         <g class="if-piece" data-seat="${seat.id}" data-piece="${piece}" style="--c:${app.seatColor(seat.id)}">
           <circle cy="-1" r="15" class="if-hit"/><circle r="12.5" class="if-glow"/>
           <ellipse cx="1.5" cy="3.5" rx="10" ry="7.5" class="if-shade"/>
-          <g class="if-fig"><g transform="translate(0 3) scale(1.15)">
+          <g class="if-fig"><g class="if-turn"><g transform="translate(0 3) scale(1.15)">
             <ellipse cx="-6.5" cy="2.5" rx="3" ry="2" class="if-skin"/><ellipse cx="6.5" cy="2.5" rx="3" ry="2" class="if-skin"/>
             <ellipse cx="-6" cy="-5" rx="2.6" ry="1.9" class="if-skin"/><ellipse cx="6" cy="-5" rx="2.6" ry="1.9" class="if-skin"/>
             <circle cy="-10.5" r="4.2" class="if-skin"/><circle cx="-1.6" cy="-11.2" r=".7" class="if-eye"/><circle cx="1.6" cy="-11.2" r=".7" class="if-eye"/>
             <ellipse cy="-1.5" rx="7.8" ry="7" class="if-body"/>
             <path d="M0-6.2l4 2.4v4.6l-4 2.4-4-2.4v-4.6Z" class="if-plate"/>
-            <path d="M0-6.2V-8.4M4-3.8l3-1.6M4 .8l3 1.6M0 3.2V5.4M-4 .8l-3 1.6M-4-3.8l-3-1.6" class="if-seam"/></g></g></g>`).join('')).join('');
+            <path d="M0-6.2V-8.4M4-3.8l3-1.6M4 .8l3 1.6M0 3.2V5.4M-4 .8l-3 1.6M-4-3.8l-3-1.6" class="if-seam"/></g></g></g></g>`).join('')).join('');
       for (const el of layer().children) el.classList.add('still');
     }
     const turn = game.currentSeatId;
@@ -285,7 +306,7 @@
       }
       el.dataset.pos = group.pieces[piece];
       if ((walking.get(`${el.dataset.seat}:${piece}`) ?? 0) > now) continue;
-      place(el, spot(group.slot, group.pieces[piece], piece));
+      stand(el, group.slot, group.pieces[piece], piece);
     }
     // Wer weiter unten steht, steht vorn (die Figuren ragen etwas über ihr Feld hinaus)
     if (![...walking.values()].some((until) => until > now)) {
@@ -309,20 +330,20 @@
     else for (let pos = move.from + 1; pos <= move.to; pos++) path.push(pos);
     const total = path.length * STEP_MS;
     walking.set(`${move.seatId}:${move.piece}`, Date.now() + total);
-    place(el, spot(group.slot, move.from, move.piece));
+    stand(el, group.slot, move.from, move.piece);
     el.classList.add('walk');
     el.parentNode.append(el); // nach oben, über die anderen
-    path.forEach((pos, i) => timers.push(setTimeout(() => place(el, spot(group.slot, pos, move.piece)), i * STEP_MS + 20)));
+    path.forEach((pos, i) => timers.push(setTimeout(() => stand(el, group.slot, pos, move.piece), i * STEP_MS + 20)));
     timers.push(setTimeout(() => el.classList.remove('walk'), total + 200));
     if (move.hit) {
       const victim = find(move.hit.seatId, move.hit.piece);
       const other = game.groups[move.hit.seatId];
       if (victim && other) {
         walking.set(`${move.hit.seatId}:${move.hit.piece}`, Date.now() + total);
-        place(victim, spot(other.slot, move.hit.from, move.hit.piece));
+        stand(victim, other.slot, move.hit.from, move.hit.piece);
         timers.push(setTimeout(() => {
           victim.classList.add('thrown');
-          place(victim, spot(other.slot, -1, move.hit.piece));
+          stand(victim, other.slot, -1, move.hit.piece);
           timers.push(setTimeout(() => victim.classList.remove('thrown'), 600));
         }, total));
       }

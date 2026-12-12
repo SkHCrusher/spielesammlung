@@ -86,7 +86,8 @@
 
 /* Figuren: gleiten von Feld zu Feld */
 .if-piece { transition: transform .13s ease-out; }
-.if-piece.still { transition: none; }
+.if-piece.still, .if-piece.still .if-turn { transition: none; }
+.if-turn { transition: transform .18s ease-out; }
 .if-piece.thrown { transition: transform .5s cubic-bezier(.3, -.35, .4, 1); }
 .if-hit { fill: transparent; }
 .if-glow { fill: none; }
