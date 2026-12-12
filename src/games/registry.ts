@@ -8,6 +8,7 @@ import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
 import { SchiffeGame } from './schiffe/game.js';
 import { InselfluchtGame } from './inselflucht/game.js';
+import { LevelsprungGame } from './levelsprung/game.js';
 import { SticheleiGame } from './stichelei/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
@@ -92,6 +93,15 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: ['solo', 'local', 'online'],
     soloBots: 3,
     create: (random) => new InselfluchtGame(random),
+  },
+  levelsprung: {
+    id: 'levelsprung',
+    title: 'Levelsprung',
+    tagline: 'Würfelt euch Level für Level nach oben: Boosts tragen hinauf, Glitches werfen zurück – wer knackt zuerst das letzte Level?',
+    players: { min: 2, max: 6 },
+    duration: '5–15 Min.',
+    modes: ['solo', 'local', 'online'],
+    create: (random) => new LevelsprungGame(random),
   },
 };
 
