@@ -236,11 +236,12 @@ eigenen Figuren und Namen (`src/games/stoerfall/game.ts`, `public/games/stoerfal
 Bluff-Würfelspiel für 2–6 (`src/games/flunkerbecher/game.ts`, `public/games/flunkerbecher.js`).
 
 - Alle würfeln verdeckt (5 oder 3 Würfel); jedes Gerät bekommt nur die eigenen Würfel (`privateViews`).
-- Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen. Überbieten heißt:
-  mehr Würfel – oder gleich viele mit höherer Augenzahl.
+- Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen. Die Ansagen wandern
+  über eine Leiste (`fieldOf`): Zahlenfelder, nach je zweien ein Joker-Feld (1, 2, J1, 3, 4, J2 …). Überbieten heißt:
+  ein Feld weiter – oder dasselbe Zahlenfeld mit höherer Augenzahl. Auf einem Joker-Feld zählen nur die Einsen.
 - Statt zu überbieten, kann man anzweifeln: Alle decken auf. Stimmt die Ansage, gibt die zweifelnde Person einen
   Würfel ab, sonst die ansagende. Wer abgibt, beginnt die nächste Runde.
-- Einsen sind Joker (abschaltbar); mit Jokern werden nur 2 bis 6 angesagt.
+- Einsen sind Joker (abschaltbar; dann hat die Leiste nur Zahlenfelder und die Eins ist eine Augenzahl wie jede andere).
 - Wer keinen Würfel mehr hat, scheidet aus; der letzte Becher gewinnt.
 - Der Computer rechnet mit der Erwartung (eigene Würfel plus Anteil der anderen) und zweifelt an, wenn die Ansage
   deutlich darüber liegt. Nach dem Aufdecken wartet er, bis alle geschaut haben (`botPauseMs`).

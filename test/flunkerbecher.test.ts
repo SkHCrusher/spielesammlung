@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { FlunkerbecherGame, matching, outbids } from '../src/games/flunkerbecher/game.js';
+import { fieldOf, FlunkerbecherGame, matching, outbids } from '../src/games/flunkerbecher/game.js';
 
 const ALL = new Set(['dev-a', 'dev-b', 'dev-c']);
 
@@ -26,26 +26,54 @@ describe('Flunkerbecher: Ansagen', () => {
     assert.deepEqual(view(game, 'dev-b').dice, { [b]: [2, 3, 3, 4, 6] });
     assert.deepEqual(mine.counts, { [a]: 5, [b]: 5, [c]: 5 });
     assert.deepEqual([mine.round, mine.jokers, mine.reveal, mine.bids], [1, true, null, []]);
-    assert.deepEqual(mine.lowest, { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 });
+    assert.deepEqual(mine.lowest, { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 });
   });
 
-  test('überbieten: mehr Würfel – oder gleich viele mit höherer Augenzahl', () => {
+  test('Leiste: nach je zwei Zahlenfeldern liegt ein Joker-Feld – überbieten heißt weiter nach vorn oder höhere Augenzahl', () => {
+    // 1, 2, J1, 3, 4, J2, 5, 6, J3
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((count) => fieldOf({ count, face: 4 }, true)), [0, 1, 3, 4, 6, 7]);
+    assert.deepEqual([1, 2, 3].map((count) => fieldOf({ count, face: 1 }, true)), [2, 5, 8]);
+    assert.deepEqual([1, 2, 3].map((count) => fieldOf({ count, face: 1 }, false)), [0, 1, 2], 'ohne Joker ist die Eins eine Zahl wie jede andere');
     assert.ok(outbids({ count: 2, face: 3 }, null));
     assert.ok(outbids({ count: 3, face: 2 }, { count: 2, face: 6 }));
     assert.ok(outbids({ count: 2, face: 4 }, { count: 2, face: 3 }));
     assert.ok(!outbids({ count: 2, face: 3 }, { count: 2, face: 3 }));
     assert.ok(!outbids({ count: 2, face: 2 }, { count: 2, face: 3 }));
-    const { game, ids: [a, b] } = table(DICE);
+    // Zwei Joker schlagen vier Sechsen, fünf Zweien schlagen zwei Joker
+    assert.ok(outbids({ count: 2, face: 1 }, { count: 4, face: 6 }));
+    assert.ok(!outbids({ count: 2, face: 1 }, { count: 5, face: 2 }));
+    assert.ok(outbids({ count: 5, face: 2 }, { count: 2, face: 1 }));
+    assert.ok(!outbids({ count: 4, face: 6 }, { count: 2, face: 1 }));
+    assert.ok(outbids({ count: 3, face: 1 }, { count: 2, face: 1 }));
+    const { game, ids: [a, b, c] } = table(DICE);
     assert.match(game.move('doubt', {}) ?? '', /noch keine Ansage/);
-    assert.match(bid(game, 2, 1) ?? '', /Joker/);
+    assert.match(bid(game, 2, 7) ?? '', /1 bis 6/);
     assert.match(bid(game, 0, 3) ?? '', /wie viele/);
     assert.match(bid(game, 16, 3) ?? '', /nur 15 Würfel/);
+    assert.match(bid(game, 8, 1) ?? '', /Mehr als 7 Joker/);
     assert.equal(bid(game, 3, 4), null);
     assert.deepEqual(view(game).bids, [{ seatId: a, count: 3, face: 4 }]);
     assert.equal(view(game).currentSeatId, b);
-    assert.deepEqual(view(game).lowest, { 2: 4, 3: 4, 4: 4, 5: 3, 6: 3 });
+    assert.deepEqual(view(game).lowest, { 1: 2, 2: 4, 3: 4, 4: 4, 5: 3, 6: 3 });
     assert.match(bid(game, 3, 3) ?? '', /überbieten/);
-    assert.equal(bid(game, 3, 5), null);
+    assert.match(bid(game, 1, 1) ?? '', /überbieten/);
+    // Ben sagt zwei Joker an: Danach geht es bei den Zahlen erst mit fünf weiter
+    assert.equal(bid(game, 2, 1), null);
+    assert.deepEqual(view(game).lowest, { 1: 3, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5 });
+    assert.equal(view(game).currentSeatId, c);
+  });
+
+  test('Joker angesagt: Beim Aufdecken zählen nur die Einsen', () => {
+    const { game, ids: [a, b] } = table(DICE);
+    // Einsen am Tisch: Anna 1, Carla 2
+    assert.equal(bid(game, 3, 1), null);
+    assert.equal(game.move('doubt', {}), null);
+    assert.deepEqual([view(game).reveal?.actual, view(game).reveal?.loserId], [3, b]);
+    const other = table(DICE);
+    bid(other.game, 4, 1);
+    other.game.move('doubt', {});
+    assert.deepEqual([view(other.game).reveal?.actual, view(other.game).reveal?.loserId], [3, other.ids[0]]);
+    assert.equal(a, game.seats[0].id);
   });
 
   test('ohne Joker zählt die Eins als normale Augenzahl und darf angesagt werden', () => {
