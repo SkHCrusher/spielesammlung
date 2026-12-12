@@ -170,6 +170,9 @@ describe('Inselflucht: Ablauf', () => {
     assert.equal(v.phase, 'finished');
     assert.equal(v.stage, null);
     assert.deepEqual(v.ranking.map((r) => [r.seatId, r.home]), [[ids[0], 4], [ids[1], 1]]);
+    // Die gemeinsame Siegerehrung liest `total`: eindeutig, die Gewinnerin steht allein vorn
+    assert.deepEqual(v.ranking.map((r) => r.total), v.ranking.map((r) => r.home * 1000 + r.progress));
+    assert.ok(v.ranking[0].total > v.ranking[1].total);
     assert.equal(roll(game), 'Das Spiel läuft nicht.');
     assert.equal(game.restart(), null);
     assert.equal(game.start(), null);

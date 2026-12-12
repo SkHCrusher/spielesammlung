@@ -131,7 +131,11 @@ export interface InselfluchtView {
   lastRoll: LastRoll | null;
   lastMove: LastMove | null;
   mustHit: boolean;
-  ranking: { seatId: string; home: number; progress: number }[];
+  /**
+   * Rangliste am Ende. `total` ist die Zahl für die gemeinsame Siegerehrung: Figuren am Floß × 1000 + gelaufene
+   * Felder – so gibt es nur dann geteilte Plätze, wenn wirklich beides gleich ist.
+   */
+  ranking: { seatId: string; total: number; home: number; progress: number }[];
 }
 
 export class InselfluchtGame extends TableGame<InselfluchtView> {
@@ -296,7 +300,11 @@ export class InselfluchtGame extends TableGame<InselfluchtView> {
       mustHit: this.phase === 'setup' ? this.settings.schlagzwang === 1 : this.mustHit,
       ranking: this.phase === 'finished'
         ? this.seats
-          .map((seat: Seat) => ({ seatId: seat.id, home: this.groups.get(seat.id)!.pieces.filter((pos) => pos >= TRACK).length, progress: progress(this.groups.get(seat.id)!) }))
+          .map((seat: Seat) => {
+            const group = this.groups.get(seat.id)!;
+            const home = group.pieces.filter((pos) => pos >= TRACK).length;
+            return { seatId: seat.id, total: home * 1000 + progress(group), home, progress: progress(group) };
+          })
           .sort((x, y) => y.home - x.home || y.progress - x.progress)
         : [],
     };
