@@ -120,6 +120,27 @@ describe('Inselflucht im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('die Schildkröten gucken in Laufrichtung: im Uhrzeigersinn um die Insel, auf dem Steg zum Floß', async () => {
+    const page = await phone();
+    await duo(page);
+    // Annas Figuren: oben auf dem Rundweg (läuft nach rechts), unten (läuft nach links), auf dem Steg (zur Mitte)
+    const g = await place(page, [[5, 25, 41, -1], [3, -1, -1, -1]]);
+    const anna = g.seats[0].id;
+    await page.locator(`#if-board .if-piece[data-seat="${anna}"][data-pos="41"]`).waitFor();
+    const facing = (piece: number) => page.locator(`#if-board .if-piece[data-seat="${anna}"][data-piece="${piece}"]`).evaluate((el) => {
+      const [x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec((el as HTMLElement).style.transform)!.slice(1).map(Number);
+      const turn = Number(/rotate\(([-\d.]+)deg\)/.exec((el.querySelector('.if-turn') as HTMLElement).style.transform)![1]);
+      // Blickrichtung als Schritt auf dem Brett (0° = nach oben)
+      return { x, y, dx: Math.sin((turn * Math.PI) / 180), dy: -Math.cos((turn * Math.PI) / 180) };
+    });
+    const [top, bottom, lane] = [await facing(0), await facing(1), await facing(2)];
+    assert.ok(top.y < 200 && top.dx > 0.8, `oben geht es nach rechts (${JSON.stringify(top)})`);
+    assert.ok(bottom.y > 200 && bottom.dx < -0.8, `unten geht es nach links (${JSON.stringify(bottom)})`);
+    const toRaft = Math.hypot(200 - lane.x, 200 - lane.y);
+    assert.ok(((200 - lane.x) * lane.dx + (200 - lane.y) * lane.dy) / toRaft > 0.95, `auf dem Steg geht es zum Floß (${JSON.stringify(lane)})`);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Schlagzwang (einstellbar): nur die Figur, die schlagen kann, darf ziehen', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'inselflucht');
