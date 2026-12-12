@@ -30,18 +30,22 @@
 
   const TEMPLATE = `
     <div class="st-layout" id="st-layout">
-      <div class="st-info" id="st-info"></div>
-      <div class="st-players" id="st-players"></div>
-      <div class="st-table" id="st-table">
-        <div class="st-trick" id="st-trick"></div>
-        <p class="st-status" id="st-status" role="status"></p>
+      <div class="fold-a">
+        <div class="st-info" id="st-info"></div>
+        <div class="st-players" id="st-players"></div>
+        <div class="st-table" id="st-table">
+          <div class="st-trick" id="st-trick"></div>
+          <p class="st-status" id="st-status" role="status"></p>
+        </div>
       </div>
-      <div class="st-action" id="st-action"></div>
-      <div class="st-hand" id="st-hand"></div>
-      <details class="st-board" id="st-board">
-        <summary>Punktetafel</summary>
-        <div class="st-board-body" id="st-board-body"></div>
-      </details>
+      <div class="fold-b">
+        <div class="st-action" id="st-action"></div>
+        <div class="st-hand" id="st-hand"></div>
+        <details class="st-board" id="st-board">
+          <summary>Punktetafel</summary>
+          <div class="st-board-body" id="st-board-body"></div>
+        </details>
+      </div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 

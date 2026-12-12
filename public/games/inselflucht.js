@@ -20,13 +20,17 @@
 
   const TEMPLATE = `
     <div class="if-layout" id="if-layout">
-      <div class="if-players" id="if-players"></div>
-      <div class="if-board" id="if-board"></div>
-      <div class="if-panel">
-        <div class="if-die" id="if-die" aria-live="polite"></div>
-        <div class="if-side">
-          <p class="if-status" id="if-status" role="status"></p>
-          <button class="btn primary big" id="if-action" type="button" hidden></button>
+      <div class="fold-a">
+        <div class="if-players" id="if-players"></div>
+        <div class="if-board" id="if-board"></div>
+      </div>
+      <div class="fold-b">
+        <div class="if-panel">
+          <div class="if-die" id="if-die" aria-live="polite"></div>
+          <div class="if-side">
+            <p class="if-status" id="if-status" role="status"></p>
+            <button class="btn primary big" id="if-action" type="button" hidden></button>
+          </div>
         </div>
       </div>
       <div class="sync-veil" role="status">Verbinde …</div>

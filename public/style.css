@@ -299,6 +299,41 @@ input::placeholder { color: #5f6878; }
   .invite-box .btn { grid-column: 1 / -1; }
 }
 
+/* ---- Klappmodus: Gerät in der Mitte geknickt (oben steht, unten liegt) ----------------------- */
+/* Jedes Spiel teilt seinen Tisch in zwei Hälften: .fold-a (oben: Spielfeld, Stand) und .fold-b (unten:
+   eigene Karten, Würfel, Knöpfe). Ohne Klappmodus sind die Hälften unsichtbare Hüllen. Auf dem Knick liegt nichts. */
+.fold-a:not(.fold-own), .fold-b:not(.fold-own) { display: contents; }
+html.fold {
+  --fold-gap: 9px; /* Abstand zum Knick */
+  --fold-a-end: env(viewport-segment-bottom 0 0, 50dvh);
+  --fold-b-start: env(viewport-segment-top 0 1, 50dvh);
+}
+html.fold body[data-view="play"] { overflow: hidden; }
+html.fold body[data-view="play"] #play { animation: none; }
+html.fold body[data-view="play"] :is(.fold-a, .fold-b) {
+  position: fixed; left: 0; right: 0; z-index: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+  overflow: hidden auto; overscroll-behavior: contain; container-type: size;
+}
+html.fold body[data-view="play"] .fold-a { top: var(--fold-head, 52px); bottom: calc(100dvh - var(--fold-a-end) + var(--fold-gap)); }
+html.fold body[data-view="play"] .fold-b {
+  top: calc(var(--fold-b-start) + var(--fold-gap)); bottom: 0;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* Passt der Inhalt, steht er mittig; ist er zu hoch, wird in der Hälfte gescrollt */
+html.fold body[data-view="play"] :is(.fold-a, .fold-b) > * { flex: none; width: 100%; max-width: 640px; margin: 0; }
+html.fold body[data-view="play"] :is(.fold-a, .fold-b) > :first-child { margin-top: auto; }
+html.fold body[data-view="play"] :is(.fold-a, .fold-b) > :last-child { margin-bottom: auto; }
+html.fold body[data-view="play"] #play .sync-veil { position: fixed; inset: var(--fold-head, 52px) 0 0; z-index: 3; border-radius: 0; }
+/* Dialoge und Wartebildschirm liegen in der unteren Hälfte – dort wird getippt */
+html.fold body[data-view="play"] .dialog {
+  margin: auto; top: calc(var(--fold-b-start) + var(--fold-gap)); bottom: 8px;
+  max-height: calc(100dvh - var(--fold-b-start) - var(--fold-gap) - 16px);
+}
+html.fold .away-veil { padding-top: calc(var(--fold-b-start) + var(--fold-gap)); padding-bottom: 12px; }
+#fold-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+
 /* ---- Neue Version: Hinweis oben, wegklickbar ------------------------------------------------ */
 /* Wartebildschirm: Die Person, die dran ist, ist nicht verbunden – unter der Kopfzeile, damit Regeln und Verlassen erreichbar bleiben */
 .away-veil {

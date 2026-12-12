@@ -31,14 +31,18 @@
 
   const TEMPLATE = `
     <div class="fl-layout">
-      <div class="fl-players" id="fl-players"></div>
-      <p class="fl-status" id="fl-status" role="status"></p>
-      <div class="fl-frame">
-        <div class="fl-board" id="fl-board"><div class="fl-map" id="fl-map"></div></div>
-        <button type="button" class="chip fl-zoom" id="fl-zoom" hidden></button>
-        <div class="fl-zoomed" id="fl-zoomed" role="group" aria-label="Figur setzen" hidden></div>
+      <div class="fold-a">
+        <div class="fl-players" id="fl-players"></div>
+        <div class="fl-frame">
+          <div class="fl-board" id="fl-board"><div class="fl-map" id="fl-map"></div></div>
+          <button type="button" class="chip fl-zoom" id="fl-zoom" hidden></button>
+          <div class="fl-zoomed" id="fl-zoomed" role="group" aria-label="Figur setzen" hidden></div>
+        </div>
       </div>
-      <div class="fl-hand" id="fl-hand"></div>
+      <div class="fold-b">
+        <p class="fl-status" id="fl-status" role="status"></p>
+        <div class="fl-hand" id="fl-hand"></div>
+      </div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 

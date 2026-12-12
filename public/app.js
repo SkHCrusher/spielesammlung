@@ -494,6 +494,45 @@ window.Sammlung = (() => {
     if (veil.hidden) awayTimer = setTimeout(() => { if (awayKey) veil.hidden = false; }, 1500);
   }
 
+  // ---- Klappmodus: Gerät in der Mitte geknickt – oben steht das Spielfeld, unten liegt die Bedienung ----
+  // Automatisch, wenn der Browser den Knick meldet (Viewport Segments / Device Posture); sonst von Hand
+  // über den Knopf in der Kopfzeile. Die Wahl von Hand gilt, bis sich die Haltung des Geräts ändert.
+  const FOLD_SEGMENTS = '(vertical-viewport-segments: 2)';
+  const FOLD_POSTURE = '(device-posture: folded) and (orientation: portrait)';
+  /** Groß und hochkant genug, dass zwei Hälften Sinn ergeben – dann gibt es den Knopf auch ohne Meldung des Browsers. */
+  const FOLD_ROOMY = '(min-width: 560px) and (min-height: 700px) and (orientation: portrait) and (pointer: coarse)';
+  const foldAuto = () => matchMedia(FOLD_SEGMENTS).matches || matchMedia(FOLD_POSTURE).matches;
+  function applyFold() {
+    const auto = foldAuto();
+    const choice = store.get('fold');
+    const on = choice === 'on' || (choice !== 'off' && auto);
+    document.documentElement.classList.toggle('fold', on);
+    const button = $('fold-toggle');
+    button.hidden = !(auto || on || matchMedia(FOLD_ROOMY).matches);
+    button.setAttribute('aria-pressed', String(on));
+    document.documentElement.style.setProperty('--fold-head', `${Math.ceil(document.querySelector('.topbar').getBoundingClientRect().height)}px`);
+    // Spiele, die ihre Größe selbst ausrechnen (Automat, Schiffe), messen neu
+    if (document.documentElement.dataset.fold !== String(on)) {
+      document.documentElement.dataset.fold = String(on);
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    }
+  }
+  function bindFold() {
+    $('fold-toggle').addEventListener('click', () => {
+      const on = document.documentElement.classList.contains('fold');
+      store.set('fold', on ? 'off' : 'on');
+      applyFold();
+    });
+    for (const query of [FOLD_SEGMENTS, FOLD_POSTURE]) {
+      // Aufgeklappt oder zugeklappt: Die Haltung des Geräts schlägt eine ältere Wahl von Hand
+      matchMedia(query).addEventListener('change', () => { store.remove('fold'); applyFold(); });
+    }
+    matchMedia(FOLD_ROOMY).addEventListener('change', applyFold);
+    window.addEventListener('resize', applyFold);
+    new ResizeObserver(applyFold).observe(document.querySelector('.topbar'));
+    applyFold();
+  }
+
   function bindAway() {
     $('away-end').addEventListener('click', () => {
       const button = $('away-end');
@@ -923,6 +962,7 @@ window.Sammlung = (() => {
   function connect() {
     bindUpdate();
     bindAway();
+    bindFold();
     // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
     // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
     // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.

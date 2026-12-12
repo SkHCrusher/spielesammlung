@@ -41,18 +41,22 @@
 
   const TEMPLATE = `
     <div class="ez-layout">
-      <div class="ez-table" id="ez-table">
-        <div class="ez-dealer">
-          <div class="ez-dealer-head"><span class="ez-dealer-name">Geber</span><span class="ez-value" id="ez-dealer-value"></span>
-            <button class="ez-hist-toggle" id="ez-hist-toggle" type="button" aria-expanded="false" aria-controls="ez-history" hidden>Verlauf</button></div>
-          <div class="ez-cards" id="ez-dealer-cards"></div>
-          <ol class="ez-history" id="ez-history" aria-label="Was der Geber in den letzten Runden hatte" hidden></ol>
+      <div class="fold-a">
+        <div class="ez-table" id="ez-table">
+          <div class="ez-dealer">
+            <div class="ez-dealer-head"><span class="ez-dealer-name">Geber</span><span class="ez-value" id="ez-dealer-value"></span>
+              <button class="ez-hist-toggle" id="ez-hist-toggle" type="button" aria-expanded="false" aria-controls="ez-history" hidden>Verlauf</button></div>
+            <div class="ez-cards" id="ez-dealer-cards"></div>
+            <ol class="ez-history" id="ez-history" aria-label="Was der Geber in den letzten Runden hatte" hidden></ol>
+          </div>
+          <div class="ez-banner" id="ez-banner"></div>
+          <div class="ez-spots" id="ez-spots"></div>
         </div>
-        <div class="ez-banner" id="ez-banner"></div>
-        <div class="ez-spots" id="ez-spots"></div>
       </div>
-      <div class="ez-controls" id="ez-controls"></div>
-      <p class="ez-foot" id="ez-foot"></p>
+      <div class="fold-b">
+        <div class="ez-controls" id="ez-controls"></div>
+        <p class="ez-foot" id="ez-foot"></p>
+      </div>
       <!-- über dem ganzen Spiel, auch über Bedienleiste und Fußzeile -->
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;

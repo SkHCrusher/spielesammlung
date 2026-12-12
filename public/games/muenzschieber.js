@@ -21,14 +21,18 @@
 
   const TEMPLATE = `
     <div class="ms-layout" id="ms-layout">
-      <div class="ms-players" id="ms-players"></div>
-      <div class="ms-cabinet" id="ms-cabinet">
-        <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
-        <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
-        <div class="ms-fxs" id="ms-fxs" aria-hidden="true"></div>
+      <div class="fold-a">
+        <div class="ms-players" id="ms-players"></div>
+        <div class="ms-cabinet" id="ms-cabinet">
+          <canvas class="ms-canvas" id="ms-canvas" aria-label="Münzschieber-Automat"></canvas>
+          <div class="ms-pops" id="ms-pops" aria-hidden="true"></div>
+          <div class="ms-fxs" id="ms-fxs" aria-hidden="true"></div>
+        </div>
       </div>
-      <div class="ms-controls" id="ms-controls"></div>
-      <p class="ms-foot" id="ms-foot"></p>
+      <div class="fold-b">
+        <div class="ms-controls" id="ms-controls"></div>
+        <p class="ms-foot" id="ms-foot"></p>
+      </div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
