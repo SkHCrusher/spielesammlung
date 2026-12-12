@@ -17,6 +17,8 @@ const indexHtml = fileURLToPath(new URL('../public/index.html', import.meta.url)
 export interface GameServerOptions {
   /** Würfelquelle für Tests; Standard ist ein kryptografisch sicherer Zufall. */
   random?: Random;
+  /** Zufall fürs Auslosen der Reihenfolge beim Start; Standard ist echter Zufall. */
+  seatOrder?: Random;
   /** Pause zwischen zwei Schritten eines Computer-Spielers. */
   botDelayMs?: number;
   /** Kennung der laufenden Version; ändert sie sich, bieten offene Seiten „Aktualisieren“ an. */
@@ -97,6 +99,7 @@ export function createGameServer(options: GameServerOptions = {}) {
   }, {
     botDelayMs: options.botDelayMs,
     saves,
+    seatOrder: options.seatOrder,
   });
 
   // Offene Räume sichern: So übersteht eine laufende Partie einen Neustart des Servers (z. B. ein Update).

@@ -18,7 +18,12 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
   können die Partie gemeinsam beenden.
 - Klappmodus (Gerät in der Mitte geknickt): oben Spielfeld und Stand, unten Karten, Würfel und Knöpfe, nichts
   auf dem Knick. Schaltet sich ein, wenn der Browser den Knick meldet (Device Posture / Viewport Segments),
+  wenn das Gerät nach einem aufgeklappten Faltgerät aussieht (hochkant, fast quadratisch, schmaler als ein Tablet),
   sonst über den Knopf in der Kopfzeile. Spiele teilen ihren Tisch dafür in `.fold-a` und `.fold-b`.
+- Reihenfolge: Wird bei jedem Start neu ausgelost (Vorgabe) und beim Start allen kurz gezeigt (ohne das Spiel aufzuhalten). Wer am Tisch in
+  fester Reihenfolge sitzt, stellt in der Einrichtung auf „Fest“ und ordnet die Liste mit den Pfeilen.
+- Siegerehrung: „Nochmal spielen“, „Ergebnis ansehen“ (von dort führt „Zur Siegerehrung“ zurück) und
+  „Zurück zum Regal“.
 - Geräte werden über eine feste ID (localStorage) erkannt: Wer kurz die Verbindung verliert oder neu lädt,
   kommt automatisch an seinen Platz zurück. Leere Räume werden nach 2 Stunden aufgeräumt.
 
@@ -144,7 +149,10 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
   Ödland 1 je zwei Plättchen.
-- Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`). Für die Partie wird daraus ein Stapel
+- Die Schlusswertung wird Posten für Posten gezählt (Pfade, Städte, Ruinen, zuletzt Ödland); die Siegerehrung
+  zeigt je Person, woher die Punkte kommen (`parts`).
+- Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`) – Pfade auf knapp zwei Dritteln der Plättchen,
+  viele kleine Stadtstücke, große Stadtstücke eher selten. Für die Partie wird daraus ein Stapel
   gemischt – eines für den Start und je Person 8, 12, 16, 20 oder 24 (Vorgabe 16); reicht ein Satz nicht,
   kommt ein weiterer dazu. Die Anzeige nennt, wie viele Plättchen noch kommen und wie viele davon
   Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.

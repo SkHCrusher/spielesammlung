@@ -85,6 +85,30 @@
   let lastSeq = null;
   let freshUntil = 0;
   let finishAt = 0;
+  /** Schlusswertung: seit wann gezählt wird, wie lange ein Schritt dauert – und die Zeitgeber dazu. */
+  let countFrom = 0;
+  let countStep = 0;
+  let countTimers = [];
+  let lastPhase = null;
+
+  /** Wie viele Posten der Schlusswertung schon gezählt sind (alle, wenn nicht mitgezählt wird). */
+  function counted() {
+    const all = game.finale.length;
+    if (game.phase !== 'finished' || !countStep) return all;
+    return Math.max(0, Math.min(all, Math.floor((Date.now() - countFrom) / countStep) + 1));
+  }
+
+  /** Startet das Mitzählen: nach `delay` ms kommt Posten für Posten dazu, danach die Siegerehrung. */
+  function startCount(delay) {
+    countTimers.forEach(clearTimeout);
+    countTimers = [];
+    const all = game.finale.length;
+    countStep = all ? Math.max(450, Math.min(1100, 12000 / all)) : 0;
+    countFrom = Date.now() + delay + (all ? countStep : 0);
+    finishAt = countFrom + all * countStep + (all ? 500 : 0);
+    for (let i = 0; i <= all; i++) countTimers.push(setTimeout(() => { if (game) draw(); }, countFrom + i * countStep - Date.now() + 20));
+    countTimers.push(setTimeout(() => app.finishReady(), finishAt - Date.now() + 50));
+  }
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => app.esc(value);
@@ -394,10 +418,16 @@
     const move = game.lastMove;
     const fresh = move && Date.now() < freshUntil ? move.cell : null;
 
+    // Schlusswertung: Die Punkte kommen Posten für Posten dazu
+    const done = counted();
+    const shown = { ...game.scores };
+    for (const gain of game.finale.slice(done)) shown[gain.seatId] -= gain.points;
+    const counting = over && done < game.finale.length;
+
     $('fl-players').innerHTML = game.seats.map((seat) => `
       <div class="fl-player ${seat.id === game.currentSeatId ? 'on' : ''}" data-seat="${seat.id}" style="--c:${app.seatColor(seat.id)}">
         ${app.avatar(seat, 'sm')}<span class="fl-pname">${esc(seat.name)}</span>
-        <b>${game.scores[seat.id]}</b>
+        <b>${shown[seat.id]}</b>
         <small title="Plättchen übrig">${game.turnsLeft[seat.id]}×</small>
         <span class="fl-figs" role="img" title="${pawnRow(seat.id).label}" aria-label="${pawnRow(seat.id).label}">${pawnRow(seat.id).icons}</span>
       </div>`).join('') + stackChip();
@@ -409,7 +439,9 @@
         : move.gains.length ? `Gewertet: ${gainsText(move.gains)} · `
         : `${who} legt${move.figure ? ' und setzt eine Figur' : ''}. `;
     }
-    if (over) status = game.finale.length ? `Schlusswertung: ${gainsText(game.finale)}` : 'Die Landschaft ist fertig.';
+    if (counting || (over && countStep && Date.now() < finishAt)) {
+      status = done ? `Schlusswertung ${done}/${game.finale.length}: <b class="fl-count">${gainsText([game.finale[done - 1]])}</b>` : 'Schlusswertung …';
+    } else if (over) status = game.finale.length ? `Schlusswertung: ${gainsText(game.finale)}` : 'Die Landschaft ist fertig.';
     else if (act) status += app.sharedDevice() ? `${esc(app.seatName(game.currentSeatId))} ist dran.` : 'Du bist dran.';
     else status += `${esc(app.seatName(game.currentSeatId))} ist dran.`;
     $('fl-status').innerHTML = status;
@@ -543,7 +575,7 @@
       <div class="fl-buttons">
         ${choosing ? `<button class="btn fl-back" id="fl-back" ${armed ? '' : 'disabled'}>Zurück</button>
         <p class="fl-zask ${set ? 'set' : ''}" id="fl-zask" style="--c:${app.seatColor(game.currentSeatId)}">${set ? pawnIcon() : ''}<span>${
-          set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots, chosen)}` : spots.length ? 'Noch keine Figur' : 'Hier ist keine Stelle frei'}</span></p>`
+          set ? `Figur steht ${AT[set[1]]}${sideNote(set, spots, chosen)}` : spots.length ? 'Noch keine Figur' : game.figuresLeft[game.currentSeatId] > 0 ? 'Keine Figur möglich – in jedem Gebiet dieses Plättchens steht schon eine' : 'Keine Figur frei'}</span></p>`
         : `<button class="btn" id="fl-rotate" ${act ? '' : 'disabled'}>Drehen ↻</button>
         <button class="btn primary" id="fl-place" ${target === null || sending ? 'disabled' : ''}>${sending ? 'Wird gelegt …' : 'Legen'}</button>`}
       </div>
@@ -783,15 +815,24 @@
       if (seq !== lastSeq) {
         if (seq !== null && lastSeq !== undefined) freshUntil = Date.now() + 1300;
         lastSeq = seq;
-        if (game.phase === 'finished' && seq !== null) {
-          finishAt = Date.now() + 1300;
-          setTimeout(() => app.finishReady(), 1350);
-        }
       }
+      // Gerade zu Ende gegangen (letztes Plättchen oder „Partie beenden“): erst das Plättchen zeigen, dann mitzählen
+      if (game.phase === 'finished' && lastPhase === 'playing') startCount(freshUntil > Date.now() ? 1300 : 300);
+      if (game.phase !== 'finished' && countStep) {
+        countTimers.forEach(clearTimeout);
+        countStep = 0;
+      }
+      lastPhase = game.phase;
       draw();
     },
 
     holdFinish: () => Date.now() < finishAt,
+
+    /** Siegerehrung: woher die Punkte kommen. */
+    rankingDetail(seatId, state) {
+      const parts = state.game.parts?.[seatId] ?? [];
+      return [1, 2, 0, 3].filter((kind) => parts[kind]).map((kind) => `${NAMES[kind]} ${parts[kind]}`).join(' · ');
+    },
 
     reset() {
       game = null;
@@ -803,6 +844,10 @@
       target = null;
       choosing = false;
       finishAt = 0;
+      countTimers.forEach(clearTimeout);
+      countTimers = [];
+      countStep = 0;
+      lastPhase = null;
     },
   });
 })();

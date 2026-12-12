@@ -28,15 +28,15 @@ export const REACH = 30;
  */
 export const DECK: readonly (readonly [code: string, count: number])[] = [
   // Ödland und Ruinen
-  ['0000', 3], ['0000K', 3], ['2000K', 2],
+  ['0000', 2], ['0000K', 4], ['2000K', 2],
   // Pfade: Ende, gerade, Bogen, Kreuzungen
-  ['2000', 3], ['0202', 7], ['2200', 8], ['2220', 4], ['2222', 1],
+  ['2000', 1], ['0202', 8], ['2200', 8], ['2220', 4], ['2222', 1],
   // Stadt an einer Kante – allein, am Pfad, am Bogen, an der Kreuzung
-  ['1000', 5], ['1020', 2], ['1202', 5], ['1220', 3], ['1022', 3], ['1222', 3],
+  ['1000', 7], ['1020', 3], ['1202', 4], ['1220', 3], ['1022', 3], ['1222', 3],
   // Stadt über zwei Kanten: quer durch, über Eck (auch mit Pfad)
-  ['1010', 3], ['1100', 4], ['1100T', 1], ['1122', 3],
-  // Große Stadtstücke
-  ['1110', 4], ['1110T', 1], ['1112', 2], ['1112T', 1], ['1111T', 1],
+  ['1010', 3], ['1100', 4], ['1100T', 1], ['1122', 4],
+  // Große Stadtstücke – eher selten
+  ['1110', 3], ['1110T', 1], ['1112', 1], ['1112T', 1], ['1111T', 1],
 ];
 /** Alle Plättchen des Satzes einzeln. */
 export const deckCodes = (): string[] => DECK.flatMap(([code, count]) => Array<string>(count).fill(code));
@@ -312,6 +312,8 @@ export interface FlickenlandView {
   lastMove: LastMove | null;
   /** Schlusswertung: was die Figuren gebracht haben, die am Ende noch standen. */
   finale: Gain[];
+  /** Woher die Punkte kommen – je Platz: Ödland, Stadt, Pfad, Ruine (Reihenfolge wie `Gain.kind`). */
+  parts: Record<string, number[]>;
   ranking: { seatId: string; total: number }[];
 }
 
@@ -323,6 +325,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   private turnsLeft = new Map<string, number>();
   private lastMove: LastMove | null = null;
   private finale: Gain[] = [];
+  /** Punkte je Platz nach Art: Ödland, Stadt, Pfad, Ruine. */
+  private tally = new Map<string, number[]>();
   private seq = 0;
   /** Vorgegebene Plättchen (Tests) – sie werden vor dem Stapel gezogen. */
   private queue: Tile[] = [];
@@ -401,6 +405,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.finale = [];
     this.hands = new Map(this.seats.map((s) => [s.id, this.drawHand(HAND)]));
     this.scores = new Map(this.seats.map((s) => [s.id, 0]));
+    this.tally = new Map(this.seats.map((s) => [s.id, [0, 0, 0, 0]]));
     this.turnsLeft = new Map(this.seats.map((s) => [s.id, this.settings.plaettchen]));
     this.prepareTurn();
   }
@@ -411,6 +416,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.figures = new Map();
     this.hands.clear();
     this.scores.clear();
+    this.tally.clear();
     this.turnsLeft.clear();
     this.lastMove = null;
     this.finale = [];
@@ -510,16 +516,23 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const points = worth(r);
     for (const [seatId, n] of count) {
       if (n !== most) continue;
-      this.scores.set(seatId, this.scores.get(seatId)! + points);
+      this.credit(seatId, points, r.terrain);
       into.push({ seatId, points, kind: r.terrain });
     }
+  }
+
+  private credit(seatId: string, points: number, kind: number): void {
+    this.scores.set(seatId, this.scores.get(seatId)! + points);
+    const parts = this.tally.get(seatId) ?? [0, 0, 0, 0];
+    parts[kind] += points;
+    this.tally.set(seatId, parts);
   }
 
   private awardCloister(cell: string, into: Gain[]): void {
     const figure = this.figures.get(cell)!;
     const points = 1 + around(this.board, cell);
     this.figures.delete(cell);
-    this.scores.set(figure.seatId, this.scores.get(figure.seatId)! + points);
+    this.credit(figure.seatId, points, CLOISTER);
     into.push({ seatId: figure.seatId, points, kind: CLOISTER });
   }
 
@@ -551,6 +564,9 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       if (figure.spot === -1) this.awardCloister(cell, this.finale);
       else this.award(region(this.board, this.figures, cell, figure.spot), this.finale);
     }
+    // gezählt wird der Reihe nach: Pfade, Städte, Ruinen, zuletzt das Ödland
+    const order = [3, 1, 0, 2];
+    this.finale = this.finale.map((gain, i) => ({ gain, i })).sort((a, b) => order[a.gain.kind] - order[b.gain.kind] || a.i - b.i).map(({ gain }) => gain);
     this.phase = 'finished';
   }
 
@@ -672,6 +688,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       options: seat ? this.optionsOf(seat) : null,
       lastMove: this.lastMove,
       finale: this.finale,
+      parts: Object.fromEntries(this.seats.map((s) => [s.id, [...(this.tally.get(s.id) ?? [0, 0, 0, 0])]])),
       ranking: this.phase === 'finished'
         ? this.seats.map((s) => ({ seatId: s.id, total: this.scores.get(s.id) ?? 0 })).sort((a, b) => b.total - a.total)
         : [],

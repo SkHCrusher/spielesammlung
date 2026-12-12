@@ -95,7 +95,7 @@ describe('Spielstände: über den Server', () => {
 
   async function boot() {
     // Räume werden hier nur auf Zuruf gesichert (saveRooms) – sonst kämen sich die Tests in die Quere
-    const server = createGameServer({ random: () => 0, dataDir: dir, botDelayMs: 5, roomSaveMs: 1e9 });
+    const server = createGameServer({ random: () => 0, seatOrder: (_min, max) => max - 1, dataDir: dir, botDelayMs: 5, roomSaveMs: 1e9 });
     servers.push(server);
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     return { server, url: `http://127.0.0.1:${(server.httpServer.address() as AddressInfo).port}` };

@@ -122,6 +122,26 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).ranking, [{ seatId: a, total: 9 }]);
   });
 
+  test('Schlusswertung zählt der Reihe nach (Pfad vor Ödland) – und die Aufteilung nennt, woher die Punkte kommen', () => {
+    const game = started(['0200', '0202']);
+    const id = game.seats[0].id;
+    // erst die Figur ins Ödland, dann eine auf den Pfad
+    assert.equal(place(game, 1, 0, '0,1', 0), null);
+    assert.equal(place(game, 0, 0, '1,0', 0), null);
+    assert.equal(game.end(), null);
+    const v = view(game);
+    assert.deepEqual(v.finale.map((g) => g.kind), [2, 0], 'Pfad zuerst, Ödland zuletzt');
+    const [road, land] = v.finale.map((g) => g.points);
+    assert.equal(road, 2);
+    assert.deepEqual(v.parts[id], [land, 0, 2, 0]);
+    assert.equal(v.parts[id].reduce((sum, n) => sum + n, 0), v.scores[id]);
+    // neue Partie: die Aufteilung beginnt wieder bei null
+    assert.equal(game.restart(), null);
+    game.stackTiles(...Array<string>(30).fill('0000'));
+    assert.equal(game.start(), null);
+    assert.deepEqual(view(game).parts[id], [0, 0, 0, 0]);
+  });
+
   test('Schlusswertung: offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn, Wiese 1 je zwei Plättchen', () => {
     const castle = started(['0010', '1010T']);
     assert.equal(place(castle, 0, 0, '0,1', 0), null);
@@ -354,6 +374,13 @@ describe('Flickenland: fester Stapel', () => {
 
   test('der Satz hat 72 Plättchen, jedes ist gültig', () => {
     assert.equal(deckCodes().length, 72);
+    // viele Pfade und kleine Stadtstücke, große Stadtstücke (drei und mehr Stadtkanten) sind selten
+    const count = (test: (code: string) => boolean) => deckCodes().filter(test).length;
+    const town = (code: string) => [...code.slice(0, 4)].filter((e) => e === '1').length;
+    const paths = count((code) => code.includes('2'));
+    assert.ok(paths >= 44 && paths <= 47, 'Pfade auf knapp zwei Dritteln der Plättchen');
+    assert.ok(count((code) => town(code) === 1) >= 22, 'kleine Stadtstücke');
+    assert.ok(count((code) => town(code) >= 3) <= 7, 'große Stadtstücke');
     assert.equal(new Set(DECK.map(([code]) => kind(code))).size, DECK.length, 'keine Sorte doppelt aufgeführt');
     for (const [code, count] of DECK) {
       assert.match(code, /^[012]{4}[TK]?$/);
@@ -395,7 +422,7 @@ describe('Flickenland: fester Stapel', () => {
     const game = real(['Anna', 'Ben', 'Carla'], 24);
     const { total, town, path, ruin } = view(game).stack;
     assert.equal(total, 1 + 3 * 24 - 1 - 3 * 3);
-    assert.ok(town > 0 && town < total && path > 0 && path < total && ruin <= 5, JSON.stringify(view(game).stack));
+    assert.ok(town > 0 && town < total && path > 0 && path < total && ruin <= 6, JSON.stringify(view(game).stack));
   });
 
   test('viele Personen, lange Partie: ein zweiter und dritter Satz kommen dazu', () => {

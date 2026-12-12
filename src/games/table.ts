@@ -45,6 +45,8 @@ export abstract class TableGame<View extends object = object> {
   protected current = 0;
   /** Gewählte Einstellungen (id → Wert); gelten ab dem nächsten Start. */
   settings: Record<string, number>;
+  /** Feste Reihenfolge (wie in der Liste)? Sonst wird sie bei jedem Start neu ausgelost. */
+  fixedOrder = false;
 
   constructor(
     readonly limits: SeatLimits,
@@ -104,16 +106,37 @@ export abstract class TableGame<View extends object = object> {
     return this.seats.some((s) => s.ownerId === ownerId && !s.bot);
   }
 
-  shuffleSeats(): ActionResult {
+  shuffleSeats(random: Random = this.random): ActionResult {
     if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
     for (let i = this.seats.length - 1; i > 0; i--) {
-      const j = this.random(0, i + 1);
+      const j = random(0, i + 1);
       [this.seats[i], this.seats[j]] = [this.seats[j], this.seats[i]];
     }
     return null;
   }
 
-  start(): ActionResult {
+  /** Feste Reihenfolge an oder aus (aus = bei jedem Start auslosen). */
+  setFixedOrder(fixed: boolean): ActionResult {
+    if (this.phase !== 'setup') return 'Das geht nur vor dem Start.';
+    this.fixedOrder = fixed;
+    return null;
+  }
+
+  /** Schiebt einen Platz in der Liste um eins nach vorn (-1) oder hinten (1). */
+  moveSeat(seatId: string, by: number): ActionResult {
+    if (this.phase !== 'setup') return 'Das geht nur vor dem Start.';
+    const from = this.seats.findIndex((s) => s.id === seatId);
+    const to = from + by;
+    if (from < 0 || (by !== 1 && by !== -1) || to < 0 || to >= this.seats.length) return 'Dorthin geht es nicht.';
+    [this.seats[from], this.seats[to]] = [this.seats[to], this.seats[from]];
+    return null;
+  }
+
+  /**
+   * Startet die Partie. `draw`: Zufall fürs Auslosen der Reihenfolge – ist er angegeben und keine feste
+   * Reihenfolge gewählt, wird vor dem Start gemischt.
+   */
+  start(draw?: Random): ActionResult {
     if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
     if (this.seats.length < this.limits.minSeats) {
       return this.limits.minSeats === 1
@@ -121,6 +144,7 @@ export abstract class TableGame<View extends object = object> {
         : `Es müssen mindestens ${this.limits.minSeats} mitspielen.`;
     }
     if (!this.seats.some((s) => !s.bot)) return 'Mindestens ein Mensch muss mitspielen.';
+    if (draw && !this.fixedOrder) this.shuffleSeats(draw);
     this.current = 0;
     this.phase = 'playing';
     this.onStart();
@@ -279,6 +303,7 @@ export abstract class TableGame<View extends object = object> {
       away: this.stalledBy(connected).map((seat) => seat.id),
       settingSpecs: this.settingSpecs,
       settings: this.settings,
+      fixedOrder: this.fixedOrder,
       seats: this.seats.map((s) => ({
         id: s.id,
         name: s.name,

@@ -103,10 +103,10 @@ describe('Würfelglück im Browser', () => {
     const before = await colors();
     assert.equal(new Set(Object.values(before)).size, 3, 'drei verschiedene Farben');
     const startOrder = await order();
-    for (let i = 0; i < 10 && (await order()) === startOrder; i++) {
-      await page.click('#shuffle');
-      await page.waitForTimeout(100);
-    }
+    // feste Reihenfolge: den ersten Platz nach hinten schieben
+    await page.click('#lobby-order [data-order="1"]');
+    await page.locator('#seat-list [data-move][data-by="1"]').first().click();
+    await page.waitForFunction((was) => [...document.querySelectorAll('#seat-list .seat .seat-text strong')].map((el) => el.textContent).join(',') !== was, startOrder);
     assert.notEqual(await order(), startOrder, 'Reihenfolge hat sich geändert');
     assert.deepEqual(await colors(), before);
     // Im Spiel: Farbe in Bogen und Leiste wie in der Einrichtung

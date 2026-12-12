@@ -238,8 +238,23 @@ describe('Rostland im Browser', () => {
       await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 4);
     }
     // Schlusswertung: Ödland aus neun Plättchen → 4 Punkte, zusammen 8
+    // … gezählt wird Posten für Posten: erst danach steht der Endstand da und die Siegerehrung erscheint
+    await page.waitForFunction(() => /Schlusswertung 1\/1: .*\+4 \(Ödland\)/.test(document.querySelector('#fl-status')?.textContent ?? ''));
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet aufs Zählen');
     await page.locator('#finish-dialog[open]').waitFor();
     assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
+    assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
+    // Aufteilung: woher die Punkte kommen
+    assert.match(await page.textContent('#podium .pdetail') ?? '', /Ödland 4/);
+    // Ergebnis ansehen – und von dort wieder zurück zur Siegerehrung
+    await page.click('#view-result');
+    await page.locator('#finish-back').click();
+    await page.locator('#finish-dialog[open]').waitFor();
+    assert.equal(await page.locator('#finish-back').isVisible(), false);
+    // Von der Siegerehrung geht es direkt zurück zum Regal
+    await page.click('#finish-leave');
+    await page.locator('body:not([data-view="play"])').waitFor();
+    assert.equal(await page.locator('#finish-dialog[open]').count(), 0);
     assert.deepEqual(page.errors, []);
   });
 

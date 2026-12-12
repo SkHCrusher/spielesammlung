@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { broadcast, browserName, createRoom, dice, env, phone, serverRoom, startGame } from './setup.js';
+import { addSeat, broadcast, browserName, createRoom, dice, env, phone, serverRoom, startGame } from './setup.js';
 
 /** Der Server meldet ab jetzt eine andere Version; die Seite fragt nach, sobald sie wieder sichtbar wird. */
 async function deploy(page: Page, build: string) {
@@ -162,6 +162,8 @@ describe('Jemand ist nicht da', () => {
 
 describe('Klappmodus', () => {
   const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+  /** Hochkant und groß, aber breiter als ein Faltgerät: Hier gibt es nur den Knopf */
+  const TABLET = { ...DUO, viewport: { width: 760, height: 1000 } };
   const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht'];
   /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
   const onCrease = (page: Page) => page.evaluate(() => {
@@ -267,7 +269,7 @@ describe('Klappmodus', () => {
   });
 
   test('Knopf in der Kopfzeile schaltet um; Wartebildschirm und Ergebnis liegen in der unteren Hälfte', async () => {
-    const page = await phone(DUO);
+    const page = await phone(TABLET);
     await createRoom(page, 'Anna', 'solo', 'inselflucht');
     await startGame(page);
     // Großes Gerät hochkant: Der Knopf ist da, der Klappmodus aber erst nach dem Antippen an
@@ -291,6 +293,23 @@ describe('Klappmodus', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('sieht nach Faltgerät aus (der Browser meldet nichts): Klappmodus ist Vorgabe, der Knopf schaltet ihn ab – das bleibt', async () => {
+    const page = await phone(DUO);
+    await createRoom(page, 'Anna', 'solo', 'schiffe');
+    await startGame(page);
+    await page.locator('html.fold').waitFor();
+    const toggle = page.locator('#fold-toggle');
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    await page.waitForTimeout(500);
+    assert.deepEqual(await onCrease(page), []);
+    await toggle.click();
+    assert.equal(await page.locator('html.fold').count(), 0);
+    await page.reload();
+    await page.locator('.sv-layout').waitFor();
+    assert.equal(await page.locator('html.fold').count(), 0, 'abgeschaltet bleibt abgeschaltet');
+    assert.deepEqual(page.errors, []);
+  });
+
   test('normales Handy: kein Klappmodus-Knopf, alles wie gehabt', async () => {
     const page = await phone(devices['iPhone 13']);
     await createRoom(page, 'Anna', 'solo', 'stichelei');
@@ -300,7 +319,7 @@ describe('Klappmodus', () => {
   });
 
   test('meldet der Browser das geknickte Gerät, schaltet der Klappmodus von selbst ein und wieder aus', { skip: browserName !== 'chromium' }, async () => {
-    const page = await phone(DUO);
+    const page = await phone(TABLET);
     const cdp = await page.context().newCDPSession(page);
     const posture = (type: string) => cdp.send('Emulation.setDevicePostureOverride' as never, { posture: { type } } as never);
     await posture('folded');
@@ -313,6 +332,45 @@ describe('Klappmodus', () => {
     await page.locator('html:not(.fold)').waitFor();
     await posture('folded');
     await page.locator('html.fold').waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+});
+
+describe('Reihenfolge', () => {
+  test('wird beim Start ausgelost und allen gezeigt; fest geht auch – dann zählt die Liste', async () => {
+    const page = await phone(devices['iPhone 13']);
+    await createRoom(page, 'Anna', 'local', 'wuerfel');
+    for (const name of ['Ben', 'Carla']) await addSeat(page, name);
+    const names = () => page.locator('#seat-list .seat-text strong').allTextContents();
+    // Vorgabe: zufällig – kein Knopf zum Auslosen, keine Platznummern
+    assert.equal(await page.locator('#shuffle').count(), 0);
+    assert.equal(await page.locator('#lobby-order [data-order="0"]').getAttribute('aria-pressed'), 'true');
+    assert.match(await page.textContent('#order-hint') ?? '', /bei jedem Start neu ausgelost/);
+    assert.equal(await page.locator('#seat-list [data-move]').count(), 0);
+    // Fest: Pfeile stellen die Liste um
+    await page.click('#lobby-order [data-order="1"]');
+    await page.locator('#seat-list [data-move]').first().waitFor();
+    await page.getByRole('button', { name: 'Anna nach hinten' }).click();
+    await page.waitForFunction(() => document.querySelector('#seat-list .seat-text strong')?.textContent === 'Ben');
+    assert.deepEqual(await names(), ['Ben', 'Anna', 'Carla']);
+    assert.equal(await page.getByRole('button', { name: 'Ben nach vorn' }).isDisabled(), true);
+    await startGame(page);
+    // Beim Start steht für alle da, wer wann dran ist – ohne das Spiel aufzuhalten
+    await page.locator('#order-veil:not([hidden])').waitFor();
+    assert.equal(await page.textContent('#order-title'), 'Reihenfolge');
+    assert.deepEqual(await page.locator('#order-list .order-name').allTextContents(), ['Ben', 'Anna', 'Carla']);
+    await page.click('#roll');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('zufällig: die Anzeige nennt die ausgeloste Reihenfolge und geht von selbst weg', async () => {
+    const page = await phone(devices['iPhone 13']);
+    await createRoom(page, 'Anna', 'solo', 'stichelei');
+    await startGame(page);
+    await page.locator('#order-veil:not([hidden])').waitFor();
+    assert.equal(await page.textContent('#order-title'), 'Reihenfolge ausgelost');
+    assert.ok(await page.locator('#order-list li').count() >= 3);
+    await page.locator('#order-veil').waitFor({ state: 'hidden', timeout: 6000 });
     assert.deepEqual(page.errors, []);
   });
 });

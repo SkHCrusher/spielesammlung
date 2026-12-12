@@ -71,10 +71,8 @@ export function layoutTests(title: string, deviceNames: readonly string[]) {
         const r = el.getBoundingClientRect();
         return { top: Math.round(r.top), width: Math.round(r.width), left: Math.round(r.left) };
       }));
-      const [bot, shuffle, start] = actions;
-      assert.equal(bot.top, shuffle.top, 'Computer dazu und Reihenfolge auslosen nebeneinander');
-      assert.ok(Math.abs(bot.width - shuffle.width) <= 1, 'beide gleich breit');
-      assert.ok(Math.abs(start.left - bot.left) <= 1 && start.width >= bot.width * 2, 'Start-Knopf über die ganze Breite');
+      const [bot, start] = actions;
+      assert.ok(Math.abs(start.left - bot.left) <= 1 && Math.abs(start.width - bot.width) <= 1, 'Computer dazu und Start-Knopf über die ganze Breite');
       // Kopfzeile mit Puffer: Safari rendert Schrift etwas breiter als Chromium; breitester Raumcode
       const topbarSlack = await page.evaluate(() => {
         document.getElementById('room-code')!.textContent = 'WWMW';
