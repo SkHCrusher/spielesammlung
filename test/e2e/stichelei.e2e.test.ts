@@ -234,6 +234,61 @@ describe('Stichelei im Browser', () => {
     for (const page of [anna, ben, cleo]) assert.deepEqual(page.errors, []);
   });
 
+  test('online: wer ansagen muss, ist weg – niemand sagt für ihn an, alle warten', async () => {
+    const anna = await phone();
+    const ben = await phone(devices['Pixel 7']);
+    await createRoom(anna, 'Anna', 'online', 'stichelei');
+    const code = await anna.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
+    await join(ben, code, 'Ben');
+    const cleo = await phone();
+    await join(cleo, code, 'Cleo');
+    await anna.locator('#seat-list .seat', { hasText: 'Cleo' }).waitFor();
+    await startGame(anna);
+    // Anna sagt als Erste an, dann wäre Ben dran – der ist inzwischen weg
+    await anna.locator('[data-bid="0"]').waitFor();
+    await ben.context().close();
+    await anna.locator('.st-seat.away, #st-players :text("Ben")').first().waitFor();
+    await anna.click('[data-bid="0"]');
+    await cleo.locator('#away-veil').waitFor();
+    assert.equal(await cleo.locator('[data-bid]').count(), 0);
+    // Ben ist mit der Ansage dran, aber nicht da: Anna bekommt keine Ansage-Knöpfe, sondern den Wartebildschirm
+    await anna.locator('#away-veil').waitFor();
+    assert.equal(await anna.textContent('#away-title'), 'Ben ist gerade nicht da');
+    assert.equal(await anna.locator('[data-bid], [data-suit], #st-hand .st-card:not([disabled])').count(), 0);
+    // Auch am Server vorbei geht nichts
+    const g = await game(anna);
+    const seats = g.seats.map((s) => s.ownerId);
+    assert.equal(g.canControl(seats[0], new Set([seats[0]]), {}), false);
+    assert.deepEqual(anna.errors, []);
+  });
+
+  test('Kartenrahmen: jede Farbkarte hat ihren Rahmen – in der Hand, abgedunkelt, im Stich und beim Gewinnerleuchten', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'stichelei');
+    await startGame(page);
+    await forward(page, (g, v) => v.round === 4 && v.stage === 'play' && !g.currentSeat()!.bot && v.trick.length > 0);
+    await page.locator('#st-hand .st-card.ok').first().waitFor();
+    const frames = (selector: string) => page.$$eval(selector, (els) => els.map((el) => {
+      const outer = getComputedStyle(el, '::before');
+      const inner = getComputedStyle(el, '::after');
+      return { special: el.classList.contains('st-special'), outer: parseFloat(outer.borderTopWidth) || 0, inner: inner.content === 'none' ? 0 : parseFloat(inner.borderTopWidth) || 0 };
+    }));
+    const check = async (selector: string) => {
+      const list = await frames(selector);
+      assert.ok(list.length > 0, selector);
+      for (const f of list) {
+        assert.ok(f.outer >= 1, `${selector}: Kartenrand fehlt`);
+        if (!f.special) assert.ok(f.inner >= 1, `${selector}: Farbrahmen fehlt`);
+      }
+    };
+    await check('#st-hand .st-card');
+    await check('#st-trick .st-card');
+    await page.locator('#st-hand .st-card.ok').first().click();
+    await page.locator('.st-play.won .st-card').waitFor();
+    await check('.st-play.won .st-card');
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Komet als Trumpfkarte: wer gibt, wählt die Farbe; die Ansagen dürfen nicht aufgehen', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'solo', 'stichelei');
