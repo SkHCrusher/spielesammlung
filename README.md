@@ -218,7 +218,7 @@ eigenen Figuren und Namen (`src/games/stoerfall/game.ts`, `public/games/stoerfal
 
 - Gesucht sind drei Karten: wer aus der Crew (6), in welchem Modul (9) und mit welchem Werkzeug (6).
   Die übrigen 18 Karten werden reihum verteilt. Jede Person spielt eine Crew-Figur; alle sechs stehen auf dem Plan.
-- Plan: acht Module außen am Ringflur (32 Felder), die Krankenstation in der Mitte (vier Speichen). Wartungsschächte
+- Plan: acht Module außen am Ringflur (32 Felder), die Lazarett in der Mitte (vier Speichen). Wartungsschächte
   verbinden Brücke ↔ Kombüse und Labor ↔ Sternwarte.
 - Zug: mit zwei Würfeln würfeln und ziehen – in ein Modul in Reichweite oder genau so weit auf ein freies Flurfeld –
   oder statt zu würfeln durch den Schacht. Durch Module läuft man nicht hindurch.

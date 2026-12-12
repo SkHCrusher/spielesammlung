@@ -10,8 +10,8 @@ import { TableGame, type ActionResult, type Random, type Seat } from '../table.j
 /** Karten: w = wer (Crew), m = Modul, t = Werkzeug – jeweils mit Nummer. Jeder Platz spielt eine Crew-Figur. */
 export const CREW = ['Pilotin Vega', 'Mechaniker Bolt', 'Ärztin Lumen', 'Funker Echo', 'Köchin Zimt', 'Forscher Quark'] as const;
 export const TOOLS = ['Magnet', 'Kabelschere', 'Kühlmittel', 'Störsender', 'Laserbrenner', 'Kaugummi'] as const;
-/** Acht Module hängen außen am Ringflur, die Krankenstation liegt in der Mitte. */
-export const MODULES = ['Brücke', 'Reaktor', 'Labor', 'Gewächshaus', 'Kombüse', 'Frachtraum', 'Sternwarte', 'Schleuse', 'Krankenstation'] as const;
+/** Acht Module hängen außen am Ringflur, die Lazarett liegt in der Mitte. */
+export const MODULES = ['Brücke', 'Reaktor', 'Labor', 'Gewächshaus', 'Kombüse', 'Frachtraum', 'Sternwarte', 'Schleuse', 'Lazarett'] as const;
 
 // ---- Der Stationsplan: Felder (Knoten) und ihre Nachbarn -------------------------------------------
 // 0–8 Module; 9–40 Ringflur (32 Felder); 41–48 vier Speichen zur Mitte (je zwei Felder).

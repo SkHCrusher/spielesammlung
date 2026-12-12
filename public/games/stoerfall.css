@@ -108,9 +108,21 @@
   .sf-pick { grid-template-columns: 1fr; gap: 2px; }
   .sf-pick > span { padding-top: 0; }
 }
-/* Handy: Die Station lässt Platz für die Auswahl darunter */
+/* Schmal (Handy): knappe Leiste, darunter der Plan, gleich danach die Bedienung – dann Verlauf und Notizblock */
+@media (max-width: 859px) {
+  .sf-layout .sf-panel { order: 2; }
+  .sf-layout .sf-log { order: 3; }
+  .sf-layout .sf-notes { order: 4; }
+}
 @media (max-width: 559px) {
-  .sf-station { max-width: min(100%, 52dvh); }
+  .sf-layout { gap: 7px; }
+  .sf-station { max-width: min(100%, 50dvh); }
+  .sf-players { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .sf-player { padding: 4px 6px; gap: 0 5px; }
+  .sf-player .avatar { zoom: .8; }
+  .sf-pname { font-size: .88rem; }
+  .sf-pinfo { font-size: .7rem; }
+  .sf-panel { padding: 9px 10px; }
 }
 /* Breite Bildschirme: Station links, Bedienung und Notizblock rechts */
 @media (min-width: 860px) and (min-height: 560px) {
@@ -118,16 +130,19 @@
   .sf-layout .fold-a, .sf-layout .fold-b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
 
-/* Klappmodus: oben Station mit Leiste daneben, unten Bedienung und Notizblock nebeneinander */
+/* Klappmodus: oben links Leiste und Verlauf, rechts der Plan; unten die Bedienung und darunter der Notizblock in voller Breite */
 html.fold .sf-layout { display: block; max-width: none; }
-html.fold .sf-layout .fold-a { flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: center; gap: 8px; }
-html.fold .sf-layout .fold-a > * { margin: 0; }
-html.fold .sf-layout .sf-station { width: min(var(--fold-a-h) - 16px, 100cqw - 250px); max-width: none; flex: none; }
-html.fold .sf-layout .sf-players { grid-template-columns: 1fr; flex: 1 1 0; max-width: 230px; min-width: 0; }
-html.fold .sf-layout .sf-log { display: none; }
-html.fold .sf-layout .fold-b { flex-direction: row; align-items: flex-start; gap: 8px; overflow-y: auto; }
-html.fold .sf-layout .fold-b > * { flex: 1 1 0; width: auto; min-width: 0; margin: 0; zoom: 1; }
-html.fold .sf-layout .sf-panel { flex-grow: 1.15; padding: 10px; }
-html.fold .sf-layout .sf-pick { grid-template-columns: 1fr; gap: 2px; }
-html.fold .sf-layout .sf-pick > span { padding-top: 0; }
-html.fold .sf-layout .sf-chip { min-height: 32px; padding-inline: 8px; font-size: .8rem; }
+html.fold .sf-layout .fold-a { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); gap: 8px 10px; align-items: start; align-content: center; }
+html.fold .sf-layout .fold-a > * { margin: 0; width: auto; max-width: none; }
+html.fold .sf-layout .sf-station { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: min(var(--fold-a-h) - 12px, 62vw); }
+html.fold .sf-layout .sf-players { grid-column: 1; grid-template-columns: 1fr; }
+html.fold .sf-layout .sf-log { grid-column: 1; font-size: .78rem; overflow-y: auto; max-height: 100%; }
+html.fold .sf-layout .fold-b { flex-direction: column; justify-content: flex-start; gap: 8px; overflow-y: auto; }
+html.fold .sf-layout .fold-b > * { flex: none; width: 100%; max-width: none; margin: 0; zoom: 1; }
+html.fold .sf-layout .sf-panel { padding: 10px; }
+html.fold .sf-layout .sf-chip { min-height: 34px; }
+html.fold .sf-layout .sf-notes { padding: 8px 10px 10px; }
+html.fold .sf-layout .sf-notes h3 small { display: inline; margin-left: 6px; }
+html.fold .sf-layout .sf-note { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 30px; }
+html.fold .sf-layout .sf-note .g { grid-row: auto; }
+html.fold .sf-layout .sf-note .m { min-height: 0; }

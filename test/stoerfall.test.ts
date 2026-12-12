@@ -23,7 +23,7 @@ describe('Störfall: Karten und Plan', () => {
   test('21 Karten: drei bilden die Lösung, alle anderen werden reihum verteilt', () => {
     assert.equal(ALL_CARDS.length, 21);
     assert.equal(cardName('w0'), 'Pilotin Vega');
-    assert.equal(cardName('m8'), 'Krankenstation');
+    assert.equal(cardName('m8'), 'Lazarett');
     assert.equal(cardName('t5'), 'Kaugummi');
     for (const seats of [2, 3, 4, 5, 6]) {
       const game = new StoerfallGame(randomInt);
@@ -42,7 +42,7 @@ describe('Störfall: Karten und Plan', () => {
     }
   });
 
-  test('Plan: Module hängen am Ringflur, die Krankenstation liegt in der Mitte – durch Module läuft man nicht hindurch', () => {
+  test('Plan: Module hängen am Ringflur, die Lazarett liegt in der Mitte – durch Module läuft man nicht hindurch', () => {
     const fromBridge = distances(0);
     assert.equal(fromBridge[ring(0)], 1);
     assert.equal(fromBridge[1], 6, 'Nachbarmodul');
