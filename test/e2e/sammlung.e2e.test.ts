@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { createRoom, dice, env, phone } from './setup.js';
+import { browserName, createRoom, dice, env, phone, startGame } from './setup.js';
 
 /** Der Server meldet ab jetzt eine andere Version; die Seite fragt nach, sobald sie wieder sichtbar wird. */
 async function deploy(page: Page, build: string) {
@@ -43,6 +43,46 @@ describe('Neue Version', () => {
     await Promise.all([page.waitForEvent('load'), page.click('#update-now')]);
     await page.locator('#shelf .box').first().waitFor();
     assert.equal(await page.locator('#update-bar').isVisible(), false);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('im Raum: neue Version sperrt das Weiterspielen – aktualisieren (Platz bleibt) oder zurück zum Regal', async () => {
+    const page = await phone(devices['iPhone 13']);
+    await createRoom(page, 'Anna', 'solo', 'wuerfel');
+    await startGame(page);
+    await page.locator('#roll').waitFor();
+    const veil = page.locator('#update-veil');
+    assert.equal(await veil.isVisible(), false);
+
+    await deploy(page, 'neu-1');
+    await veil.waitFor();
+    assert.match(await veil.textContent() ?? '', /Neue Version da.*dieselben Regeln/s);
+    // Der Tisch ist gesperrt: Würfeln und auch die Kopfzeile liegen unter dem Hinweis
+    assert.equal(await page.locator('#update-bar').isVisible(), false);
+    for (const id of ['roll', 'leave']) {
+      const blocked = await page.evaluate((target) => {
+        const r = document.getElementById(target)!.getBoundingClientRect();
+        return !document.getElementById(target)!.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }, id);
+      assert.ok(blocked, `${id} ist verdeckt`);
+    }
+    const box = (await page.locator('#update-veil .away-card').boundingBox())!;
+    assert.ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+
+    // Aktualisieren: Seite lädt neu, der Platz am Tisch bleibt
+    await page.unroute('**/api/version');
+    await Promise.all([page.waitForEvent('load'), page.click('#update-veil-now')]);
+    await page.locator('#roll').waitFor();
+    assert.equal(await veil.isVisible(), false);
+
+    // Zurück zum Regal: Raum verlassen, Startseite frisch geladen
+    await deploy(page, 'neu-2');
+    await veil.waitFor();
+    await page.unroute('**/api/version');
+    await Promise.all([page.waitForEvent('load'), page.click('#update-veil-leave')]);
+    await page.locator('#shelf .box').first().waitFor();
+    assert.equal(new URL(page.url()).pathname, '/');
+    assert.equal(await veil.isVisible(), false);
     assert.deepEqual(page.errors, []);
   });
 });
@@ -117,6 +157,107 @@ describe('Jemand ist nicht da', () => {
     await ben.locator('#finish-dialog[open]').waitFor();
     assert.equal(await ben.locator('#away-veil').isVisible(), false);
     assert.deepEqual(ben.errors, []);
+  });
+});
+
+describe('Klappmodus', () => {
+  const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht'];
+  /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
+  const onCrease = (page: Page) => page.evaluate(() => {
+    const mid = window.innerHeight / 2;
+    return [...document.querySelectorAll<HTMLElement>('#play *')].filter((el) => {
+      if (el.closest('.sync-veil') || !el.checkVisibility()) return false;
+      const r = el.getBoundingClientRect();
+      // Die Hälften selbst und ihre Hüllen zählen nicht – nur, was man sieht
+      if (el.matches('.fold-a, .fold-b, .sv-layout, .sv-seas') || r.width === 0 || r.height === 0) return false;
+      // Was in einer Hälfte gescrollt wird, ist nur bis zu deren Rand zu sehen
+      const half = el.closest('.fold-a, .fold-b')?.getBoundingClientRect();
+      const top = Math.max(r.top, half?.top ?? r.top);
+      const bottom = Math.min(r.bottom, half?.bottom ?? r.bottom);
+      return top < mid - 1 && bottom > mid + 1;
+    }).map((el) => el.className || el.tagName).slice(0, 5);
+  });
+
+  for (const game of GAMES) {
+    test(`${game}: oben Spielfeld, unten Bedienung – nichts liegt auf dem Knick, nichts ragt seitlich heraus`, async () => {
+      const page = await phone(DUO);
+      await page.addInitScript(() => localStorage.setItem('fold', 'on'));
+      await createRoom(page, 'Anna', 'solo', game);
+      await startGame(page);
+      await page.locator('html.fold').waitFor();
+      await page.waitForTimeout(700);
+      assert.deepEqual(await onCrease(page), []);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+      // In beiden Hälften ist etwas zu sehen
+      const halves = await page.evaluate(() => {
+        const mid = window.innerHeight / 2;
+        const seen = [...document.querySelectorAll<HTMLElement>('#play :is(button, canvas, svg, table, p, .st-card, .die)')].filter((el) => el.checkVisibility() && el.getBoundingClientRect().height > 0);
+        return { top: seen.some((el) => el.getBoundingClientRect().bottom <= mid), bottom: seen.some((el) => el.getBoundingClientRect().top >= mid) };
+      });
+      assert.deepEqual(halves, { top: true, bottom: true });
+      if (game === 'schiffe') {
+        // Auch in der Schlacht: eigenes Meer oben, Zielfeld unten
+        await page.getByRole('button', { name: 'Bereit' }).click();
+        await page.locator('.sv-layout.battle .sv-sea.big').waitFor();
+        await page.waitForTimeout(400);
+        assert.deepEqual(await onCrease(page), []);
+        const seas = await page.evaluate(() => ['small', 'big'].map((k) => document.querySelector(`.sv-sea.${k}`)!.getBoundingClientRect()).map((r) => [r.top, r.bottom, r.left, r.right]));
+        assert.ok(seas[0][1] <= 500 && seas[1][0] >= 500, JSON.stringify(seas));
+        assert.ok(seas.every((r) => r[2] >= 0 && r[3] <= 703), JSON.stringify(seas));
+      }
+      assert.deepEqual(page.errors, []);
+    });
+  }
+
+  test('Knopf in der Kopfzeile schaltet um; Wartebildschirm und Ergebnis liegen in der unteren Hälfte', async () => {
+    const page = await phone(DUO);
+    await createRoom(page, 'Anna', 'solo', 'inselflucht');
+    await startGame(page);
+    // Großes Gerät hochkant: Der Knopf ist da, der Klappmodus aber erst nach dem Antippen an
+    const toggle = page.locator('#fold-toggle');
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    assert.notDeepEqual(await onCrease(page), [], 'ohne Klappmodus liegt die Insel über der Mitte');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await onCrease(page), []);
+    // Die Wahl bleibt nach dem Neuladen
+    await page.reload();
+    await page.locator('html.fold #if-board svg').waitFor();
+    // Regeln: der Dialog liegt unten
+    await page.click('#open-rules');
+    const box = (await page.locator('#rules-dialog').boundingBox())!;
+    assert.ok(box.y >= 500 && box.y + box.height <= 1000, JSON.stringify(box));
+    await page.keyboard.press('Escape');
+    await toggle.click();
+    assert.equal(await page.locator('html.fold').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('normales Handy: kein Klappmodus-Knopf, alles wie gehabt', async () => {
+    const page = await phone(devices['iPhone 13']);
+    await createRoom(page, 'Anna', 'solo', 'stichelei');
+    await startGame(page);
+    assert.equal(await page.locator('#fold-toggle').isVisible(), false);
+    assert.equal(await page.locator('html.fold').count(), 0);
+  });
+
+  test('meldet der Browser das geknickte Gerät, schaltet der Klappmodus von selbst ein und wieder aus', { skip: browserName !== 'chromium' }, async () => {
+    const page = await phone(DUO);
+    const cdp = await page.context().newCDPSession(page);
+    const posture = (type: string) => cdp.send('Emulation.setDevicePostureOverride' as never, { posture: { type } } as never);
+    await posture('folded');
+    await createRoom(page, 'Anna', 'solo', 'stichelei');
+    await startGame(page);
+    await page.locator('html.fold').waitFor();
+    assert.deepEqual(await onCrease(page), []);
+    // Aufgeklappt: zurück zur gewohnten Ansicht
+    await posture('continuous');
+    await page.locator('html:not(.fold)').waitFor();
+    await posture('folded');
+    await page.locator('html.fold').waitFor();
+    assert.deepEqual(page.errors, []);
   });
 });
 

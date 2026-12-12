@@ -285,3 +285,7 @@ body[data-game="muenzschieber"][data-view="play"] main { padding-bottom: 12px; }
   .ms-scene { display: none; }
   .ms-bonus-track i { transition: none; }
 }
+
+/* Klappmodus: Der Automat steht in der oberen Hälfte (Größe rechnet muenzschieber.js aus) */
+html.fold .ms-layout .fold-a > .ms-cabinet { width: auto; }
+html.fold .ms-layout .fold-b > * { zoom: calc(var(--fold-scale, 1) * 1.15); }

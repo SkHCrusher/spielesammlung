@@ -302,29 +302,35 @@ input::placeholder { color: #5f6878; }
 /* ---- Klappmodus: Gerät in der Mitte geknickt (oben steht, unten liegt) ----------------------- */
 /* Jedes Spiel teilt seinen Tisch in zwei Hälften: .fold-a (oben: Spielfeld, Stand) und .fold-b (unten:
    eigene Karten, Würfel, Knöpfe). Ohne Klappmodus sind die Hälften unsichtbare Hüllen. Auf dem Knick liegt nichts. */
-.fold-a:not(.fold-own), .fold-b:not(.fold-own) { display: contents; }
+:where(.fold-a:not(.fold-own), .fold-b:not(.fold-own)) { display: contents; }
 html.fold {
   --fold-gap: 9px; /* Abstand zum Knick */
   --fold-a-end: env(viewport-segment-bottom 0 0, 50dvh);
   --fold-b-start: env(viewport-segment-top 0 1, 50dvh);
+  /* nutzbare Höhe der beiden Hälften */
+  --fold-a-h: calc(var(--fold-a-end) - var(--fold-gap) - var(--fold-head, 52px));
+  --fold-b-h: calc(100dvh - var(--fold-b-start) - var(--fold-gap));
 }
 html.fold body[data-view="play"] { overflow: hidden; }
 html.fold body[data-view="play"] #play { animation: none; }
-html.fold body[data-view="play"] :is(.fold-a, .fold-b) {
+html.fold body[data-view="play"] #play > * { min-height: 1px; }
+html.fold :where(body[data-view="play"]) :where(.fold-a, .fold-b) {
   position: fixed; left: 0; right: 0; z-index: 1; min-width: 0;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
   overflow: hidden auto; overscroll-behavior: contain; container-type: size;
 }
-html.fold body[data-view="play"] .fold-a { top: var(--fold-head, 52px); bottom: calc(100dvh - var(--fold-a-end) + var(--fold-gap)); }
-html.fold body[data-view="play"] .fold-b {
+html.fold :where(body[data-view="play"]) .fold-a { top: var(--fold-head, 52px); bottom: calc(100dvh - var(--fold-a-end) + var(--fold-gap)); }
+html.fold :where(body[data-view="play"]) .fold-b {
   top: calc(var(--fold-b-start) + var(--fold-gap)); bottom: 0;
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 /* Passt der Inhalt, steht er mittig; ist er zu hoch, wird in der Hälfte gescrollt */
-html.fold body[data-view="play"] :is(.fold-a, .fold-b) > * { flex: none; width: 100%; max-width: 640px; margin: 0; }
-html.fold body[data-view="play"] :is(.fold-a, .fold-b) > :first-child { margin-top: auto; }
-html.fold body[data-view="play"] :is(.fold-a, .fold-b) > :last-child { margin-bottom: auto; }
+html.fold :where(.fold-a, .fold-b) > * { flex: none; width: 100%; max-width: 640px; margin: 0; }
+/* Unten wird alles größer gezogen, soweit Platz ist (--fold-scale rechnet app.js aus) */
+html.fold :where(.fold-b) > * { zoom: var(--fold-scale, 1); max-width: none; }
+html.fold :where(.fold-a, .fold-b) > :first-child { margin-top: auto; }
+html.fold :where(.fold-a, .fold-b) > :last-child { margin-bottom: auto; }
 html.fold body[data-view="play"] #play .sync-veil { position: fixed; inset: var(--fold-head, 52px) 0 0; z-index: 3; border-radius: 0; }
 /* Dialoge und Wartebildschirm liegen in der unteren Hälfte – dort wird getippt */
 html.fold body[data-view="play"] .dialog {
@@ -341,6 +347,10 @@ html.fold .away-veil { padding-top: calc(var(--fold-b-start) + var(--fold-gap));
   background: rgba(8, 11, 16, .78); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
 }
 .away-veil[hidden], body:not([data-view="play"]) .away-veil { display: none; }
+/* Neue Version mitten im Raum: liegt über allem, auch über der Kopfzeile */
+.update-veil { z-index: 40; }
+body:not([data-view="play"]) .update-veil:not([hidden]) { display: grid; }
+.away-icon.still { animation: none; }
 .away-card {
   width: min(100%, 400px); display: grid; justify-items: center; gap: 10px; padding: 24px 22px; text-align: center;
   border-radius: 22px; background: var(--panel); border: 1px solid var(--panel-border); box-shadow: 0 24px 50px -24px #000;

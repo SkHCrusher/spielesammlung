@@ -55,8 +55,8 @@ class Device {
     return publicId(this.id);
   }
 
-  constructor(readonly id: string, base = url, room?: string) {
-    this.socket = connect(base, { auth: { clientId: id, room }, transports: ['websocket'], forceNew: true, reconnection: false });
+  constructor(readonly id: string, base = url, room?: string, build?: string) {
+    this.socket = connect(base, { auth: { clientId: id, room, build }, transports: ['websocket'], forceNew: true, reconnection: false });
     this.socket.on('room:state', (s: RoomState) => this.states.push(s));
     this.socket.on('app:hello', (h: { build: string; id: string }) => { this.hello = h; });
     sockets.push(this.socket);
@@ -617,6 +617,33 @@ describe('Spielzüge', () => {
     assert.deepEqual(s.game.away, [s.game.seats[0].id]);
     assert.deepEqual(await ben.emit('game:end'), { ok: true });
     assert.equal((await ben.waitFor((st) => st.game.phase !== 'playing')).game.phase, 'finished');
+  });
+
+  test('veraltete Seite (andere Version als der Server): Züge werden abgelehnt, bis sie aktualisiert ist – verlassen geht', async () => {
+    const { host, guests, code } = await roomWith('Anna', 'Ben');
+    await host.emit('game:start');
+    host.close();
+    await guests[0].waitFor((st) => st.players.find((p) => p.id === host.pub)?.connected === false, 'Anna offline');
+    // Anna kommt mit einer Seite zurück, die vor dem Update geladen wurde
+    const old = new Device(host.id, url, code, 'alte-version');
+    await old.ready();
+    const refused = await old.emit('game:move', { type: 'roll' });
+    assert.equal(refused.ok, false);
+    assert.equal((refused as { outdated?: boolean }).outdated, true);
+    assert.match(refused.error ?? '', /neue Version/);
+    assert.equal(guests[0].state!.game.turn?.rollsUsed, 0, 'nichts ist passiert');
+    old.close();
+    await guests[0].waitFor((st) => st.players.find((p) => p.id === host.pub)?.connected === false, 'Anna lädt neu');
+    // Nach dem Aktualisieren (gleiche Version wie der Server) geht es weiter
+    const fresh = new Device(host.id, url, code, 'test-build');
+    await fresh.ready();
+    dice.push(2, 2, 2, 2, 2);
+    assert.deepEqual(await fresh.emit('game:move', { type: 'roll' }), { ok: true });
+    // Wer nicht aktualisieren will, kann den Raum trotzdem verlassen
+    const stale = new Device(guests[0].id, url, code, 'alte-version');
+    await stale.ready();
+    stale.socket.emit('room:leave');
+    await fresh.waitFor((st) => !st.players.some((p) => p.id === guests[0].pub), 'Ben ist gegangen');
   });
 
   test('Wiederverbinden mit Raumcode: sofort wieder im Raum, Spielzug ohne erneutes Beitreten', async () => {

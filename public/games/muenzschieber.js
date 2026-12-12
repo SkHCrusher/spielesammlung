@@ -99,7 +99,14 @@
     const ratio = (b.edge + TRAY) / b.width;
     let w;
     let h;
-    if (matchMedia(LANDSCAPE).matches) {
+    const half = cabinet.parentElement;
+    if (document.documentElement.classList.contains('fold') && half.clientHeight > 0) {
+      // Klappmodus: Der Automat passt samt Namensleiste in die obere Hälfte
+      w = Math.min(560, half.clientWidth - 24) - 2 * pad;
+      h = w * ratio;
+      const maxH = Math.max(140, half.clientHeight - 20 - $('ms-players').offsetHeight - 10 - 2 * pad);
+      if (h > maxH) { h = maxH; w = h / ratio; }
+    } else if (matchMedia(LANDSCAPE).matches) {
       // Quer: die Höhe bestimmt die Größe, der Automat steht links
       h = Math.max(120, cabinet.clientHeight - 2 * pad);
       w = h / ratio;

@@ -11,8 +11,14 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 - Räume: 4-stelliger Code, Einladung per Link `/<spiel>?raum=CODE`, max. 8 Geräte. Räume „gegen den
   Computer“ und „an einem Gerät“ nehmen keine fremden Geräte auf.
 - Computer-Gegner zieht der Server Schritt für Schritt (sichtbar für alle); er pausiert, solange niemand verbunden ist.
-- Nach einem Update lädt der Client automatisch neu (Server meldet seine Version mit `app:hello`,
-  statische Dateien werden mit `Cache-Control: no-cache` ausgeliefert).
+- Nach einem Update meldet der Server seine Version (`app:hello`, `/api/version`): Im Regal erscheint ein
+  Hinweis „Neue Version da“. Im Raum wird das Weiterspielen gesperrt, bis die Seite aktualisiert ist (oder man
+  geht zurück zum Regal) – der Server lehnt Züge einer veralteten Seite ab, damit für alle dieselben Regeln gelten.
+- Ist die Person, die dran ist, nicht verbunden, spielt niemand für sie: Alle sehen einen Wartebildschirm und
+  können die Partie gemeinsam beenden.
+- Klappmodus (Gerät in der Mitte geknickt): oben Spielfeld und Stand, unten Karten, Würfel und Knöpfe, nichts
+  auf dem Knick. Schaltet sich ein, wenn der Browser den Knick meldet (Device Posture / Viewport Segments),
+  sonst über den Knopf in der Kopfzeile. Spiele teilen ihren Tisch dafür in `.fold-a` und `.fold-b`.
 - Geräte werden über eine feste ID (localStorage) erkannt: Wer kurz die Verbindung verliert oder neu lädt,
   kommt automatisch an seinen Platz zurück. Leere Räume werden nach 2 Stunden aufgeräumt.
 
