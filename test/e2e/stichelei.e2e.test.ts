@@ -67,7 +67,7 @@ describe('Stichelei im Browser', () => {
     (await game(page)).stackDeck('a5', 'a9', 'b2', 'c3', 'd7');
     await startGame(page);
 
-    assert.match(await page.textContent('#st-info') ?? '', /Runde 1 von 14 · 1 Karte.*Trumpf.*Blatt/s);
+    assert.match(await page.textContent('#st-info') ?? '', /Runde 1 von 15 · 1 Karte.*Trumpf.*Blatt/s);
     assert.deepEqual(await hand(page), ['a5']);
     assert.equal(await page.locator('#st-hand .st-card:not([disabled])').count(), 0, 'vor der Ansage wird nicht gespielt');
     await status(page).filter({ hasText: 'Du sagst an' }).waitFor();
@@ -99,7 +99,7 @@ describe('Stichelei im Browser', () => {
     await noOverflow(page, 'Wertung');
 
     await page.click('#st-next');
-    await page.locator('#st-info', { hasText: 'Runde 2 von 14 · 2 Karten' }).waitFor();
+    await page.locator('#st-info', { hasText: 'Runde 2 von 15 · 2 Karten' }).waitFor();
     assert.equal((await hand(page)).length, 2);
     assert.equal(await page.locator('#st-hand .st-card.deal').count(), 2, 'die neue Hand wird ausgeteilt');
     assert.equal(await page.locator('#st-trick .st-play').count(), 0);
@@ -334,7 +334,7 @@ describe('Stichelei im Browser', () => {
     await page.locator('#seat-list .seat').nth(3).waitFor();
     await startGame(page);
     await forward(page, (_g, v) => v.round === 10 && v.stage === 'play' && !_g.currentSeat()!.bot);
-    await page.locator('#st-info', { hasText: 'Runde 10 von 14 · 10 Karten' }).waitFor();
+    await page.locator('#st-info', { hasText: 'Runde 10 von 15 · 10 Karten' }).waitFor();
     await page.locator('#st-hand .st-card.ok').first().waitFor();
     assert.equal((await hand(page)).length, 10);
     // erst messen, wenn die Karten ausgeteilt sind

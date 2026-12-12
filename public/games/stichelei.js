@@ -20,7 +20,7 @@
         Nur wer sie nicht hat, darf eine beliebige Karte legen – auch Trumpf.</li>
       <li><b>Stich:</b> Der höchste Trumpf gewinnt. Liegt kein Trumpf, gewinnt die höchste Karte der angespielten Farbe.
         Wer den Stich gewinnt, spielt als Nächstes aus.</li>
-      <li><b>Sonderkarten</b> (abschaltbar): Der <b>Komet</b> sticht immer – auch über Trumpf. Der <b>Nebel</b> sticht nie.
+      <li><b>Sonderkarten</b> (je vier, abschaltbar): Der <b>Komet</b> sticht immer – auch über Trumpf. Der <b>Nebel</b> sticht nie.
         Beide darfst du jederzeit legen, auch wenn du bedienen könntest. Liegen mehrere Kometen im Stich, gewinnt der erste;
         liegen nur Nebel, ebenfalls der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe,
         nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein Komet als Trumpfkarte aufgedeckt, <b>wählt die Person, die gibt, die Trumpffarbe</b> – oder die Runde läuft ohne Trumpf, je nach Einstellung.</li>
