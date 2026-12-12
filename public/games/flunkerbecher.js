@@ -222,15 +222,26 @@
   Sammlung.registerGame({
     id: 'flunkerbecher',
     title: 'Flunkerbecher',
-    // Titelbild: ein Würfelbecher, darunter lugt ein Würfel hervor, daneben eine Sprechblase mit Fragezeichen
-    art: `<span class="fb-art"><svg viewBox="0 0 96 72" aria-hidden="true"><rect width="96" height="72" fill="#3a1424"/>
-      <ellipse cx="48" cy="62" rx="40" ry="6" fill="#200a13"/>
-      <g transform="rotate(-14 40 40)"><path d="M22 20h36l6 38H16z" fill="#c9853a" stroke="#6b3d12" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M21 26h38M19 38h42M17 50h46" stroke="#6b3d12" stroke-width="1.500" opacity=".6"/><rect x="20" y="16" width="40" height="7" rx="3.500" fill="#e2a55a" stroke="#6b3d12" stroke-width="2"/></g>
-      <g transform="translate(60 46) rotate(12)"><rect width="18" height="18" rx="4" fill="#fff8e8" stroke="#3a1424" stroke-width="1.500"/>
-        <g fill="#3a1424"><circle cx="5" cy="5" r="1.700"/><circle cx="13" cy="5" r="1.700"/><circle cx="9" cy="9" r="1.700"/><circle cx="5" cy="13" r="1.700"/><circle cx="13" cy="13" r="1.700"/></g></g>
-      <g transform="translate(66 8)"><path d="M0 6a6 6 0 0 1 6-6h14a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-8l-6 6v-6a6 6 0 0 1-6-6z" fill="#ffc857"/>
-        <text x="13" y="15.500" text-anchor="middle" font-size="14" font-weight="800" fill="#3a1424" font-family="sans-serif">?</text></g></svg></span>`,
+    // Titelbild: der Becher wird gelüftet, zwei Würfel lugen hervor (eine Fünf und ein Joker), daneben eine Sprechblase „?!“
+    art: `<span class="fb-art">
+      <svg aria-hidden="true" viewBox="0 0 96 72">
+      <defs>
+      <radialGradient id="fb-ga" cx="50%" cy="35%" r="75%"><stop offset="0" stop-color="#8a2f4a"/><stop offset="1" stop-color="#2a0d18"/></radialGradient>
+      <linearGradient id="fb-la" x1="0" x2="1"><stop offset="0" stop-color="#8f5a22"/><stop offset=".45" stop-color="#e0a45a"/><stop offset="1" stop-color="#7a4a1c"/></linearGradient>
+      </defs>
+      <rect width="96" height="72" fill="url(#fb-ga)"/>
+      <ellipse cx="48" cy="64" rx="44" ry="7" fill="#1a060d" opacity=".7"/>
+      <g transform="rotate(-16 44 34)">
+      <path d="M26 16h36l7 40H19z" fill="url(#fb-la)" stroke="#4a2a0c" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M25 23h38M23 34h42M21 45h46" stroke="#4a2a0c" stroke-width="1.6" opacity=".55"/>
+      <rect x="23" y="11" width="42" height="8" rx="4" fill="#f0bd72" stroke="#4a2a0c" stroke-width="2"/>
+      </g>
+      <g transform="translate(56 44) rotate(10)"><rect width="19" height="19" rx="4.5" fill="#fff8e8" stroke="#2a0d18" stroke-width="1.5"/>
+      <g fill="#2a0d18"><circle cx="5.5" cy="5.5" r="1.8"/><circle cx="13.5" cy="5.5" r="1.8"/><circle cx="9.5" cy="9.5" r="1.8"/><circle cx="5.5" cy="13.5" r="1.8"/><circle cx="13.5" cy="13.5" r="1.8"/></g></g>
+      <g transform="translate(74 50) rotate(-14)"><rect width="15" height="15" rx="3.5" fill="#fff8e8" stroke="#2a0d18" stroke-width="1.5"/><circle cx="7.5" cy="7.5" r="2.4" fill="#c8283c"/></g>
+      <g transform="translate(62 6)"><path d="M0 7a7 7 0 0 1 7-7h16a7 7 0 0 1 7 7v8a7 7 0 0 1-7 7h-9l-7 7v-7a7 7 0 0 1-7-7z" fill="#ffc857" stroke="#2a0d18" stroke-width="1.5"/>
+      <text x="15" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#2a0d18" font-family="sans-serif">?!</text></g>
+      </svg></span>`,
     rules: RULES,
     unit: '',
     modeTexts: {
