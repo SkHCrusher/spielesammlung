@@ -120,7 +120,7 @@ describe('Störfall im Browser', () => {
 
     await newest(anna).filter({ hasText: 'Cleo zeigt dir' }).waitFor();
     assert.match(await newest(anna).textContent() ?? '', /Kühlmittel/);
-    assert.match(await newest(cleo).textContent() ?? '', /Du zeigst.*Kühlmittel/);
+    await newest(cleo).filter({ hasText: /Du zeigst.*Kühlmittel/ }).waitFor();
     await newest(ben).filter({ hasText: 'Cleo zeigt Anna eine Karte' }).waitFor();
     assert.equal(await newest(ben).locator('.card').count(), 0);
     // Annas Notizblock trägt die Karte ein, Bens nicht
