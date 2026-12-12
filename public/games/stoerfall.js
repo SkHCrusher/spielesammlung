@@ -38,7 +38,7 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const CREW = [['Sturm', 'Kapitänin', '🧭'], ['Falk', 'Ingenieur', '⚙️'], ['Linde', 'Ärztin', '💊'], ['Brandt', 'Funker', '📡'], ['Rosen', 'Köchin', '🍳'], ['Winter', 'Forscher', '🔬']];
+  const CREW = [['Kapitänin', '', '🧭'], ['Ingenieur', '', '⚙️'], ['Ärztin', '', '💊'], ['Funker', '', '📡'], ['Köchin', '', '🍳'], ['Forscher', '', '🔬']];
   const CREW_COLORS = ['#ff6b5e', '#ffb341', '#7fdc9a', '#5bc4f0', '#c58bff', '#ff8fc7'];
   const TOOLS = [['Magnet', '🧲'], ['Kabelschere', '✂️'], ['Kühlmittel', '🧊'], ['Störsender', '📻'], ['Laserbrenner', '🔥'], ['Kaugummi', '🍬']];
   const MODULES = [['Brücke', '🎛️'], ['Reaktor', '⚛️'], ['Labor', '🧪'], ['Gewächshaus', '🌱'], ['Kombüse', '🍲'], ['Frachtraum', '📦'], ['Sternwarte', '🔭'], ['Schleuse', '🚪'], ['Lazarett', '🩺']];
@@ -178,7 +178,7 @@
     if (game.phase === 'finished') {
       const winner = game.ranking.find((r) => r.total > 0);
       panel.innerHTML = `<p class="sf-status">${winner ? `${winner.seatId === mine ? '<b>Du</b> hast' : `${name(winner.seatId)} hat`} den Fall gelöst!` : 'Der Fall bleibt ungelöst.'}</p>
-        ${game.solution ? `<p class="sf-solution">Es war <b>${CREW[game.solution.who][1]} ${CREW[game.solution.who][0]}</b> ${MODULES[game.solution.module][1]} in: <b>${MODULES[game.solution.module][0]}</b> ${TOOLS[game.solution.tool][1]} mit: <b>${TOOLS[game.solution.tool][0]}</b>.</p>` : ''}`;
+        ${game.solution ? `<p class="sf-solution">Es war ${CREW[game.solution.who][2]} <b>${CREW[game.solution.who][0]}</b> ${MODULES[game.solution.module][1]} in: <b>${MODULES[game.solution.module][0]}</b> ${TOOLS[game.solution.tool][1]} mit: <b>${TOOLS[game.solution.tool][0]}</b>.</p>` : ''}`;
       return;
     }
     const pending = game.pending;
