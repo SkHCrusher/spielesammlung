@@ -10,6 +10,7 @@ import { SchiffeGame } from './schiffe/game.js';
 import { InselfluchtGame } from './inselflucht/game.js';
 import { LevelsprungGame } from './levelsprung/game.js';
 import { SticheleiGame } from './stichelei/game.js';
+import { StoerfallGame } from './stoerfall/game.js';
 import { WuerfelGame } from './wuerfel/game.js';
 
 /** alone = ganz allein, solo = gegen den Computer, local = mehrere an einem Gerät, online = Raum mit Einladungslink */
@@ -102,6 +103,16 @@ export const GAMES: Record<string, GameDefinition> = {
     duration: '5–15 Min.',
     modes: ['solo', 'local', 'online'],
     create: (random) => new LevelsprungGame(random),
+  },
+  stoerfall: {
+    id: 'stoerfall',
+    title: 'Störfall',
+    tagline: 'Sabotage auf der Raumstation! Wer aus der Crew war es, in welchem Modul und womit? Fragt euch durch – und klagt als Erste richtig an.',
+    players: { min: 2, max: 6 },
+    duration: '10–25 Min.',
+    modes: ['solo', 'online'],
+    soloBots: 2,
+    create: (random) => new StoerfallGame(random),
   },
 };
 

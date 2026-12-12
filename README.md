@@ -211,6 +211,20 @@ Leiterspiel im Arcade-Gewand für 2–6 (`src/games/levelsprung/game.ts`, `publi
   drei Reihen und höchstens zwei Spalten, in der obersten Reihe lauert immer ein Glitch.
 - Der Client zeigt Würfel, Schritte und Sprung als Animation; der Computer wartet so lange (`botPauseMs`).
 
+### Störfall
+
+Ermittlungsspiel auf einer Raumstation für 2–6 (`src/games/stoerfall/game.ts`, `public/games/stoerfall.js`).
+
+- Gesucht sind drei Karten: wer aus der Crew (6), in welchem Modul (8, im Ring) und mit welchem Werkzeug (6).
+  Die übrigen 17 Karten werden gleichmäßig verteilt; was übrig bleibt, liegt offen.
+- Zug: bis zu zwei Schritte durch den Ring gehen und einen Verdacht äußern (Crew, dieses Modul, Werkzeug).
+  Reihum zeigt die erste Person mit einer passenden Karte genau eine – nur der fragenden Person.
+- Anklage statt Verdacht: alle drei Karten frei wählbar. Richtig = Sieg, falsch = ausgeschieden (zeigt weiter Karten).
+  Bleibt nur eine Person übrig, gewinnt sie.
+- Jedes Gerät bekommt nur die eigenen Karten und Notizen (`privateViews`); die gezeigte Karte sehen nur die Beteiligten.
+- Der Notizblock trägt eigene, offene und gezeigte Karten selbst ein; eigene Markierungen bleiben im Browser.
+- Der Computer merkt sich, was er gesehen hat, und klagt erst an, wenn je Art nur eine Karte übrig ist.
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu
