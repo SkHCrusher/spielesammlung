@@ -9,10 +9,13 @@
       <li><b>Verdeckt würfeln:</b> Alle würfeln unter ihrem Becher. Du siehst nur deine eigenen Würfel.</li>
       <li><b>Ansagen:</b> Wer dran ist, sagt an, wie viele Würfel <i>am ganzen Tisch</i> mindestens eine Augenzahl zeigen – zum Beispiel „vier Fünfen“.
         Ob das stimmt, weiß niemand genau: Flunkern ist erlaubt.</li>
-      <li><b>Überbieten:</b> Jede Ansage muss höher sein als die vorige: mehr Würfel – oder gleich viele mit höherer Augenzahl.</li>
+      <li><b>Leiste:</b> Die Ansagen wandern über die Leiste. Jede Ansage muss höher sein als die vorige: ein Feld weiter –
+        oder dasselbe Zahlenfeld mit höherer Augenzahl. Tippe ein Feld an und wähle die Augenzahl.</li>
       <li><b>Anzweifeln:</b> Statt zu überbieten, zweifelst du die letzte Ansage an. Dann decken alle auf.
         Stimmt die Ansage (oder liegen sogar mehr), gibst <i>du</i> einen Würfel ab – sonst die Person, die angesagt hat.</li>
-      <li><b>Joker:</b> Einsen zählen für jede Augenzahl mit (in der Lobby abschaltbar). Mit Jokern sagt man nur 2 bis 6 an.</li>
+      <li><b>Joker:</b> Einsen zählen für jede Augenzahl mit (in der Lobby abschaltbar). Zwischen den Zahlenfeldern liegen Joker-Felder:
+        Dort sagst du an, wie viele <i>Einsen</i> es mindestens sind – dann zählen nur die Einsen. Ein Joker-Feld ist so viel wert wie
+        doppelt so viele Zahlen: „zwei Joker“ überbietet „vier Sechsen“, danach geht es mit „fünf“ weiter.</li>
       <li><b>Nächste Runde:</b> Alle würfeln neu; wer den Würfel abgegeben hat, beginnt.</li>
       <li><b>Ende:</b> Wer keinen Würfel mehr hat, scheidet aus. Der letzte Becher gewinnt.</li>
     </ul>`;
@@ -23,6 +26,7 @@
         <div class="fb-table" id="fb-table"></div>
       </div>
       <div class="fold-b">
+        <div class="fb-board" id="fb-board" role="group" aria-label="Ansage-Leiste"></div>
         <div class="fb-panel" id="fb-panel"></div>
       </div>
       <div class="sync-veil" role="status">Verbinde …</div>
@@ -57,7 +61,39 @@
   const die = (value, cls = '') => `<span class="fb-die ${cls}" data-value="${value}" role="img" aria-label="${value ? ONE[value] : 'verdeckter Würfel'}">${
     value ? PIPS[value].map((at) => `<i style="grid-area:${Math.floor(at / 3) + 1}/${(at % 3) + 1}"></i>`).join('') : '<b>?</b>'}</span>`;
   const bidText = (bid) => `<span class="fb-bid"><b>${bid.count}</b> × ${die(bid.face, 'sm')}</span>`;
-  const bidWords = (bid) => `${bid.count} × ${bid.count === 1 ? ONE[bid.face] : NAMES[bid.face]}`;
+  const isJoker = (bid) => game.jokers && bid.face === 1;
+  const bidWords = (bid) => `${bid.count} × ${isJoker(bid) ? 'Joker' : bid.count === 1 ? ONE[bid.face] : NAMES[bid.face]}`;
+  /** Augenzahlen für die Zahlenfelder (mit Jokern ohne die Eins). */
+  const numberFaces = () => Object.keys(game.lowest).map(Number).filter((face) => !(game.jokers && face === 1));
+  /** Kleinste Anzahl, die auf einem Zahlenfeld noch geht – und auf einem Joker-Feld. */
+  const lowNumber = () => Math.min(...numberFaces().map((face) => game.lowest[face]), Infinity);
+  const lowJoker = () => (game.jokers ? game.lowest[1] ?? Infinity : Infinity);
+
+  /** Die Leiste: Zahlenfelder, nach je zweien ein Joker-Feld. Die letzte Ansage liegt als Würfel auf ihrem Feld. */
+  function renderBoard() {
+    const board = $('fb-board');
+    if (game.phase !== 'playing' || showing) {
+      board.innerHTML = '';
+      return;
+    }
+    const all = total();
+    const last = game.bids.at(-1) ?? null;
+    const mine = app.canAct();
+    const fields = [];
+    for (let count = 1; count <= all; count++) {
+      fields.push({ joker: false, count });
+      if (game.jokers && count % 2 === 0) fields.push({ joker: true, count: count / 2 });
+    }
+    board.innerHTML = fields.map(({ joker, count }) => {
+      const open = count >= (joker ? lowJoker() : lowNumber());
+      const now = last && isJoker(last) === joker && last.count === count;
+      const sel = mine && open && pick.count === count && isJoker(pick) === joker;
+      const label = joker ? `${count} Joker` : `${count} Würfel`;
+      return `<button type="button" class="fb-field ${joker ? 'jok' : 'num'} ${open ? '' : 'past'} ${now ? 'now' : ''} ${sel ? 'sel' : ''}" data-field="${joker ? 'j' : 'n'}${count}"
+        ${mine && open ? '' : 'disabled'} aria-pressed="${sel}" aria-label="${label}${now ? ' – aktuelle Ansage' : ''}" ${now ? `style="--c:${app.seatColor(last.seatId)}"` : ''}>
+        <span class="fb-num">${count}</span>${joker ? '<span class="fb-star" aria-hidden="true"></span>' : ''}${now ? die(last.face, 'sm mark') : ''}</button>`;
+    }).join('');
+  }
 
   /** Der Tisch: ein Becher je Person – verdeckt oder, beim Aufdecken, mit allen Würfeln. */
   function renderTable() {
@@ -92,7 +128,7 @@
       const loser = r.loserId === mine ? 'Du gibst' : `${name(r.loserId)} gibt`;
       panel.innerHTML = `<p class="fb-status" id="fb-reveal">${r.challengerId === mine ? '<b>Du</b> zweifelst' : `${name(r.challengerId)} zweifelt`} an: ${bidText(r.bid)}
           von ${r.bid.seatId === mine ? '<b>dir</b>' : name(r.bid.seatId)}.<br>
-          Am Tisch liegen <b class="${right ? 'good' : 'bad'}">${r.actual}</b>${game.jokers ? ' (Einsen zählen mit)' : ''} – die Ansage ${right ? '<b class="good">stimmt</b>' : 'war <b class="bad">geflunkert</b>'}.
+          Am Tisch liegen <b class="${right ? 'good' : 'bad'}">${r.actual}</b>${!game.jokers ? '' : r.bid.face === 1 ? ' Joker' : ' (Einsen zählen mit)'} – die Ansage ${right ? '<b class="good">stimmt</b>' : 'war <b class="bad">geflunkert</b>'}.
           ${loser} einen Würfel ab${r.out ? (r.loserId === mine ? ' und bist raus' : ' und ist raus') : ''}.</p>
         <div class="fb-actions"><button type="button" class="btn primary" id="fb-next">${game.phase === 'finished' ? 'Zur Siegerehrung' : 'Nächste Runde'}</button></div>`;
       return;
@@ -109,27 +145,26 @@
       panel.innerHTML = `${round}<p class="fb-status">${said}<br>${name(game.currentSeatId)} ist dran …${mine && game.counts[mine] === 0 ? '<br>Du bist ausgeschieden und schaust zu.' : ''}</p>`;
       return;
     }
-    const faces = Object.keys(game.lowest).map(Number);
+    const faces = numberFaces();
+    const any = Object.keys(game.lowest).length > 0;
     // Neuer Zug: mit der kleinsten erlaubten Ansage anfangen (die zuletzt gewählte Augenzahl bleibt, wenn sie geht)
     const key = `${game.match}:${game.round}:${game.bids.length}`;
     if (key !== turnKey) {
       turnKey = key;
-      const face = faces.includes(pick.face) ? pick.face : faces[0];
-      pick = { face, count: face ? game.lowest[face] : 0 };
+      const face = faces.includes(pick.face) ? pick.face : faces[0] ?? 1;
+      pick = { face, count: game.lowest[face] ?? 0 };
     }
-    const low = game.lowest[pick.face] ?? 1;
+    const joker = isJoker(pick);
     panel.innerHTML = `${round}
-      <p class="fb-status">${last ? `${said} <b>Überbiete</b> – oder zweifle an.` : '<b>Du beginnst:</b> Wie viele Würfel am ganzen Tisch zeigen mindestens …?'}</p>
-      ${faces.length ? `<div class="fb-picker">
-        <div class="fb-stepper"><button type="button" class="fb-step" id="fb-minus" ${pick.count <= low ? 'disabled' : ''} aria-label="weniger">−</button>
-          <output id="fb-count" aria-label="Anzahl">${pick.count}</output>
-          <button type="button" class="fb-step" id="fb-plus" ${pick.count >= total() ? 'disabled' : ''} aria-label="mehr">+</button></div>
-        <span class="fb-times">×</span>
-        <div class="fb-faces">${faces.map((face) => `<button type="button" class="fb-face ${face === pick.face ? 'on' : ''}" data-face="${face}" aria-pressed="${face === pick.face}" aria-label="${NAMES[face]}">${die(face)}</button>`).join('')}</div>
+      <p class="fb-status">${last ? `${said} <b>Überbiete</b> – oder zweifle an.` : '<b>Du beginnst:</b> Tippe ein Feld auf der Leiste an und wähle die Augenzahl.'}</p>
+      ${any ? `<div class="fb-picker">
+        <output id="fb-count" aria-label="Anzahl">${pick.count}</output><span class="fb-times">×</span>
+        ${joker ? `<span class="fb-jokerpick">${die(1)} Joker</span>` : `<div class="fb-faces">${faces.map((face) => `<button type="button" class="fb-face ${face === pick.face ? 'on' : ''}" data-face="${face}"
+          ${game.lowest[face] > pick.count ? 'disabled' : ''} aria-pressed="${face === pick.face}" aria-label="${NAMES[face]}">${die(face)}</button>`).join('')}</div>`}
       </div>` : '<p class="fb-status">Höher geht es nicht mehr – du kannst nur noch anzweifeln.</p>'}
       <div class="fb-actions">
         <button type="button" class="btn danger" id="fb-doubt" ${last && !busy ? '' : 'disabled'}>Geflunkert!</button>
-        <button type="button" class="btn primary" id="fb-bid" ${faces.length && !busy ? '' : 'disabled'}>Ansagen: ${faces.length ? bidWords(pick) : '–'}</button>
+        <button type="button" class="btn primary" id="fb-bid" ${any && !busy ? '' : 'disabled'}>Ansagen: ${any ? bidWords(pick) : '–'}</button>
       </div>`;
   }
 
@@ -137,6 +172,7 @@
     $('fb-layout').classList.toggle('revealing', !!showing);
     renderTable();
     renderPanel();
+    renderBoard();
   }
 
   /** Aufdecken beenden: die neue Runde (oder das Ergebnis) zeigen. */
@@ -160,19 +196,23 @@
   function bind(el) {
     el.addEventListener('click', (event) => {
       if (event.target.closest('#fb-next')) return closeReveal();
+      const field = event.target.closest('[data-field]');
+      if (field && !field.disabled) {
+        const count = Number(field.dataset.field.slice(1));
+        if (field.dataset.field[0] === 'j') pick = { face: 1, count };
+        else {
+          // Die gewählte Augenzahl bleibt, wenn sie auf diesem Feld noch geht – sonst die kleinste, die geht
+          const ok = numberFaces().filter((face) => game.lowest[face] <= count);
+          pick = { face: ok.includes(pick.face) ? pick.face : ok[0], count };
+        }
+        renderPanel();
+        return renderBoard();
+      }
       const face = event.target.closest('[data-face]');
-      if (face) {
-        const value = Number(face.dataset.face);
-        pick = { face: value, count: Math.max(pick.count, game.lowest[value]) };
-        return renderPanel();
-      }
-      if (event.target.closest('#fb-minus')) {
-        pick.count = Math.max(game.lowest[pick.face], pick.count - 1);
-        return renderPanel();
-      }
-      if (event.target.closest('#fb-plus')) {
-        pick.count = Math.min(total(), pick.count + 1);
-        return renderPanel();
+      if (face && !face.disabled) {
+        pick = { face: Number(face.dataset.face), count: pick.count };
+        renderPanel();
+        return renderBoard();
       }
       if (event.target.closest('#fb-bid:not(:disabled)')) return void send('bid', { ...pick });
       if (event.target.closest('#fb-doubt:not(:disabled)')) return void send('doubt');

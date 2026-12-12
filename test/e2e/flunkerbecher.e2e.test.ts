@@ -30,11 +30,13 @@ async function duo(dice: number[][], setup?: (anna: Page) => Promise<void>) {
   return [anna, ben];
 }
 
-/** Ansage einstellen (Augenzahl, dann Anzahl) und abschicken. */
-async function bid(page: Page, n: number, face: number) {
-  await page.click(`#fb-panel [data-face="${face}"]`);
-  for (let i = 0; i < 20 && Number(await count(page).textContent()) < n; i++) await page.click('#fb-plus');
-  for (let i = 0; i < 20 && Number(await count(page).textContent()) > n; i++) await page.click('#fb-minus');
+/** Ansage einstellen (Feld auf der Leiste, dann Augenzahl – 1 = Joker-Feld) und abschicken. */
+async function bid(page: Page, n: number, face: number, jokers = true) {
+  if (jokers && face === 1) await page.click(`#fb-board [data-field="j${n}"]`);
+  else {
+    await page.click(`#fb-board [data-field="n${n}"]`);
+    await page.click(`#fb-panel [data-face="${face}"]`);
+  }
   assert.equal(await count(page).textContent(), String(n));
   await page.click('#fb-bid');
 }
@@ -56,15 +58,23 @@ describe('Flunkerbecher im Browser', () => {
     assert.equal(await page.locator('.fb-player.me .fb-die:not(.hidden)').count(), 5);
     assert.equal(await page.locator('.fb-player:not(.me) .fb-die.hidden').count(), 10);
     assert.match(await panel(page).textContent() ?? '', /Runde 1 · 15 Würfel am Tisch · Einsen sind Joker/);
-    // Mit Jokern gibt es nur 2 bis 6 anzusagen; ohne Ansage kann niemand anzweifeln
+    // Die Leiste: 15 Zahlenfelder, nach je zweien ein Joker-Feld
+    assert.equal(await page.locator('#fb-board .fb-field.num').count(), 15);
+    assert.equal(await page.locator('#fb-board .fb-field.jok').count(), 7);
+    assert.deepEqual(await page.$$eval('#fb-board .fb-field', (els) => els.slice(0, 7).map((el) => (el as HTMLElement).dataset.field)), ['n1', 'n2', 'j1', 'n3', 'n4', 'j2', 'n5']);
+    // Auf den Zahlenfeldern gibt es 2 bis 6 anzusagen; ohne Ansage kann niemand anzweifeln
     assert.deepEqual(await page.$$eval('#fb-panel [data-face]', (els) => els.map((el) => (el as HTMLElement).dataset.face)), ['2', '3', '4', '5', '6']);
     assert.ok(await page.locator('#fb-doubt').isDisabled());
-    assert.ok(await page.locator('#fb-minus').isDisabled());
+    await page.click('#fb-board [data-field="j2"]');
+    assert.match(await page.locator('#fb-bid').textContent() ?? '', /2 × Joker/);
     await bid(page, 2, 5);
     await page.locator('.fb-player.me .fb-bubble', { hasText: '2 ×' }).waitFor();
+    // Die Ansage liegt als Würfel auf ihrem Feld; was darunter liegt, ist verbraucht
+    await page.locator('#fb-board [data-field="n2"].now .fb-die[data-value="5"]').waitFor();
+    assert.ok((await page.locator('#fb-board [data-field="n1"]').getAttribute('class') ?? '').includes('past'));
     await page.click('#open-rules');
     const rules = await page.textContent('#rules-dialog-body') ?? '';
-    for (const word of ['Verdeckt würfeln', 'Überbieten', 'Anzweifeln', 'Joker', 'letzte Becher']) assert.match(rules, new RegExp(word));
+    for (const word of ['Verdeckt würfeln', 'Leiste', 'Joker-Felder', 'Anzweifeln', 'Joker', 'letzte Becher']) assert.match(rules, new RegExp(word));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
     assert.deepEqual(page.errors, []);
   });
@@ -79,11 +89,11 @@ describe('Flunkerbecher im Browser', () => {
     // Ben muss überbieten: gleich viele gehen nur mit höherer Augenzahl
     await ben.locator('#fb-bid').waitFor();
     assert.match(await panel(ben).textContent() ?? '', /Ansage: 2 ×.*von Anna/s);
-    assert.equal(await count(ben).textContent(), '3', 'Zweien: mindestens drei');
-    await ben.click('#fb-panel [data-face="5"]');
-    await ben.click('#fb-minus');
+    // Dasselbe Feld geht nur noch mit höherer Augenzahl: 2 bis 4 sind gesperrt, das Feld davor ist verbraucht
+    assert.ok(await ben.locator('#fb-board [data-field="n1"]').isDisabled());
+    await ben.click('#fb-board [data-field="n2"]');
     assert.equal(await count(ben).textContent(), '2');
-    assert.ok(await ben.locator('#fb-minus').isDisabled());
+    assert.deepEqual(await ben.$$eval('#fb-panel [data-face]:disabled', (els) => els.map((el) => (el as HTMLElement).dataset.face)), ['2', '3', '4']);
     assert.match(await ben.locator('#fb-bid').textContent() ?? '', /2 × Fünfen/);
     await ben.click('#fb-bid');
 
@@ -115,8 +125,9 @@ describe('Flunkerbecher im Browser', () => {
       await page.locator('#lobby-settings [data-setting="joker"][data-value="0"].on').waitFor();
     });
     assert.deepEqual(await anna.$$eval('#fb-panel [data-face]', (els) => els.map((el) => (el as HTMLElement).dataset.face)), ['1', '2', '3', '4', '5', '6']);
-    assert.ok(await anna.locator('#fb-plus').count());
-    await bid(anna, 2, 1);
+    assert.equal(await anna.locator('#fb-board .fb-field.jok').count(), 0, 'ohne Joker nur Zahlenfelder');
+    assert.equal(await anna.locator('#fb-board .fb-field.num').count(), 2);
+    await bid(anna, 2, 1, false);
     await ben.locator('#fb-doubt:not(:disabled)').waitFor();
     await ben.click('#fb-doubt');
     await ben.locator('#fb-reveal').waitFor();
@@ -129,6 +140,24 @@ describe('Flunkerbecher im Browser', () => {
     }
     assert.match(await ben.locator('#podium li').first().textContent() ?? '', /letzter Becher/);
     assert.match(await ben.locator('#podium').textContent() ?? '', /als 1\. ausgeschieden/);
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('Joker ansagen: zwei Joker überbieten vier Sechsen – beim Aufdecken zählen nur die Einsen', async () => {
+    const [anna, ben] = await duo([[1, 2, 2, 5, 6], [1, 1, 3, 4, 6]]);
+    await bid(anna, 4, 6);
+    await ben.locator('#fb-bid').waitFor();
+    // Das Joker-Feld 1 liegt vor der Ansage, Joker-Feld 2 dahinter
+    assert.ok(await ben.locator('#fb-board [data-field="j1"]').isDisabled());
+    await bid(ben, 2, 1);
+    await anna.locator('.fb-player:not(.me) .fb-bubble .fb-die[data-value="1"]').waitFor();
+    // Bei den Zahlen geht es erst mit fünf weiter
+    assert.ok(await anna.locator('#fb-board [data-field="n4"]').isDisabled());
+    assert.ok(await anna.locator('#fb-board [data-field="n5"]').isEnabled());
+    await anna.click('#fb-doubt');
+    await anna.locator('#fb-reveal').waitFor();
+    assert.match(await anna.locator('#fb-reveal').textContent() ?? '', /liegen 3 Joker – die Ansage stimmt/);
+    assert.equal(await anna.locator('.fb-die.hit').count(), 3);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 

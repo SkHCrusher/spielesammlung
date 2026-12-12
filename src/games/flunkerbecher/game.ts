@@ -1,6 +1,6 @@
 // „Flunkerbecher“: Bluff-Würfelspiel. Alle würfeln verdeckt unter ihrem Becher und sehen nur die eigenen
 // Würfel. Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen – jede
-// Ansage muss die vorige überbieten. Wer nicht mehr glaubt, was angesagt wurde, zweifelt an: Dann decken
+// Ansage muss die vorige überbieten (auf der Leiste ein Feld weiter; zwischen den Zahlen liegen die Joker-Felder). Wer nicht mehr glaubt, was angesagt wurde, zweifelt an: Dann decken
 // alle auf, und wer falsch lag, gibt einen Würfel ab. Wer keinen mehr hat, scheidet aus; der letzte Becher
 // gewinnt. Regeln, Würfel und Computer laufen hier auf dem Server; jedes Gerät bekommt nur die eigenen Würfel.
 
@@ -47,9 +47,22 @@ export interface FlunkerView {
   ranking: { seatId: string; total: number }[];
 }
 
-/** Überbietet `next` die Ansage `prev`? Mehr Würfel – oder gleich viele mit höherer Augenzahl. */
-export const outbids = (next: Pick<Bid, 'count' | 'face'>, prev: Pick<Bid, 'count' | 'face'> | null): boolean =>
-  !prev || next.count > prev.count || (next.count === prev.count && next.face > prev.face);
+/**
+ * Platz einer Ansage auf der Leiste. Mit Jokern liegt nach je zwei Zahlenfeldern ein Joker-Feld:
+ * 1, 2, J1, 3, 4, J2, 5, 6, J3 … – „zwei Joker“ ist also mehr als „vier Fünfen“ und weniger als „fünf Zweien“.
+ * Ohne Joker gibt es nur die Zahlenfelder.
+ */
+export const fieldOf = (bid: Pick<Bid, 'count' | 'face'>, jokers: boolean): number => {
+  if (!jokers) return bid.count - 1;
+  return bid.face === 1 ? 3 * bid.count - 1 : bid.count - 1 + Math.floor((bid.count - 1) / 2);
+};
+
+/** Überbietet `next` die Ansage `prev`? Ein Feld weiter auf der Leiste – oder dasselbe Zahlenfeld mit höherer Augenzahl. */
+export const outbids = (next: Pick<Bid, 'count' | 'face'>, prev: Pick<Bid, 'count' | 'face'> | null, jokers = true): boolean => {
+  if (!prev) return true;
+  const [a, b] = [fieldOf(next, jokers), fieldOf(prev, jokers)];
+  return a > b || (a === b && next.face > prev.face);
+};
 
 /** Wie viele dieser Würfel zählen für die Augenzahl (Einsen als Joker, wenn eingestellt)? */
 export const matching = (dice: readonly number[], face: number, jokers: boolean): number =>
@@ -128,17 +141,18 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     return Object.values(this.dice).reduce((sum, d) => sum + d.length, 0);
   }
 
-  private faces(): number[] {
-    return this.jokers ? [2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6];
+  /** So viele darf man höchstens ansagen: alle Würfel – bei Jokern so viele, wie die Leiste Joker-Felder hat. */
+  private most(face: number): number {
+    return this.jokers && face === 1 ? Math.floor(this.total() / 2) : this.total();
   }
 
-  /** Kleinste erlaubte Ansage je Augenzahl – mehr Würfel, als am Tisch liegen, kann niemand ansagen. */
+  /** Kleinste erlaubte Ansage je Augenzahl (1 = Joker, wenn sie zählen) – mehr, als die Leiste hergibt, kann niemand ansagen. */
   private lowest(): Record<number, number> {
     const last = this.bids.at(-1) ?? null;
-    const total = this.total();
-    const entries = this.faces().flatMap((face) => {
-      const count = !last ? 1 : face > last.face ? last.count : last.count + 1;
-      return count <= total ? [[face, count] as const] : [];
+    const entries = [1, 2, 3, 4, 5, 6].flatMap((face) => {
+      let count = 1;
+      while (count <= this.most(face) && !outbids({ count, face }, last, this.jokers)) count++;
+      return count <= this.most(face) ? [[face, count] as const] : [];
     });
     return Object.fromEntries(entries);
   }
@@ -152,10 +166,10 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   }
 
   private bid(count: unknown, face: unknown): ActionResult {
-    if (typeof face !== 'number' || !this.faces().includes(face)) return this.jokers ? 'Einsen sind Joker – sag eine Augenzahl von 2 bis 6 an.' : 'Sag eine Augenzahl von 1 bis 6 an.';
+    if (typeof face !== 'number' || !Number.isInteger(face) || face < 1 || face > 6) return 'Sag eine Augenzahl von 1 bis 6 an.';
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return 'Sag an, wie viele Würfel es mindestens sind.';
-    if (count > this.total()) return `Am Tisch liegen nur ${this.total()} Würfel.`;
-    if (!outbids({ count, face }, this.bids.at(-1) ?? null)) return 'Du musst überbieten: mehr Würfel – oder gleich viele mit höherer Augenzahl.';
+    if (count > this.most(face)) return this.jokers && face === 1 ? `Mehr als ${this.most(face)} Joker kann man nicht ansagen.` : `Am Tisch liegen nur ${this.total()} Würfel.`;
+    if (!outbids({ count, face }, this.bids.at(-1) ?? null, this.jokers)) return 'Du musst überbieten: ein Feld weiter auf der Leiste – oder dasselbe Feld mit höherer Augenzahl.';
     this.bids.push({ seatId: this.seats[this.current].id, count, face });
     this.advance();
     return null;
@@ -208,7 +222,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     const own = this.dice[seat.id];
     const others = this.total() - own.length;
     const chance = this.jokers ? 1 / 3 : 1 / 6;
-    const expected = (face: number) => matching(own, face, this.jokers) + others * chance;
+    const expected = (face: number) => matching(own, face, this.jokers) + others * (face === 1 ? 1 / 6 : chance);
     const last = this.bids.at(-1) ?? null;
     const lowest = this.lowest();
     // Beste Überbietung: die Augenzahl, bei der die kleinste erlaubte Ansage am wenigsten über der Erwartung liegt
@@ -219,7 +233,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     if (last && (!best || last.count - expected(last.face) > 0.9 + nerve || (best.gap > 1.2 + nerve && last.count - expected(last.face) > 0))) return this.doubt();
     if (!best) return this.doubt();
     // Ohne Vorgabe darf es gleich etwas mehr sein: so viel, wie er selbst erwartet
-    const count = last ? best.count : Math.max(1, Math.min(this.total(), Math.floor(expected(best.face))));
+    const count = last ? best.count : Math.max(1, Math.min(this.most(best.face), Math.floor(expected(best.face))));
     return this.bid(count, best.face);
   }
 
