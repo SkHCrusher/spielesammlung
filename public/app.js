@@ -540,7 +540,7 @@ window.Sammlung = (() => {
     }
     matchMedia(FOLD_ROOMY).addEventListener('change', applyFold);
     window.addEventListener('resize', applyFold);
-    new ResizeObserver(applyFold).observe(document.querySelector('.topbar'));
+    new ResizeObserver(() => requestAnimationFrame(applyFold)).observe(document.querySelector('.topbar'));
     applyFold();
   }
 
