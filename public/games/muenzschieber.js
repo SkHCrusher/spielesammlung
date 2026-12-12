@@ -888,7 +888,8 @@
     canvas.addEventListener('pointerdown', (e) => { dragging = true; setAim(e.clientX); });
     canvas.addEventListener('pointermove', (e) => { if (dragging) setAim(e.clientX); });
     window.addEventListener('pointerup', () => { dragging = false; });
-    new ResizeObserver(() => resize()).observe($('ms-cabinet'));
+    // Im nächsten Bild messen: Die neue Größe des Automaten ändert seinen Rahmen – sonst meldet Safari eine Schleife
+    new ResizeObserver(() => requestAnimationFrame(() => resize())).observe($('ms-cabinet'));
     root.addEventListener('click', (e) => {
       const target = e.target.closest('button');
       if (!target || target.disabled) return;
