@@ -8,7 +8,7 @@
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
 /** Karten: w = wer (Crew), m = Modul, t = Werkzeug – jeweils mit Nummer. Jeder Platz spielt eine Crew-Figur. */
-export const CREW = ['Pilotin Vega', 'Mechaniker Bolt', 'Ärztin Lumen', 'Funker Echo', 'Köchin Zimt', 'Forscher Quark'] as const;
+export const CREW = ['Kapitänin Sturm', 'Ingenieur Falk', 'Ärztin Linde', 'Funker Brandt', 'Köchin Rosen', 'Forscher Winter'] as const;
 export const TOOLS = ['Magnet', 'Kabelschere', 'Kühlmittel', 'Störsender', 'Laserbrenner', 'Kaugummi'] as const;
 /** Acht Module hängen außen am Ringflur, die Lazarett liegt in der Mitte. */
 export const MODULES = ['Brücke', 'Reaktor', 'Labor', 'Gewächshaus', 'Kombüse', 'Frachtraum', 'Sternwarte', 'Schleuse', 'Lazarett'] as const;

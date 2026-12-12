@@ -38,7 +38,7 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const CREW = [['Vega', 'Pilotin', '🧭'], ['Bolt', 'Mechaniker', '⚙️'], ['Lumen', 'Ärztin', '💊'], ['Echo', 'Funker', '📡'], ['Zimt', 'Köchin', '🍳'], ['Quark', 'Forscher', '🔬']];
+  const CREW = [['Sturm', 'Kapitänin', '🧭'], ['Falk', 'Ingenieur', '⚙️'], ['Linde', 'Ärztin', '💊'], ['Brandt', 'Funker', '📡'], ['Rosen', 'Köchin', '🍳'], ['Winter', 'Forscher', '🔬']];
   const CREW_COLORS = ['#ff6b5e', '#ffb341', '#7fdc9a', '#5bc4f0', '#c58bff', '#ff8fc7'];
   const TOOLS = [['Magnet', '🧲'], ['Kabelschere', '✂️'], ['Kühlmittel', '🧊'], ['Störsender', '📻'], ['Laserbrenner', '🔥'], ['Kaugummi', '🍬']];
   const MODULES = [['Brücke', '🎛️'], ['Reaktor', '⚛️'], ['Labor', '🧪'], ['Gewächshaus', '🌱'], ['Kombüse', '🍲'], ['Frachtraum', '📦'], ['Sternwarte', '🔭'], ['Schleuse', '🚪'], ['Lazarett', '🩺']];
