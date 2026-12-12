@@ -17,6 +17,7 @@ interface RoomState {
   game: {
     phase: string;
     currentSeatId: string | null;
+    away: string[];
     seats: { id: string; name: string; ownerId: string; bot: boolean; ownerConnected: boolean }[];
     sheets: Record<string, { sheet: Record<string, number>; totals: { total: number } }>;
     turn: { seatId: string; dice: number[]; held: boolean[]; rollsUsed: number; options: Record<string, number> } | null;
@@ -578,7 +579,7 @@ describe('Spielzüge', () => {
     assert.deepEqual(await host.emit('game:addSeat', { name: 'Spät' }), { ok: false, error: 'Das Spiel läuft bereits.' });
   });
 
-  test('Spieler offline → andere übernehmen; zurück mit gleicher ID → wieder am Platz', async () => {
+  test('Spieler offline → niemand übernimmt, alle warten; zurück mit gleicher ID → wieder am Platz', async () => {
     const { host, guests, code } = await roomWith('Anna', 'Ben');
     const [ben] = guests;
     await host.emit('game:start');
@@ -590,17 +591,32 @@ describe('Spielzüge', () => {
     ben.close();
     let s = await host.waitFor((st) => st.players.find((p) => p.id === ben.pub)?.connected === false, 'Ben offline');
     assert.equal(s.game.seats[1].ownerConnected, false);
-    dice.push(1, 2, 3, 4, 5);
-    assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: true }, 'Anna darf für Ben würfeln');
+    assert.deepEqual(s.game.away, [s.game.seats[1].id], 'alle warten auf Ben');
+    assert.deepEqual(await host.emit('game:move', { type: 'roll' }), { ok: false, error: 'Gerade ist jemand anderes dran.' }, 'Anna würfelt nicht für Ben');
 
     // Ben kommt mit gleicher Geräte-ID zurück
     const benAgain = await new Device(ben.id).ready();
     assert.deepEqual(await benAgain.emit('room:join', { code, name: 'Ben' }), { ok: true, code, game: 'wuerfel' });
     s = await benAgain.waitFor((st) => st.game.seats[1].ownerConnected);
     assert.equal(s.game.seats.length, 2, 'kein zusätzlicher Platz');
-    assert.equal(s.game.turn!.rollsUsed, 1, 'Wurf ist erhalten');
+    assert.deepEqual(s.game.away, [], 'Ben ist zurück');
+    dice.push(1, 2, 3, 4, 5);
+    assert.deepEqual(await benAgain.emit('game:move', { type: 'roll' }), { ok: true });
     assert.deepEqual(await host.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: false, error: 'Gerade ist jemand anderes dran.' });
     assert.deepEqual(await benAgain.emit('game:move', { type: 'score', category: 'grosseStrasse' }), { ok: true });
+  });
+
+  test('hängt die Partie an jemandem, der weg ist, darf jede Person im Raum sie beenden – sonst nur die Leitung', async () => {
+    const { host, guests } = await roomWith('Anna', 'Ben');
+    const [ben] = guests;
+    await host.emit('game:start');
+    // Anna ist dran und da: Ben darf nicht beenden
+    assert.equal((await ben.emit('game:end')).ok, false);
+    host.close();
+    const s = await ben.waitFor((st) => st.game.away.length === 1, 'alle warten auf Anna');
+    assert.deepEqual(s.game.away, [s.game.seats[0].id]);
+    assert.deepEqual(await ben.emit('game:end'), { ok: true });
+    assert.equal((await ben.waitFor((st) => st.game.phase !== 'playing')).game.phase, 'finished');
   });
 
   test('Wiederverbinden mit Raumcode: sofort wieder im Raum, Spielzug ohne erneutes Beitreten', async () => {

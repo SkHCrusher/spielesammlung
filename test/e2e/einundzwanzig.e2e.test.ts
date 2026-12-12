@@ -261,7 +261,7 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
-  test('online: für jemanden, der offline ist, kann niemand setzen – nur aussetzen lassen', async () => {
+  test('online: für jemanden, der offline ist, setzt niemand – alle warten, oder die Partie wird beendet', async () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     const ben = await phone(devices['Pixel 7']);
@@ -272,20 +272,17 @@ describe('Einundzwanzig im Browser', () => {
     await anna.click('#start');
     await anna.locator('.ez-betbar', { hasText: 'Anna' }).waitFor();
     await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
-    // Ben verliert die Verbindung, bevor er gesetzt hat
+    // Ben verliert die Verbindung, bevor er gesetzt hat: Solange Anna selbst noch setzen muss, hängt nichts
     await ben.context().close();
-    await stack(anna, ['10♠', '7♥', '9♦', 'K♣']);
+    await anna.locator('.ez-spot', { hasText: 'Ben' }).waitFor();
+    await anna.waitForTimeout(1800);
+    assert.equal(await anna.locator('#away-veil').isVisible(), false);
     await anna.click('[data-bet]');
-    // Anna bekommt kein Setzfeld für Ben, nur das Angebot, ihn aussetzen zu lassen
-    const away = anna.locator('[data-sitout]');
-    await away.waitFor();
-    assert.match(await away.textContent() ?? '', /Ben ist offline – aussetzen lassen/);
-    assert.equal(await anna.locator('.ez-betbar').count(), 0);
-    await away.click();
-    await anna.locator('.ez-actions').waitFor();
-    assert.match(await spot(anna, 'Ben').textContent() ?? '', /75 €/);
-    assert.equal(await spot(anna, 'Ben').locator('.ez-card').count(), 0);
-    assert.equal(await spot(anna, 'Anna').locator('.ez-card').count(), 2);
+    // Jetzt warten alle auf Ben – kein Setzfeld, kein „aussetzen lassen“, keine Karten
+    await anna.locator('#away-veil').waitFor();
+    assert.equal(await anna.textContent('#away-title'), 'Ben ist gerade nicht da');
+    assert.equal(await anna.locator('[data-sitout], .ez-betbar').count(), 0);
+    assert.equal(await spot(anna, 'Anna').locator('.ez-card').count(), 0);
     assert.deepEqual(anna.errors, []);
   });
 
@@ -344,7 +341,7 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
-  test('online: wer mitten in der Hand offline ist, für den spielt niemand – nach einer Weile nur „Hand halten“', async () => {
+  test('online: wer mitten in der Hand offline ist, für den spielt niemand – beenden gibt die Einsätze zurück', async () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     const ben = await phone(devices['Pixel 7']);
@@ -361,15 +358,19 @@ describe('Einundzwanzig im Browser', () => {
     await anna.locator('.ez-actions').waitFor();
     await ben.context().close();
     await anna.click('[data-move="stand"]');
-    // Ben ist dran, aber offline: Anna bekommt keine Zugknöpfe für ihn
-    await anna.locator('.ez-wait', { hasText: 'Ben ist am Zug … (offline)' }).waitFor();
-    assert.equal(await anna.locator('.ez-actions').count(), 0);
-    assert.equal(await anna.locator('.ez-away').count(), 0, 'erst nach einer Weile');
-    const hold = anna.locator('.ez-away', { hasText: 'Ben ist offline – Hand halten' });
-    await hold.waitFor({ timeout: 20000 });
-    await hold.click();
-    await anna.locator('.ez-resultbar').waitFor({ timeout: 10000 });
-    assert.equal(await spot(anna, 'Ben').locator('.ez-card').count(), 2, 'Ben hat keine Karte mehr bekommen');
+    // Ben ist dran, aber offline: Anna bekommt keine Zugknöpfe für ihn, sondern den Wartebildschirm
+    await anna.locator('#away-veil').waitFor();
+    assert.equal(await anna.textContent('#away-title'), 'Ben ist gerade nicht da');
+    assert.equal(await anna.locator('.ez-actions, .ez-away').count(), 0);
+    // Beenden fragt erst nach; danach ist die Runde nicht gewertet – beide haben ihr Geld zurück
+    await anna.click('#away-end');
+    assert.equal(await anna.textContent('#away-end'), 'Wirklich für alle beenden?');
+    await anna.click('#away-end');
+    await anna.locator('#finish-dialog[open]').waitFor();
+    assert.equal(await anna.locator('#away-veil').isVisible(), false);
+    const rows = await anna.$$eval('#podium li', (els) => els.map((el) => el.textContent!.replace(/\s+/g, ' ').trim()));
+    assert.equal(rows.length, 2);
+    for (const row of rows) assert.match(row, /±0 € seit Start/, row);
     assert.deepEqual(anna.errors, []);
   });
 

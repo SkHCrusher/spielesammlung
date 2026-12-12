@@ -147,9 +147,7 @@
     let hint;
     if (seat.bot) hint = rolling ? '…' : `${esc(seat.name)} überlegt …`;
     else if (!act) hint = `${esc(seat.name)} ${t.rollsUsed === 0 ? 'ist am Zug …' : 'überlegt …'}`;
-    else if (t.rollsUsed === 0) hint = !seat.ownerConnected && seat.ownerId !== app.clientId
-      ? `${esc(seat.name)} ist offline – du kannst für ${esc(seat.name)} weiterspielen.`
-      : 'Los geht’s – würfle!';
+    else if (t.rollsUsed === 0) hint = 'Los geht’s – würfle!';
     else if (rolling) hint = '…';
     else if (t.joker) hint = t.extra
       ? '<b>Fünferpasch-Joker: +100 Punkte extra!</b> Das Feld ist schon belegt – siehe Regeln (?).'

@@ -135,14 +135,20 @@ export abstract class TableGame<View extends object = object> {
     return null;
   }
 
-  /** Spielleitung beendet das Spiel vorzeitig (nur, wenn das Spiel das erlaubt). */
-  end(): ActionResult {
+  /**
+   * Das Spiel vorzeitig beenden. Die Spielleitung darf das nur, wenn das Spiel es erlaubt. `stalled`:
+   * Die Partie hängt an jemandem, der nicht mehr verbunden ist – dann geht es in jedem Spiel und zu
+   * jedem Zeitpunkt (was gerade läuft, wird nicht gewertet).
+   */
+  end(stalled = false): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
-    return this.onEnd();
+    return this.onEnd(stalled);
   }
 
-  protected onEnd(): ActionResult {
-    return 'Dieses Spiel lässt sich nicht vorzeitig beenden.';
+  protected onEnd(stalled: boolean): ActionResult {
+    if (!stalled) return 'Dieses Spiel lässt sich nicht vorzeitig beenden.';
+    this.phase = 'finished';
+    return null;
   }
 
   // ---- Züge ----------------------------------------------------------------------------------
@@ -156,14 +162,29 @@ export abstract class TableGame<View extends object = object> {
   }
 
   /**
-   * Darf dieses Gerät gerade ziehen? Der Platz gehört dem Gerät – oder dessen Besitzer ist nicht
-   * mehr verbunden, dann darf jemand anderes für ihn weiterspielen, damit das Spiel nicht hängt.
+   * Darf dieses Gerät gerade ziehen? Nur, wenn ihm der Platz gehört. Ist die Person nicht verbunden,
+   * spielt niemand für sie: Die anderen warten (siehe `stalledBy`) oder beenden die Partie.
    * Computer-Spieler zieht nur der Server.
    */
-  canControl(clientId: string, connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
+  canControl(clientId: string, _connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
     const seat = this.actingSeat(payload);
-    if (!seat || seat.bot) return false;
-    return seat.ownerId === clientId || !connected.has(seat.ownerId);
+    return !!seat && !seat.bot && seat.ownerId === clientId;
+  }
+
+  /** Auf wen wartet das Spiel gerade? Normalerweise auf den Platz, der dran ist. */
+  protected awaited(): Seat[] {
+    const seat = this.currentSeat();
+    return seat ? [seat] : [];
+  }
+
+  /**
+   * Hängt die Partie, weil alle, auf die sie wartet, gerade nicht verbunden sind? Dann sind das diese
+   * Plätze – sonst ist die Liste leer (auch wenn noch jemand Anwesendes oder der Computer ziehen kann).
+   */
+  stalledBy(connected: ReadonlySet<string>): Seat[] {
+    if (this.phase !== 'playing') return [];
+    const waiting = this.awaited();
+    return waiting.length > 0 && waiting.every((seat) => !seat.bot && !connected.has(seat.ownerId)) ? waiting : [];
   }
 
   /**
@@ -254,6 +275,8 @@ export abstract class TableGame<View extends object = object> {
       minSeats: this.limits.minSeats,
       maxSeats: this.limits.maxSeats,
       currentSeatId: this.currentSeat()?.id ?? null,
+      // Plätze, auf die alle warten, weil die Person gerade nicht verbunden ist (sonst leer)
+      away: this.stalledBy(connected).map((seat) => seat.id),
       settingSpecs: this.settingSpecs,
       settings: this.settings,
       seats: this.seats.map((s) => ({

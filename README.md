@@ -25,7 +25,6 @@ dazu 100 Punkte extra je weiterem Fünferpasch, wenn im Feld schon 50 stehen.
 - 1–6 Plätze, Menschen beliebig verteilt auf Geräte (mehrere Personen an einem Handy möglich) und Computer-Gegner.
 - Hilfen: mögliche Punkte direkt im Bogen, „Passt“-Schnellwahl mit Tipp (★), Bonus-Fortschritt
   mit Plus/Minus zum Soll, Erklärung per Tipp auf den Feldnamen.
-- Ist ein Gerät offline, dürfen die anderen dessen Züge übernehmen, damit das Spiel nicht hängt.
 
 ### Einundzwanzig
 Alle gegen den Kartengeber: näher an 21 als der Geber, ohne darüber. Start mit 75 €,
@@ -35,7 +34,6 @@ Mindesteinsatz 3 € (Einsätze in ganzen Euro, Chips zu 1/2/5/10 €).
 - Einsätze setzen alle gleichzeitig; dann reihum Karte, Halten, Verdoppeln, Teilen (bis 4 Hände, geteilte Asse je eine Karte).
 - Aufgeben als erste Entscheidung (halber Einsatz zurück); zeigt der Geber ein Ass, gibt es eine Versicherung
   (halber Einsatz, zahlt 2:1 bei Geber-Blackjack).
-- Für jemanden, der offline ist, setzt niemand: Die anderen können die Person nur eine Runde aussetzen lassen.
 - Die nächste Runde beginnt nach ein paar Sekunden von selbst (anhaltbar); „Verlauf“ zeigt die letzten Geber-Ergebnisse.
 - Geber zieht bis 16 und bleibt ab 17 stehen (auch weiche 17), schaut bei Ass/Zehn nach Blackjack. Blackjack zahlt 3:2 (bei 3 € also 4,50 €).
 - Spieldauer stellt die Spielleitung in der Lobby ein: 5/10/20 Runden oder offen (Spielleitung beendet).

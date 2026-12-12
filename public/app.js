@@ -158,10 +158,10 @@ window.Sammlung = (() => {
         : esc(seat.name.slice(0, 1).toUpperCase());
       return `<span class="avatar ${size} ${seat.bot ? 'bot' : ''}" style="--c:${app.seatColor(seat.id)}">${inner}</span>`;
     },
-    /** Darf dieses Gerät gerade ziehen? (Gleiche Regel wie auf dem Server.) */
+    /** Darf dieses Gerät gerade ziehen? Nur für eigene Plätze – ist jemand weg, warten alle (wie auf dem Server). */
     canAct() {
       const seat = app.seat(app.room?.game.currentSeatId);
-      return !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
+      return !!seat && !seat.bot && seat.ownerId === app.clientId;
     },
     /** Sitzen mehrere Menschen an diesem Gerät? Dann „Handy weitergeben“ anzeigen. */
     sharedDevice() {
@@ -449,6 +449,7 @@ window.Sammlung = (() => {
     const type = app.room?.type;
     app.roomCode = null;
     app.room = null;
+    renderAway(null);
     finishDismissed = false;
     store.remove('letzter-raum');
     store.remove('letzter-raum-art');
@@ -458,9 +459,60 @@ window.Sammlung = (() => {
 
   // ---- Raum: Lobby oder Spiel ------------------------------------------------------------------
 
+  // ---- Jemand ist weg ---------------------------------------------------------------------------
+  /** Auf wen gerade alle warten (Platz-IDs als Text) – und der Timer, der kurze Aussetzer übergeht. */
+  let awayKey = '';
+  let awayTimer = null;
+  let awayEndTimer = null;
+
+  function resetAwayEnd() {
+    clearTimeout(awayEndTimer);
+    $('away-end').textContent = 'Partie beenden';
+    delete $('away-end').dataset.sure;
+  }
+
+  /**
+   * Wartebildschirm: Die Partie hängt, weil die Person, die dran ist, nicht verbunden ist. Niemand spielt
+   * für sie; wer nicht warten will, beendet die Partie. Kurze Aussetzer (App-Wechsel) melden sich nicht.
+   */
+  function renderAway(state) {
+    const veil = $('away-veil');
+    const ids = state?.game.phase === 'playing' ? state.game.away ?? [] : [];
+    const key = ids.join(',');
+    if (key === awayKey) return;
+    awayKey = key;
+    clearTimeout(awayTimer);
+    resetAwayEnd();
+    if (!key) {
+      veil.hidden = true;
+      return;
+    }
+    const names = ids.map((id) => app.seatName(id));
+    const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0];
+    $('away-title').textContent = `${who} ${names.length > 1 ? 'sind' : 'ist'} gerade nicht da`;
+    $('away-text').textContent = `Es geht weiter, sobald ${who} zurück ${names.length > 1 ? 'sind' : 'ist'}. Niemand kann für andere spielen.`;
+    if (veil.hidden) awayTimer = setTimeout(() => { if (awayKey) veil.hidden = false; }, 1500);
+  }
+
+  function bindAway() {
+    $('away-end').addEventListener('click', () => {
+      const button = $('away-end');
+      if (!button.dataset.sure) {
+        // Erst nachfragen: Beenden gilt für alle
+        button.dataset.sure = '1';
+        button.textContent = 'Wirklich für alle beenden?';
+        awayEndTimer = setTimeout(resetAwayEnd, 4000);
+        return;
+      }
+      resetAwayEnd();
+      app.emit('game:end');
+    });
+  }
+
   function renderRoom() {
     const state = app.room;
     setTheme(state.type);
+    renderAway(state);
     const module = games[state.type];
     $('rules-dialog-body').innerHTML = module?.rules ?? '';
     if (state.game.phase === 'setup') {
@@ -870,6 +922,7 @@ window.Sammlung = (() => {
 
   function connect() {
     bindUpdate();
+    bindAway();
     // auth als Funktion: wird bei jedem Wiederverbinden neu gelesen, inkl. aktuellem Raum.
     // Die Geräte-ID aus dem Speicher ist geheim (damit kommt das Gerät zurück in seinen Raum) – sie
     // geht nur an den Server; andere sehen nur die öffentliche Kennung aus app:hello.
