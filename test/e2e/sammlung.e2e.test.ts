@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { browserName, createRoom, dice, env, phone, startGame } from './setup.js';
+import { broadcast, browserName, createRoom, dice, env, phone, serverRoom, startGame } from './setup.js';
 
 /** Der Server meldet ab jetzt eine andere Version; die Seite fragt nach, sobald sie wieder sichtbar wird. */
 async function deploy(page: Page, build: string) {
@@ -209,6 +209,62 @@ describe('Klappmodus', () => {
       assert.deepEqual(page.errors, []);
     });
   }
+
+  test('getippt wird unten: Würfelglück trägt über Knöpfe ein, Rostland legt unten, Inselflucht zieht per Figurenknopf', async () => {
+    const below = async (page: Page, selector: string) => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      assert.ok(box.y >= 500, `${selector} liegt unten: ${JSON.stringify(box)}`);
+    };
+    // Würfelglück: unten stehen alle offenen Felder – auch die zum Streichen
+    const wuerfel = await phone(DUO);
+    await wuerfel.addInitScript(() => localStorage.setItem('fold', 'on'));
+    await createRoom(wuerfel, 'Anna', 'solo', 'wuerfel');
+    await startGame(wuerfel);
+    dice.push(1, 1, 2, 3, 6);
+    await wuerfel.click('#roll');
+    await wuerfel.locator('#option-chips [data-pick]').first().waitFor();
+    assert.equal(await wuerfel.locator('#option-chips [data-pick]').count(), 13);
+    await below(wuerfel, '#option-chips [data-pick="fullHouse"]');
+    await wuerfel.click('#option-chips [data-pick="fullHouse"]');
+    await below(wuerfel, '#confirm-ok');
+    await wuerfel.click('#confirm-ok');
+    await wuerfel.locator('#sheet td.val.zero').first().waitFor();
+
+    // Rostland: unten Landschaft und Plättchen, oben die Übersicht nur zum Ansehen
+    const rost = await phone(DUO);
+    await rost.addInitScript(() => localStorage.setItem('fold', 'on'));
+    await createRoom(rost, 'Anna', 'solo', 'flickenland');
+    await startGame(rost);
+    await rost.locator('#fl-board .fl-cell.ok').first().waitFor();
+    await below(rost, '#fl-board .fl-cell.ok');
+    await below(rost, '#fl-hand .fl-pick');
+    const over = (await rost.locator('#fl-over').boundingBox())!;
+    assert.ok(over.y + over.height <= 500 && over.height > 150, JSON.stringify(over));
+    assert.ok(await rost.locator('#fl-over .fl-cell.full').count() >= 1, 'die Übersicht zeigt die Landschaft');
+    assert.equal(await rost.locator('#fl-over .fl-cell.ok').count(), 0);
+    await rost.locator('#fl-board .fl-cell.ok').first().click();
+    await rost.locator('#fl-board .fl-cell.target').waitFor();
+
+    // Inselflucht: Können mehrere Figuren ziehen, gibt es unten je einen Knopf – die Nummer steht an der Figur
+    const insel = await phone(DUO);
+    await insel.addInitScript(() => localStorage.setItem('fold', 'on'));
+    await createRoom(insel, 'Anna', 'solo', 'inselflucht');
+    await startGame(insel);
+    const room = await serverRoom(insel);
+    (room.game as unknown as { place(seatId: string, pieces: number[]): void }).place(room.game.seats[0].id, [3, 9, -1, -1]);
+    broadcast(room);
+    dice.push(2);
+    await insel.click('#if-action');
+    await insel.locator('.if-choice').first().waitFor();
+    assert.ok(await insel.locator('.if-choice').count() >= 2);
+    await below(insel, '.if-choice');
+    assert.ok(await insel.locator('.if-piece.can .if-num').first().isVisible());
+    const moved = await insel.locator('.if-choice', { hasText: 'vor' }).first().getAttribute('data-piece');
+    await insel.locator('.if-choice', { hasText: 'vor' }).first().click();
+    await insel.locator('.if-choice').first().waitFor({ state: 'detached' });
+    assert.ok(moved !== null);
+    assert.deepEqual([...wuerfel.errors, ...rost.errors, ...insel.errors], []);
+  });
 
   test('Knopf in der Kopfzeile schaltet um; Wartebildschirm und Ergebnis liegen in der unteren Hälfte', async () => {
     const page = await phone(DUO);

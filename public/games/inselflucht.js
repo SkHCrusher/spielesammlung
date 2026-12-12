@@ -30,6 +30,7 @@
           <div class="if-side">
             <p class="if-status" id="if-status" role="status"></p>
             <button class="btn primary big" id="if-action" type="button" hidden></button>
+            <div class="if-choices" id="if-choices"></div>
           </div>
         </div>
       </div>
@@ -220,6 +221,8 @@
     el.addEventListener('click', (event) => {
       const piece = event.target.closest('.if-piece.can');
       if (piece) return void send('step', { piece: Number(piece.dataset.piece) });
+      const choice = event.target.closest('.if-choice');
+      if (choice) return void send('step', { piece: Number(choice.dataset.piece) });
       const action = event.target.closest('#if-action');
       if (!action || action.disabled) return;
       if (action.dataset.do === 'roll') send('roll', {});
@@ -288,7 +291,8 @@
             <circle cy="-10.5" r="4.2" class="if-skin"/><circle cx="-1.6" cy="-11.2" r=".7" class="if-eye"/><circle cx="1.6" cy="-11.2" r=".7" class="if-eye"/>
             <ellipse cy="-1.5" rx="7.8" ry="7" class="if-body"/>
             <path d="M0-6.2l4 2.4v4.6l-4 2.4-4-2.4v-4.6Z" class="if-plate"/>
-            <path d="M0-6.2V-8.4M4-3.8l3-1.6M4 .8l3 1.6M0 3.2V5.4M-4 .8l-3 1.6M-4-3.8l-3-1.6" class="if-seam"/></g></g></g></g>`).join('')).join('');
+            <path d="M0-6.2V-8.4M4-3.8l3-1.6M4 .8l3 1.6M0 3.2V5.4M-4 .8l-3 1.6M-4-3.8l-3-1.6" class="if-seam"/></g></g></g>
+          <g class="if-num" aria-hidden="true"><circle cx="10" cy="-12" r="6.5"/><text x="10" y="-9.2" text-anchor="middle">${piece + 1}</text></g></g>`).join('')).join('');
       for (const el of layer().children) el.classList.add('still');
     }
     const turn = game.currentSeatId;
@@ -385,6 +389,8 @@
     const status = $('if-status');
     const action = $('if-action');
     action.hidden = true;
+    const choices = $('if-choices');
+    choices.innerHTML = '';
     if (game.phase !== 'playing') {
       const winner = game.ranking[0];
       status.innerHTML = winner ? `${name(winner.seatId)} ${winner.home === 4 ? 'hat alle vier am Floß!' : 'liegt vorn.'}` : '';
@@ -415,6 +421,11 @@
     status.innerHTML = count === 1
       ? `Eine <b>${game.die}</b> – nur eine Figur kann ziehen${hits ? ' und schlägt' : ''}.`
       : `Eine <b>${game.die}</b> – tippe die Figur an, die ziehen soll${game.mustHit && hits ? ' (Schlagzwang)' : ''}.`;
+    // Im Klappmodus wird unten getippt: ein Knopf je Figur, die ziehen kann – die Nummer steht auch an der Figur
+    if (count > 1) {
+      choices.innerHTML = game.options.map((o) => `<button class="btn if-choice" type="button" data-piece="${o.piece}">
+        <b>${o.piece + 1}</b><span>${o.from < 0 ? 'raus aus dem Lager' : o.to >= LAST ? 'ans Floß' : o.to >= TRACK ? 'auf den Steg' : `${o.to - o.from} vor`}${o.hits ? ' · schlägt' : ''}</span></button>`).join('');
+    }
     if (count === 1) {
       action.hidden = false;
       action.textContent = game.options[0].from < 0 ? 'Raus aus dem Lager' : 'Ziehen';

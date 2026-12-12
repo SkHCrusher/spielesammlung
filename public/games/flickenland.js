@@ -33,14 +33,16 @@
     <div class="fl-layout">
       <div class="fold-a">
         <div class="fl-players" id="fl-players"></div>
+        <p class="fl-status" id="fl-status" role="status"></p>
+        <!-- Klappmodus: oben die ganze Landschaft nur zum Ansehen, unten wird gelegt -->
+        <div class="fl-over" id="fl-over" aria-hidden="true" inert></div>
+      </div>
+      <div class="fold-b">
         <div class="fl-frame">
           <div class="fl-board" id="fl-board"><div class="fl-map" id="fl-map"></div></div>
           <button type="button" class="chip fl-zoom" id="fl-zoom" hidden></button>
           <div class="fl-zoomed" id="fl-zoomed" role="group" aria-label="Figur setzen" hidden></div>
         </div>
-      </div>
-      <div class="fold-b">
-        <p class="fl-status" id="fl-status" role="status"></p>
         <div class="fl-hand" id="fl-hand"></div>
       </div>
       <div class="sync-veil" role="status">Verbinde …</div>
@@ -354,6 +356,19 @@
       <i class="fl-stack-icon" aria-hidden="true"></i><span>Stapel</span> <b>${total}</b><small>${parts}</small></div>`;
   }
 
+  /** Klappmodus: Die obere Hälfte zeigt die ganze Landschaft verkleinert – nur zum Ansehen, getippt wird unten. */
+  function mirror(map) {
+    const over = $('fl-over');
+    if (!document.documentElement.classList.contains('fold')) return void over.replaceChildren();
+    const copy = map.cloneNode(true);
+    copy.removeAttribute('id');
+    copy.classList.add('fl-copy');
+    for (const el of copy.querySelectorAll('.fl-cell.ok:not(.target)')) el.remove();
+    over.replaceChildren(copy);
+    const scale = Math.min((over.clientWidth - 20) / copy.offsetWidth, (over.clientHeight - 20) / copy.offsetHeight, 2.2);
+    copy.style.transform = `translate(-50%, -50%) scale(${Math.max(0.05, scale)})`;
+  }
+
   function draw() {
     if (!game?.board.length) return;
     const over = game.phase === 'finished';
@@ -429,6 +444,7 @@
       const label = cell !== target ? 'Hier anlegen' : canTurn ? 'Plättchen liegt hier – antippen dreht es' : 'Plättchen liegt hier';
       return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="${label}">${ghost}</button>`;
     }).join('');
+    mirror(map);
     // Nach einem Zug das neue Plättchen in den Blick holen (nicht bei jedem Drehen – wer scrollt, behält seinen Ausschnitt)
     const key = `${turnKey}:${overview}`;
     if (key !== revealKey) {

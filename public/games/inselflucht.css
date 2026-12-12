@@ -138,7 +138,17 @@
   .if-panel { grid-template-columns: 1fr; justify-items: start; }
 }
 
-/* Klappmodus: Die Insel füllt die obere Hälfte, die Leiste steht daneben (schmal: darüber) */
+/* Figurenwahl per Knopf und Nummern an den Figuren: nur im Klappmodus (unten wird getippt, oben steht die Insel) */
+.if-choices, .if-num { display: none; }
+.if-num circle { fill: #fff; stroke: #14212b; stroke-width: 1.2; }
+.if-num text { font: 800 9px var(--font); fill: #14212b; }
+html.fold .if-piece.can .if-num { display: inline; }
+html.fold .if-choices:not(:empty) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+html.fold .if-side .if-choice { justify-self: stretch; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; text-align: left; }
+.if-choice b { flex: none; width: 1.7em; height: 1.7em; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #14212b; }
+.if-choice span { font-weight: 600; font-size: .9rem; line-height: 1.2; }
+
+/* Klappmodus: Die Insel füllt die obere Hälfte, die Leiste steht daneben (schmal: darüber); unten Würfel und Knöpfe */
 html.fold .if-layout .fold-a { flex-direction: row; justify-content: center; }
 html.fold .if-layout .fold-a > * { margin: 0; }
 html.fold .if-layout .if-board { width: min(var(--fold-a-h) - 20px, 100cqw - 190px); max-width: none; }

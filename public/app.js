@@ -542,7 +542,11 @@ window.Sammlung = (() => {
     // Spiele, die ihre Größe selbst ausrechnen (Automat, Schiffe), messen neu
     if (document.documentElement.dataset.fold !== String(on)) {
       document.documentElement.dataset.fold = String(on);
-      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      // … und der Tisch wird neu gezeichnet: Manche Spiele zeigen im Klappmodus unten mehr Knöpfe
+      requestAnimationFrame(() => {
+        if (app.room && document.body.dataset.view === 'play') renderRoom();
+        window.dispatchEvent(new Event('resize'));
+      });
     }
   }
   function bindFold() {

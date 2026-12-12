@@ -414,4 +414,9 @@
 }
 
 /* Klappmodus: Würfeltisch und Namensleiste passen zusammen in die untere Hälfte */
-html.fold .table-wrap.fold-b > * { zoom: calc(var(--fold-scale, 1) * .88); }
+html.fold .table-wrap.fold-b > * { zoom: calc(var(--fold-scale, 1) * .78); }
+html.fold .table-wrap.fold-b .table-hint { display: none; }
+html.fold .table-wrap.fold-b .felt { padding-block: 14px; gap: 10px; }
+.opt.zero { opacity: .7; }
+.opt.zero b { color: inherit; }
+html.fold .sheet-wrap.fold-a .sheet-hint, html.fold .sheet-wrap.fold-a .history { display: none; }
