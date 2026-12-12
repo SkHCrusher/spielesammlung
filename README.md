@@ -231,6 +231,20 @@ eigenen Figuren und Namen (`src/games/stoerfall/game.ts`, `public/games/stoerfal
 - Der Notizblock trägt eigene und gezeigte Karten selbst ein; eigene Markierungen bleiben im Browser.
 - Der Computer merkt sich, was er gesehen hat, und klagt erst an, wenn je Art nur eine Karte übrig ist.
 
+### Flunkerbecher
+
+Bluff-Würfelspiel für 2–6 (`src/games/flunkerbecher/game.ts`, `public/games/flunkerbecher.js`).
+
+- Alle würfeln verdeckt (5 oder 3 Würfel); jedes Gerät bekommt nur die eigenen Würfel (`privateViews`).
+- Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen. Überbieten heißt:
+  mehr Würfel – oder gleich viele mit höherer Augenzahl.
+- Statt zu überbieten, kann man anzweifeln: Alle decken auf. Stimmt die Ansage, gibt die zweifelnde Person einen
+  Würfel ab, sonst die ansagende. Wer abgibt, beginnt die nächste Runde.
+- Einsen sind Joker (abschaltbar); mit Jokern werden nur 2 bis 6 angesagt.
+- Wer keinen Würfel mehr hat, scheidet aus; der letzte Becher gewinnt.
+- Der Computer rechnet mit der Erwartung (eigene Würfel plus Anteil der anderen) und zweifelt an, wenn die Ansage
+  deutlich darüber liegt. Nach dem Aufdecken wartet er, bis alle geschaut haben (`botPauseMs`).
+
 ## Entwickeln
     npm install
     npm run dev        # http://localhost:3000, lädt bei Änderungen neu

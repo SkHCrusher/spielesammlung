@@ -164,7 +164,7 @@ describe('Klappmodus', () => {
   const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
   /** Hochkant und groß, aber breiter als ein Faltgerät: Hier gibt es nur den Knopf */
   const TABLET = { ...DUO, viewport: { width: 760, height: 1000 } };
-  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall'];
+  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher'];
   /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
   const onCrease = (page: Page) => page.evaluate(() => {
     const mid = window.innerHeight / 2;
