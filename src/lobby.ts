@@ -345,7 +345,13 @@ export class Lobby {
       'game:start': lead((room) => room.game.start()),
       'game:restart': lead((room) => room.game.restart()),
       'game:setting': lead((room, { id, value }) => room.game.setSetting(text(id), typeof value === 'number' ? value : NaN)),
-      'game:end': lead((room) => room.game.end()),
+      // Beenden darf die Spielleitung – und jede Person im Raum, wenn die Partie hängt, weil die, auf die
+      // alle warten, nicht mehr verbunden sind.
+      'game:end': roomAction((room) => {
+        if (!room.players.has(clientId)) return 'Du bist nicht (mehr) in diesem Raum.';
+        const stalled = room.game.stalledBy(this.rooms.connectedIds(room)).length > 0;
+        return stalled || this.rooms.canLead(room, clientId) ? room.game.end(stalled) : NOT_HOST;
+      }),
       // Spielleitung entfernt ein anderes Gerät samt seinen Plätzen aus dem Raum.
       'room:kick': lead((room, { playerId }) => {
         // Der Client kennt andere Geräte nur unter ihrer öffentlichen Kennung

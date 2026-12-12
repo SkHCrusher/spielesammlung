@@ -104,10 +104,13 @@ describe('Einundzwanzig: Ablauf', () => {
     // Ben (dev-b) darf für sich setzen, auch wenn Anna noch nicht gesetzt hat
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 1) }), true);
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 0) }), false);
-    // Ist Anna offline, darf Ben trotzdem nicht für sie setzen – nur aussetzen lassen
+    // Ist Anna offline, darf Ben weder für sie setzen noch sie aussetzen lassen – er wartet
     assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'bet', seatId: seatId(game, 0) }), false);
-    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'sitout', seatId: seatId(game, 0) }), true);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'sitout', seatId: seatId(game, 0) }), false);
     assert.equal(game.canControl('dev-b', ONLINE, { type: 'sitout', seatId: seatId(game, 0) }), false);
+    // Solange Ben selbst noch setzen muss, hängt nichts; hat er gesetzt, warten alle auf Anna
+    assert.deepEqual(game.stalledBy(new Set(['dev-b'])), []);
+    assert.deepEqual(game.stalledBy(ONLINE), []);
     assert.match(bet(game, 0, 2) ?? '', /mindestens 3 €/);
     assert.match(bet(game, 0, 500) ?? '', /So viel Geld/);
     assert.match(bet(game, 1, 4.5) ?? '', /ganzen Euro/);
@@ -384,7 +387,7 @@ describe('Einundzwanzig: Ergebnis bleibt liegen, bis die nächste Runde beginnt'
     assert.match(next(game) ?? '', /läuft noch/);
   });
 
-  test('„Nächste Runde“ nur für eigene Plätze; ist jemand offline, dürfen die anderen', () => {
+  test('„Nächste Runde“ nur für eigene Plätze – auch wenn jemand offline ist', () => {
     const game = startedGame(['Anna', 'Ben']);
     game.stackShoe(['10♠', '10♥', 'K♦', '7♣', '9♥', 'A♠']); // Geber Blackjack
     bet(game, 0, 3);
@@ -392,7 +395,8 @@ describe('Einundzwanzig: Ergebnis bleibt liegen, bis die nächste Runde beginnt'
     assert.equal(view(game).stage, 'result');
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 0) }), false);
     assert.equal(game.canControl('dev-b', ONLINE, { seatId: seatId(game, 1) }), true);
-    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { seatId: seatId(game, 0) }), true);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { seatId: seatId(game, 0) }), false);
+    assert.deepEqual(game.stalledBy(new Set(['dev-b'])), [], 'Ben ist da und kann weiterklicken');
     assert.equal(game.canControl('dev-x', ONLINE, { seatId: 'gibt-es-nicht' }), false);
     assert.equal(next(game, 1), null);
     assert.equal(view(game).stage, 'betting');
@@ -626,9 +630,9 @@ describe('Einundzwanzig: Aufgeben, Versicherung, Aussetzen', () => {
     assert.deepEqual(v.waitingFor, [seatId(game, 0), seatId(game, 1)]);
     assert.deepEqual(v.dealer.cards, ['A♥', null], 'die zweite Karte bleibt verdeckt');
     assert.match(game.move('hit', {}) ?? '', /Versicherung/);
-    // Nur wem der Platz gehört, darf versichern; ablehnen dürfen andere, wenn die Person offline ist
+    // Nur wem der Platz gehört, darf versichern oder ablehnen – auch wenn die Person offline ist
     assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'insure', seatId: seatId(game, 0), take: true }), false);
-    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'insure', seatId: seatId(game, 0), take: false }), true);
+    assert.equal(game.canControl('dev-b', new Set(['dev-b']), { type: 'insure', seatId: seatId(game, 0), take: false }), false);
     assert.equal(game.canControl('dev-b', ONLINE, { type: 'insure', seatId: seatId(game, 0), take: false }), false);
     assert.equal(insure(game, 0, true), null);
     assert.equal(chips(game, 0), START_CHIPS - 15);
@@ -718,18 +722,23 @@ describe('Einundzwanzig: Aufgeben, Versicherung, Aussetzen', () => {
     assert.match(two.move('rebuy', { seatId: seatId(two) }) ?? '', /nur beim Alleinespielen/);
   });
 
-  test('offline: andere dürfen die Hand nur halten – nicht ziehen, verdoppeln, teilen oder aufgeben', () => {
+  test('offline: niemand spielt die Hand einer anderen Person – der Tisch wartet', () => {
     const game = startedGame(['Anna', 'Ben']);
     game.stackShoe(['8♠', '9♠', '7♥', '8♦', '9♦', 'K♣']);
     assert.equal(bet(game, 0, 5), null);
     assert.equal(bet(game, 1, 5), null);
     const alone = new Set(['dev-b']);
-    for (const type of ['hit', 'double', 'split', 'surrender']) {
+    for (const type of ['hit', 'stand', 'double', 'split', 'surrender']) {
       assert.equal(game.canControl('dev-b', alone, { type }), false, type);
       assert.equal(game.canControl('dev-a', ONLINE, { type }), true, type);
     }
-    assert.equal(game.canControl('dev-b', alone, { type: 'stand' }), true);
-    assert.equal(game.canControl('dev-b', ONLINE, { type: 'stand' }), false, 'solange Anna da ist, spielt nur sie');
+    assert.deepEqual(game.stalledBy(alone).map((s) => s.name), ['Anna']);
+    assert.deepEqual(game.stalledBy(ONLINE), []);
+    // Die Spielleitung kann mitten in der Runde nicht beenden; hängt die Partie, geht es – die Einsätze gehen zurück
+    assert.match(game.end() ?? '', /laufende Runde/);
+    assert.equal(game.end(true), null);
+    assert.equal(game.phase, 'finished');
+    assert.deepEqual([chips(game, 0), chips(game, 1)], [START_CHIPS, START_CHIPS]);
   });
 
   test('Geber-Historie: was der Geber in den letzten Runden hatte', () => {

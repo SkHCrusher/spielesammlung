@@ -213,11 +213,22 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     this.lastAction = null;
   }
 
-  protected onEnd(): ActionResult {
-    if (this.stage !== 'betting' && this.stage !== 'result') return 'Erst die laufende Runde zu Ende spielen.';
-    // Schon gesetzte Einsätze gehen zurück
+  protected override onEnd(stalled: boolean): ActionResult {
+    const between = this.stage === 'betting' || this.stage === 'result';
+    if (!between && !stalled) return 'Erst die laufende Runde zu Ende spielen.';
     for (const player of this.players.values()) {
-      if (player.bet !== null) player.chips += player.bet + player.side;
+      if (between) {
+        // Schon gesetzte Einsätze gehen zurück
+        if (player.bet !== null) player.chips += player.bet + player.side;
+      } else {
+        // Mitten in der Runde abgebrochen: Sie wird nicht gewertet – alles, was noch auf dem Tisch liegt,
+        // geht zurück (schon ausgezahlte Blackjacks und Seitenwetten bleiben)
+        for (const hand of player.hands) if (!hand.paid) player.chips += hand.bet;
+        player.chips += player.insurance ?? 0;
+        if (!player.sidePaid) player.chips += player.side;
+        player.hands = [];
+        player.insurance = null;
+      }
       player.bet = null;
       player.side = 0;
     }
@@ -237,19 +248,13 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     return this.currentSeat();
   }
 
-  /**
-   * Geld setzt und Karten zieht nur, wem der Platz gehört: Ist jemand offline, dürfen die anderen nicht
-   * für ihn setzen, versichern oder spielen – nur aussetzen lassen, die Versicherung ablehnen oder die
-   * Hand halten, damit nichts hängt.
-   */
-  override canControl(clientId: string, connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
-    // Auch die eigene Hand spielt nur, wem der Platz gehört – für Abwesende geht höchstens „Halten“
-    const own = ['bet', 'rebuy', 'hit', 'double', 'split', 'surrender'];
-    if (own.includes(payload.type as string) || (payload.type === 'insure' && payload.take === true)) {
-      const seat = this.actingSeat(payload);
-      return !!seat && !seat.bot && seat.ownerId === clientId;
-    }
-    return super.canControl(clientId, connected, payload);
+  /** Beim Setzen und Versichern wartet der Tisch auf alle, die noch nicht entschieden haben. */
+  protected override awaited(): Seat[] {
+    if (this.phase !== 'playing') return [];
+    if (this.stage === 'betting') return this.seats.filter((s) => this.needsBet(s.id));
+    if (this.stage === 'insurance') return this.seats.filter((s) => this.needsInsurance(s.id));
+    if (this.stage === 'result') return this.seats.filter((s) => !s.bot);
+    return this.stage === 'turns' ? super.awaited() : [];
   }
 
   override isBotTurn(): boolean {

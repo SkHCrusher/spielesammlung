@@ -95,11 +95,6 @@
   /** Nach einem Zug sind die Zugknöpfe kurz gesperrt – ein Doppeltipp zieht sonst eine Karte zu viel. */
   let moveLockUntil = 0;
   let moveTimer = null;
-  /** Seit wann der Platz, der dran ist, offline ist – erst nach einer Weile dürfen andere seine Hand halten. */
-  let awayKey = null;
-  let awaySince = 0;
-  let awayTimer = null;
-  const AWAY_MS = 15000;
   const MOVE_LOCK_MS = 700;
   let sending = false; // ein Einsatz ist unterwegs
   let scrollToSpot = null;
@@ -136,11 +131,9 @@
   const purse = (chips) => `<span class="ez-purse" title="Guthaben"><i class="ez-coin" aria-hidden="true"></i><b>${euro(chips)}</b></span>`;
   const signed = (n) => (n > 0 ? `+${euro(n)}` : n < 0 ? `−${euro(-n)}` : '±0 €');
 
-  /** Darf dieses Gerät für den Platz handeln? (eigener Platz oder Besitzer offline – wie der Server) */
-  const mine = (seat) => !!seat && !seat.bot && (seat.ownerId === app.clientId || !seat.ownerConnected);
-
-  /** Gehört der Platz diesem Gerät? Geld setzt nur, wem der Platz gehört – auch wenn jemand offline ist. */
+  /** Gehört der Platz diesem Gerät? Nur dann darf es für ihn handeln – ist jemand weg, warten alle (Rahmen). */
   const own = (seat) => !!seat && !seat.bot && seat.ownerId === app.clientId;
+  const mine = own;
   /** Kartenfarben selbst gezeichnet – Schriftzeichen sehen je nach Gerät sehr unterschiedlich aus. */
   const SUITS = {
     '♥': '<path d="M12 21C5.5 15.5 2 12 2 8.2a5 5 0 0 1 10-1.6A5 5 0 0 1 22 8.2C22 12 18.5 15.5 12 21z"/>',
@@ -347,13 +340,10 @@
     return game.waitingFor.map((id) => app.seat(id)).find(own) ?? null;
   }
 
-  /** „Warte auf …“ – und für alle, die offline sind, ein Knopf, damit die Runde nicht hängt. */
-  function waitHtml(attr, label) {
-    const seats = game.waitingFor.map((id) => app.seat(id));
-    const names = seats.map((s) => esc(s.name));
-    const away = seats.filter((s) => !s.bot && !s.ownerConnected);
-    return `<div class="ez-waitbar"><p class="ez-wait">${names.length ? `Warte auf ${names.join(', ')} …` : 'Gleich geht es weiter …'}</p>
-      ${away.map((s) => `<button class="btn ghost ez-away" type="button" ${attr}="${s.id}">${esc(s.name)} ist offline – ${label}</button>`).join('')}</div>`;
+  /** „Warte auf …“ */
+  function waitHtml() {
+    const names = game.waitingFor.map((id) => esc(app.seat(id).name));
+    return `<div class="ez-waitbar"><p class="ez-wait">${names.length ? `Warte auf ${names.join(', ')} …` : 'Gleich geht es weiter …'}</p></div>`;
   }
 
   /** Einsatz in Arbeit: zuletzt gesetzt oder 5 €, höchstens das Guthaben. */
@@ -410,7 +400,7 @@
         return;
       }
       if (!seat) {
-        el.innerHTML = waitHtml('data-sitout', 'aussetzen lassen');
+        el.innerHTML = waitHtml();
         return;
       }
       const p = game.players[seat.id];
@@ -442,7 +432,7 @@
     if (game.stage === 'insurance') {
       const seat = game.waitingFor.map((id) => app.seat(id)).find(own);
       if (!seat) {
-        el.innerHTML = waitHtml('data-noins', 'ohne Versicherung weiter');
+        el.innerHTML = waitHtml();
         return;
       }
       const p = game.players[seat.id];
@@ -472,18 +462,7 @@
       return;
     }
     const who = game.active ? app.seatName(game.active.seatId) : 'Der Geber';
-    // Wer dran ist, ist offline: Niemand spielt für ihn – nach einer Weile dürfen die anderen nur seine Hand halten
-    const seat = game.stage === 'turns' && game.active ? app.seat(game.active.seatId) : null;
-    const away = seat && !seat.bot && !seat.ownerConnected ? `${seat.id}:${game.active.hand}` : null;
-    clearTimeout(awayTimer);
-    if (away !== awayKey) {
-      awayKey = away;
-      awaySince = performance.now();
-    }
-    const waited = away ? performance.now() - awaySince : 0;
-    if (away && waited < AWAY_MS) awayTimer = setTimeout(() => { if (game) drawControls(); }, AWAY_MS - waited + 20);
-    el.innerHTML = `<div class="ez-waitbar"><p class="ez-wait">${esc(who)} ist am Zug …${away ? ' (offline)' : ''}</p>
-      ${away && waited >= AWAY_MS ? `<button class="btn ghost ez-away" type="button" data-move="stand">${esc(who)} ist offline – Hand halten</button>` : ''}</div>`;
+    el.innerHTML = `<div class="ez-waitbar"><p class="ez-wait">${esc(who)} ist am Zug …</p></div>`;
   }
 
   function drawFoot() {
@@ -608,7 +587,6 @@
       }
       if (target.dataset.rebuy) return app.move('rebuy', { seatId: target.dataset.rebuy });
       if (target.dataset.sitout) return app.move('sitout', { seatId: target.dataset.sitout });
-      if (target.dataset.noins) return app.move('insure', { seatId: target.dataset.noins, take: false });
       if (target.dataset.insure) return app.move('insure', { seatId: target.dataset.insure, take: target.dataset.take === '1' });
       if (target.dataset.move) {
         if (performance.now() < moveLockUntil) return;
@@ -702,8 +680,6 @@
       lastPhase = null;
       clearTimeout(finalTimer);
       moveLockUntil = 0;
-      awayKey = null;
-      clearTimeout(awayTimer);
       clearTimeout(moveTimer);
       clearTimeout(nextTimer);
       sending = false;

@@ -319,6 +319,12 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     return this.currentSeat();
   }
 
+  /** Nach der Wertung kann jede anwesende Person weiterklicken. */
+  protected override awaited(): Seat[] {
+    if (this.phase === 'playing' && this.stage === 'scored') return this.seats.filter((seat) => !seat.bot);
+    return super.awaited();
+  }
+
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     switch (type) {

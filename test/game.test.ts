@@ -347,9 +347,14 @@ describe('Wer darf ziehen?', () => {
     assert.equal(game.canControl('fremd', ONLINE), false);
   });
 
-  test('ist das Gerät offline, darf jemand anderes übernehmen', () => {
+  test('ist das Gerät offline, übernimmt niemand – die Partie wartet auf diesen Platz', () => {
     const { game } = startedGame();
-    assert.equal(game.canControl('dev-b', new Set(['dev-b'])), true);
+    const onlyBen = new Set(['dev-b']);
+    assert.equal(game.canControl('dev-b', onlyBen), false);
+    assert.deepEqual(game.stalledBy(onlyBen).map((s) => s.name), [game.seats[0].name]);
+    assert.deepEqual(game.view(onlyBen).away, [game.seats[0].id]);
+    assert.deepEqual(game.stalledBy(ONLINE), []);
+    assert.deepEqual(game.view(ONLINE).away, []);
   });
 
   test('view meldet, ob die Besitzer verbunden sind', () => {

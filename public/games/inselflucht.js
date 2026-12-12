@@ -308,15 +308,34 @@
       if ((walking.get(`${el.dataset.seat}:${piece}`) ?? 0) > now) continue;
       stand(el, group.slot, group.pieces[piece], piece);
     }
-    // Wer weiter unten steht, steht vorn (die Figuren ragen etwas über ihr Feld hinaus)
-    if (![...walking.values()].some((until) => until > now)) {
-      const kids = [...layer().children];
-      const y = (el) => spot(game.groups[el.dataset.seat].slot, Number(el.dataset.pos), Number(el.dataset.piece))[1];
-      const order = kids.slice().sort((p, q) => y(p) - y(q));
-      if (order.some((el, i) => el !== kids[i])) layer().append(...order);
-    }
+    stack();
     // Erst nach dem ersten Hinstellen gleiten die Figuren
     requestAnimationFrame(() => { for (const el of layer()?.children ?? []) el.classList.remove('still'); });
+  }
+
+  /**
+   * Reihenfolge der Figuren übereinander: Wer hinter einer anderen herläuft, liegt über ihr – so ist der Kopf
+   * immer zu sehen. Unten die Lager, dann die Stege (vorn am Floß zuunterst), oben der Rundweg.
+   */
+  function stack() {
+    const layer = $('if-pieces');
+    const now = Date.now();
+    if (!layer || !game || [...walking.values()].some((until) => until > now)) return;
+    const field = (el) => (game.groups[el.dataset.seat].slot * 10 + Number(el.dataset.pos)) % TRACK;
+    const kids = [...layer.children];
+    const onTrack = kids.filter((el) => Number(el.dataset.pos) >= 0 && Number(el.dataset.pos) < TRACK);
+    // Der Rundweg ist ein Kreis: an einem freien Feld aufschneiden, von dort im Uhrzeigersinn zählen
+    const taken = new Set(onTrack.map(field));
+    let cut = 0;
+    while (taken.has(cut)) cut++;
+    const rank = (el) => {
+      const pos = Number(el.dataset.pos);
+      if (pos < 0) return 0;
+      if (pos >= TRACK) return 1 + LAST - pos;
+      return 10 + TRACK - ((field(el) - cut + TRACK) % TRACK);
+    };
+    const order = kids.slice().sort((p, q) => rank(p) - rank(q));
+    if (order.some((el, i) => el !== kids[i])) layer.append(...order);
   }
 
   /** Lässt die gezogene Figur Feld für Feld laufen; eine geschlagene fliegt danach zurück ins Lager. */
@@ -335,6 +354,8 @@
     el.parentNode.append(el); // nach oben, über die anderen
     path.forEach((pos, i) => timers.push(setTimeout(() => stand(el, group.slot, pos, move.piece), i * STEP_MS + 20)));
     timers.push(setTimeout(() => el.classList.remove('walk'), total + 200));
+    // Nach dem Laufen (und einem Wurf ins Lager) wieder richtig übereinanderlegen
+    timers.push(setTimeout(stack, total + (move.hit ? 650 : 220)));
     if (move.hit) {
       const victim = find(move.hit.seatId, move.hit.piece);
       const other = game.groups[move.hit.seatId];
@@ -457,6 +478,13 @@
     },
 
     holdFinish: () => Date.now() < finishAt,
+
+    // Siegerehrung: groß die Figuren am Floß, klein daneben die gelaufenen Felder (total = Floß × 1000 + Felder)
+    formatTotal: (total) => String(Math.floor(total / 1000)),
+    rankingDetail(seatId, state) {
+      const entry = state.game.ranking.find((r) => r.seatId === seatId);
+      return entry ? `${entry.progress} Felder gelaufen` : '';
+    },
 
     reset() {
       match = null;

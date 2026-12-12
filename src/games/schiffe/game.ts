@@ -178,13 +178,10 @@ export class SchiffeGame extends TableGame<SchiffeView> {
     return this.currentSeat();
   }
 
-  /**
-   * Anders als sonst darf hier niemand für ein Gerät einspringen, das gerade weg ist: Der Gegner
-   * würde sonst auf seine eigenen Schiffe schießen. Hängt das Spiel, beendet es die Spielleitung.
-   */
-  override canControl(clientId: string, _connected: ReadonlySet<string>, payload: Record<string, unknown> = {}): boolean {
-    const seat = this.actingSeat(payload);
-    return !!seat && !seat.bot && seat.ownerId === clientId;
+  /** Beim Aufstellen wartet das Spiel auf alle, die noch nicht bereit sind. */
+  protected override awaited(): Seat[] {
+    if (this.phase === 'playing' && this.stage === 'placing') return this.seats.filter((s) => !this.fleets.get(s.id)?.ready);
+    return super.awaited();
   }
 
   /** Die Aufstellung eines Platzes – für Tests. */

@@ -141,6 +141,26 @@ describe('Inselflucht im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Überlagerung: wer hinterherläuft, liegt oben – der Kopf ist nie unter der Figur davor', async () => {
+    const page = await phone();
+    await duo(page);
+    // Anna: zwei hintereinander auf dem Steg und zwei auf dem Rundweg; Ben steht (aus Annas Sicht) auf Feld 39 und 1
+    const g = await place(page, [[41, 42, 0, 38], [19, 21, -1, -1]]);
+    const [anna, ben] = g.seats.map((s) => s.id);
+    await page.locator(`#if-board .if-piece[data-seat="${anna}"][data-pos="42"]`).waitFor();
+    const order = await page.$$eval('#if-pieces .if-piece', (els) => els.map((el) => `${(el as HTMLElement).dataset.seat}:${(el as HTMLElement).dataset.pos}`));
+    const above = (upper: string, lower: string) => assert.ok(order.indexOf(upper) > order.indexOf(lower), `${upper} liegt über ${lower}: ${order.join(' ')}`);
+    above(`${anna}:41`, `${anna}:42`);
+    // Rundweg über den Kreisschluss hinweg: 38 → 39 → 0 → 1
+    above(`${anna}:38`, `${ben}:19`);
+    above(`${ben}:19`, `${anna}:0`);
+    above(`${anna}:0`, `${ben}:21`);
+    // Wer vom Rundweg auf den Steg schaut, liegt über den Figuren dort; die Lager liegen ganz unten
+    above(`${ben}:19`, `${anna}:41`);
+    above(`${anna}:42`, `${ben}:-1`);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Schlagzwang (einstellbar): nur die Figur, die schlagen kann, darf ziehen', async () => {
     const page = await phone();
     await createRoom(page, 'Anna', 'local', 'inselflucht');
@@ -169,7 +189,13 @@ describe('Inselflucht im Browser', () => {
     await roll(page, 3);
     await action(page).click();
     await page.locator('#finish-dialog[open]').waitFor();
-    assert.match(await page.locator('#finish-dialog').textContent() ?? '', /Anna/);
+    assert.equal(await page.textContent('#winner-line'), 'Anna gewinnt!');
+    await page.waitForFunction(() => document.querySelector('#podium li b')?.textContent === '4');
+    const rows = await page.$$eval('#podium li', (els) => els.map((el) => el.textContent!.replace(/\s+/g, ' ').trim()));
+    assert.equal(rows.length, 2);
+    assert.match(rows[0], /🥇.*Anna.*Felder gelaufen.*4$/);
+    assert.match(rows[1], /🥈.*Ben.*5 Felder gelaufen.*0$/);
+    assert.doesNotMatch(rows.join(' '), /NaN/);
     const state = await shown(page);
     assert.equal(state.phase, 'finished');
     assert.deepEqual(state.ranking.map((r) => r.home), [4, 0]);

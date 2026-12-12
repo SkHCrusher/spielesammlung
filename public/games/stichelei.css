@@ -16,8 +16,17 @@
   background:
     linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 45%),
     var(--paper);
-  box-shadow: inset 0 0 0 1.5px rgba(44, 42, 38, .22), inset 0 0 0 calc(var(--w) * .07) var(--paper), inset 0 0 0 calc(var(--w) * .07 + 1.5px) color-mix(in srgb, var(--suit) 45%, transparent), 0 3px 6px rgba(0, 0, 0, .35);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, .35);
 }
+/* Der Rahmen ist ein eigenes Element (kein Schatten): So bleibt er auch stehen, wenn die Karte leuchtet,
+   abgedunkelt ist oder sich bewegt – Safari lässt innere Schatten dabei manchmal weg. */
+.st-card::before, .st-card::after { content: ""; position: absolute; pointer-events: none; }
+.st-card::before { inset: 0; border-radius: inherit; border: 1.5px solid rgba(44, 42, 38, .22); }
+.st-card::after {
+  inset: calc(var(--w) * .07); border-radius: calc(var(--w) * .07);
+  border: 1.5px solid color-mix(in srgb, var(--suit) 45%, transparent);
+}
+.st-card.st-special::after, .st-card.mini::after { content: none; }
 .st-card.s-a { --suit: #cf7d12; }
 .st-card.s-b { --suit: #3558c4; }
 .st-card.s-c { --suit: #bf3568; }
@@ -34,7 +43,8 @@
 .st-card.st-special svg.st-full { display: block; width: 100%; height: 100%; }
 .st-card.st-special text { font: 800 14px var(--font); letter-spacing: .1em; }
 .st-card.s-k { box-shadow: 0 0 10px rgba(255, 200, 90, .35), 0 3px 6px rgba(0, 0, 0, .35); }
-.st-card.mini { --w: 30px; box-shadow: inset 0 0 0 1px rgba(44, 42, 38, .25), 0 1px 3px rgba(0, 0, 0, .4); }
+.st-card.mini { --w: 30px; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.st-card.mini::before { border-width: 1px; }
 .st-card.mini svg { width: 54%; margin: 0; }
 .st-card.mini b { font-size: 10px; top: 2px; left: 3px; }
 .st-card.mini .st-flip { display: none; }

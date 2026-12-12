@@ -185,7 +185,6 @@
 .ez-wait { margin: 0; text-align: center; color: var(--muted); }
 .ez-show-result { justify-self: center; margin-top: 8px; }
 .ez-waitbar { display: grid; gap: 8px; justify-items: center; }
-.ez-away { min-height: 44px; padding: 6px 14px; font-size: .9rem; }
 /* Versicherung: Erklärung über die ganze Breite, darunter Nein/Ja */
 .ez-insbar { display: grid; gap: 8px; }
 .ez-insbar .ez-turn-head { flex-wrap: wrap; }

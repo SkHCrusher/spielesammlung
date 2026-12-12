@@ -300,6 +300,23 @@ input::placeholder { color: #5f6878; }
 }
 
 /* ---- Neue Version: Hinweis oben, wegklickbar ------------------------------------------------ */
+/* Wartebildschirm: Die Person, die dran ist, ist nicht verbunden – unter der Kopfzeile, damit Regeln und Verlassen erreichbar bleiben */
+.away-veil {
+  position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 84px 18px 24px;
+  background: rgba(8, 11, 16, .78); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.away-veil[hidden], body:not([data-view="play"]) .away-veil { display: none; }
+.away-card {
+  width: min(100%, 400px); display: grid; justify-items: center; gap: 10px; padding: 24px 22px; text-align: center;
+  border-radius: 22px; background: var(--panel); border: 1px solid var(--panel-border); box-shadow: 0 24px 50px -24px #000;
+}
+.away-card h2 { margin: 0; font-size: 1.25rem; }
+.away-card .hint { margin: 0; }
+.away-card .btn { margin-top: 6px; }
+.away-icon { font-size: 2rem; animation: away-wait 2.4s ease-in-out infinite; }
+@keyframes away-wait { 50% { transform: rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .away-icon { animation: none; } }
+
 .update-bar {
   position: fixed; z-index: 45; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%);
   display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 16px);
