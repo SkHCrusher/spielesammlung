@@ -5,16 +5,17 @@
 // Auf Wunsch mit Sonderkarten: der Komet sticht immer, der Nebel nie.
 
 import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
+import { chooseBid, chooseCard, type BotTable } from './bot.js';
 
 /** Vier Farben: a = Sonne, b = Mond, c = Stern, d = Blatt. */
 export const SUITS = ['a', 'b', 'c', 'd'] as const;
 export type Suit = (typeof SUITS)[number];
 export const RANKS = 13;
-/** Sonderkarten: k = Komet (sticht immer), n = Nebel (sticht nie) – je drei, wenn eingeschaltet. */
+/** Sonderkarten: k = Komet (sticht immer), n = Nebel (sticht nie) – je vier, wenn eingeschaltet. */
 export const SPECIALS = 4;
 /**
  * Karte als Text: Farbe + Wert (1–13), z. B. „b7“. Die 13 ist die höchste.
- * Sonderkarten heißen „k1“–„k3“ (Komet) und „n1“–„n3“ (Nebel); die Zahl unterscheidet sie nur.
+ * Sonderkarten heißen „k1“–„k4“ (Komet) und „n1“–„n4“ (Nebel); die Zahl unterscheidet sie nur.
  */
 export type Card = string;
 
@@ -179,6 +180,9 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private seq = 0;
   private scores = new Map<string, number>();
   private history: RoundResult[] = [];
+  /** Was in dieser Runde schon gespielt wurde und wer welche Farbe nicht mehr bedienen konnte – das merkt sich der Computer wie eine aufmerksame Person. */
+  private gone: Card[] = [];
+  private voids: Record<string, string[]> = {};
   /** Vorgegebene Karten für den nächsten Stapel (Tests) – werden zuerst ausgeteilt. */
   private stacked: Card[] = [];
 
@@ -297,6 +301,8 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     this.tricks = new Map(this.seats.map((seat) => [seat.id, 0]));
     this.trick = [];
     this.lastTrick = null;
+    this.gone = [];
+    this.voids = {};
     // Komet aufgedeckt: Je nach Einstellung wählt, wer gibt, die Trumpffarbe – sonst bleibt die Runde ohne Trumpf
     const choose = this.cometChoice && turned !== undefined && isComet(turned);
     this.stage = choose ? 'trump' : 'bid';
@@ -381,8 +387,12 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     const hand = this.hands.get(seat.id)!;
     if (!isCard(card) || !hand.includes(card)) return 'Diese Karte hast du nicht.';
     if (!playable(hand, this.trick).includes(card)) return 'Du musst die angespielte Farbe bedienen.';
+    // Farbe nicht bedient (und keine Sonderkarte gelegt): Diese Farbe hat der Platz nicht mehr
+    const lead = leadSuit(this.trick);
+    if (lead && !isSpecial(card) && suitOf(card) !== lead) (this.voids[seat.id] ??= []).includes(lead) || this.voids[seat.id].push(lead);
     hand.splice(hand.indexOf(card), 1);
     this.trick.push({ seatId: seat.id, card });
+    this.gone.push(card);
     if (this.trick.length < this.seats.length) {
       this.nextTurn();
       return null;
@@ -427,16 +437,31 @@ export class SticheleiGame extends TableGame<SticheleiView> {
     const seat = this.currentSeat();
     if (!seat?.bot) return 'Der Computer ist nicht dran.';
     const hand = this.hands.get(seat.id)!;
-    const trump = this.trumpSuit;
     if (this.stage === 'trump') return this.chooseTrump(botTrump(hand));
     if (this.stage === 'bid') {
-      // Die Wunsch-Ansage – oder die nächste erlaubte, wenn die Regel sie sperrt
-      const wish = botBid(hand, trump, this.seats.length);
-      const options = this.bidOptions();
-      return this.bid(options.reduce((best, n) => (Math.abs(n - wish) < Math.abs(best - wish) ? n : best)));
+      return this.bid(chooseBid(this.botTable(seat), this.bidOptions()));
     }
-    const need = this.bids.get(seat.id)! - this.tricks.get(seat.id)!;
-    return this.play(botCard(hand, this.trick, trump, need > 0, this.seats.length));
+    return this.play(chooseCard(this.botTable(seat)));
+  }
+
+  /** Was der Computer auf diesem Platz weiß – nicht mehr als eine Person, die mitzählt. */
+  private botTable(seat: Seat): BotTable {
+    const index = (id: string) => this.seats.findIndex((s) => s.id === id);
+    const hand = this.hands.get(seat.id)!;
+    const seen = new Set([...hand, ...this.gone, ...this.turned]);
+    return {
+      me: index(seat.id),
+      seats: this.seats.length,
+      hand,
+      handSizes: this.seats.map((s) => this.hands.get(s.id)!.length),
+      trump: this.trumpSuit,
+      bids: this.seats.map((s) => this.bids.get(s.id) ?? null),
+      tricks: this.seats.map((s) => this.tricks.get(s.id) ?? 0),
+      trick: this.trick.map((play) => ({ seat: index(play.seatId), card: play.card })),
+      unknown: fullDeck(this.specials).filter((card) => !seen.has(card)),
+      voids: this.seats.map((s) => this.voids[s.id] ?? []),
+      leader: (this.dealer + 1) % this.seats.length,
+    };
   }
 
   protected gameView(_connected: ReadonlySet<string>, viewerId?: string): SticheleiView {

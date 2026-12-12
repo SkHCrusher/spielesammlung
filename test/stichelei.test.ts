@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import {
   allowedBids, botBid, botTrump, botCard, cardsInRound, fullDeck, isCard, leadSuit, playable, roundsFor, rankOf, roundPoints, SticheleiGame, suitOf, trickWinner, type Card,
 } from '../src/games/stichelei/game.js';
+import { chooseBid, chooseCard, type BotTable } from '../src/games/stichelei/bot.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b', 'dev-c']);
 const first = () => 0;
@@ -502,5 +503,96 @@ describe('Stichelei: Computer', () => {
       assert.equal(v.history.length, rounds);
       assert.equal(v.history.at(-1)!.cards, rounds);
     }
+  });
+});
+
+describe('Stichelei: Computer rechnet durch', () => {
+  const lone = (hand: Card[], more: Partial<BotTable> = {}): BotTable => {
+    const seats = 3;
+    const known = new Set([...hand, ...(more.trick ?? []).map((p) => p.card)]);
+    return {
+      me: 0, seats, hand, handSizes: [hand.length, hand.length, hand.length], trump: null,
+      bids: [1, 1, 1], tricks: [0, 0, 0], trick: [], voids: [[], [], []], leader: 0,
+      unknown: fullDeck().filter((card) => !known.has(card)),
+      ...more,
+    };
+  };
+
+  test('merkt sich, was gespielt ist: die höchste verbliebene Karte einer Farbe ist ein sicherer Stich', () => {
+    // Sonne 13 und 12 sind schon gefallen – die 11 ist jetzt die höchste. Wer genau einen Stich braucht, spielt sie aus.
+    const gone = ['a13', 'a12'];
+    const hand = ['a11', 'b2'];
+    const base = lone(hand, { bids: [1, 0, 0], handSizes: [2, 2, 2] });
+    const table = { ...base, unknown: base.unknown.filter((card) => !gone.includes(card)) };
+    assert.equal(chooseCard(table), 'a11');
+    // Liegen 13 und 12 noch draußen, ist die 11 keineswegs sicher – dieselbe Hand, andere Rechnung
+    const bidHigh = chooseBid({ ...table, bids: [null, null, null] }, [0, 1, 2]);
+    const bidLow = chooseBid({ ...base, bids: [null, null, null] }, [0, 1, 2]);
+    assert.ok(bidHigh >= bidLow && bidHigh >= 1, `${bidHigh} >= ${bidLow}`);
+  });
+
+  test('hat er seine Stiche, weicht er aus; fehlt ihm einer, nimmt er ihn als Letzter so billig wie möglich', () => {
+    const trick = [{ seat: 1, card: 'a9' }, { seat: 2, card: 'a4' }];
+    assert.equal(chooseCard(lone(['a3', 'a10', 'a12'], { bids: [0, 1, 1], trick, handSizes: [3, 2, 2] })), 'a3');
+    assert.equal(chooseCard(lone(['a3', 'a10', 'a12'], { bids: [1, 1, 1], tricks: [1, 0, 0], trick, handSizes: [3, 2, 2] })), 'a3');
+    assert.equal(chooseCard(lone(['a3', 'a10', 'b2'], { bids: [1, 0, 0], trick, handSizes: [3, 2, 2] })), 'a10');
+  });
+
+  test('hält sich an die Regeln und an die erlaubten Ansagen', () => {
+    const trick = [{ seat: 1, card: 'b9' }];
+    assert.equal(chooseCard(lone(['a13', 'b2'], { trick, handSizes: [2, 1, 2] })), 'b2', 'bedienen ist Pflicht');
+    assert.equal(chooseBid(lone(['a13', 'b13'], { bids: [null, 1, 1] }), [1]), 1);
+    assert.ok([0, 2].includes(chooseBid(lone(['a2', 'b3'], { bids: [null, 1, 0] }), [0, 2])));
+  });
+
+  test('schaut niemandem in die Karten: gleiche eigene Hand, andere Verteilung bei den Menschen → gleiche Ansage', () => {
+    const bids = [['a1', 'a2'], ['c9', 'c10']].map((others) => {
+      const game = new SticheleiGame(first);
+      game.addSeat('dev-a', 'Anna');
+      game.addBot('dev-a');
+      game.addSeat('dev-b', 'Ben');
+      game.setSetting('runden', 5);
+      game.setSetting('sonder', 0);
+      // Runde 1: je eine Karte – Robbi (Platz 2) bekommt immer Sonne 12, Trumpf ist Blatt 5
+      game.stackDeck('a12', others[0], others[1], 'd5');
+      game.start();
+      while (!game.isBotTurn()) assert.equal(game.move('bid', { value: 0 }), null);
+      assert.equal(game.botStep(), null);
+      return game.view(new Set(['dev-a']), 'dev-a').bids[game.seats[1].id];
+    });
+    assert.equal(bids[0], bids[1]);
+  });
+
+  test('trifft seine Ansage in einer ganzen Partie oft – und rechnet auch mit 20 Karten nicht lange', () => {
+    let state = 7;
+    const random = (min: number, max: number) => {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      return min + (state % (max - min));
+    };
+    const game = new SticheleiGame(random);
+    game.addSeat('dev-a', 'Anna');
+    game.addBot('dev-a'); game.addBot('dev-a');
+    game.setSetting('sonder', 1);
+    game.start();
+    const human = game.seats[0].id;
+    let longest = 0;
+    for (let guard = 0; guard < 5000 && game.phase === 'playing'; guard++) {
+      const v = game.view(new Set(['dev-a']), 'dev-a');
+      if (v.stage === 'scored') assert.equal(game.move('next', { seatId: human }), null);
+      else if (game.isBotTurn()) {
+        const t0 = performance.now();
+        assert.equal(game.botStep(), null);
+        longest = Math.max(longest, performance.now() - t0);
+      } else if (v.stage === 'trump') assert.equal(game.move('trump', { suit: 'a' }), null);
+      else if (v.stage === 'bid') assert.equal(game.move('bid', { value: botBid(v.hands[human].cards!, v.trumpSuit, 3) }), null);
+      else assert.equal(game.move('play', { card: botCard(v.hands[human].cards!, v.trick, v.trumpSuit, v.tricks[human] < v.bids[human]!, 3) }), null);
+    }
+    assert.equal(game.phase, 'finished');
+    const v = game.view(new Set(['dev-a']), 'dev-a');
+    assert.equal(v.history.length, 20);
+    const bots = game.seats.filter((s) => s.bot).map((s) => s.id);
+    const hits = v.history.flatMap((r) => bots.map((id) => r.results[id])).filter((r) => r.bid === r.won).length;
+    assert.ok(hits / (20 * bots.length) > 0.45, `${hits} von ${20 * bots.length} Ansagen getroffen`);
+    assert.ok(longest < 400, `längster Zug ${longest.toFixed(0)} ms`);
   });
 });
