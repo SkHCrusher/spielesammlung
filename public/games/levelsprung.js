@@ -41,6 +41,8 @@
   const U = 50;
   const PAD = 8;
   const START_H = 40;
+  /** Höhe eines Levels – niedriger als das Raster, damit zwischen den Reihen Luft bleibt. */
+  const CELL_H = 37;
   const STEP_MS = 130;
   const JUMP_MS = 650;
 
@@ -122,11 +124,22 @@
     for (let level = 1; level <= size; level++) {
       const [x, y] = center(level);
       const cls = level === size ? 'goal' : kind.get(level) ?? ((level + Math.floor((level - 1) / side)) % 2 ? 'a' : 'b');
-      cells += `<g class="ls-cell ${cls}" data-level="${level}"><rect x="${x - U / 2 + 2}" y="${y - U / 2 + 2}" width="${U - 4}" height="${U - 4}" rx="7"/>
-        <text x="${x - U / 2 + 7}" y="${y - U / 2 + 15}">${level}</text>${
-        level === size ? `<path class="ls-crown" transform="translate(${x} ${y + 6})" d="M-13 8h26l3-17-8 7-8-11-8 11-8-7Z"/>`
-        : kind.get(level) === 'shield' ? `<path class="ls-icon" transform="translate(${x + 4} ${y + 5})" d="${SHIELD}"/>`
-        : kind.get(level) === 'extra' ? `<path class="ls-icon" transform="translate(${x + 4} ${y + 5})" d="${BOLT}"/>` : ''}</g>`;
+      // Die Level einer Reihe stoßen aneinander, zwischen den Reihen bleibt Luft – so liest sich das Brett als Weg
+      cells += `<g class="ls-cell ${cls}" data-level="${level}"><rect x="${x - U / 2 + 1.5}" y="${y - CELL_H / 2}" width="${U - 3}" height="${CELL_H}" rx="6"/>
+        <text x="${x - U / 2 + 6}" y="${y - CELL_H / 2 + 12}">${level}</text>${
+        level === size ? `<path class="ls-crown" transform="translate(${x + 3} ${y + 5}) scale(.82)" d="M-13 8h26l3-17-8 7-8-11-8 11-8-7Z"/>`
+        : kind.get(level) === 'shield' ? `<path class="ls-icon" transform="translate(${x + 8} ${y + 3}) scale(.85)" d="${SHIELD}"/>`
+        : kind.get(level) === 'extra' ? `<path class="ls-icon" transform="translate(${x + 8} ${y + 3}) scale(.85)" d="${BOLT}"/>` : ''}</g>`;
+    }
+    // Der Weg: ein Band durch alle Level, an den Reihenenden geht es mit einem Pfeil nach oben; kleine Pfeile zeigen die Laufrichtung
+    let track = `M${center(1).join(' ')}`;
+    for (let level = 2; level <= size; level++) track += `L${center(level).join(' ')}`;
+    let marks = '';
+    for (let level = 1; level < size; level++) {
+      const [x1, y1] = center(level);
+      const [x2, y2] = center(level + 1);
+      if (y1 !== y2) marks += `<g class="ls-turn"><rect x="${x1 - 13}" y="${y2 + CELL_H / 2 - 3}" width="26" height="${U - CELL_H + 6}" rx="5"/><path d="M${x1} ${(y1 + y2) / 2 - 5}l6 9h-12Z"/></g>`;
+      else marks += `<path class="ls-way" d="M${(x1 + x2) / 2 + (x2 > x1 ? 3 : -3)} ${y1 + CELL_H / 2 - 7}l${x2 > x1 ? -7 : 7} -4.5v9Z"/>`;
     }
     const beam = ([from, to], i) => {
       const [x1, y1] = center(from);
@@ -145,7 +158,9 @@
     const startY = PAD + rows * U + 4;
     return `<svg class="ls-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Brett mit ${size} Leveln">
       <rect class="ls-bg" width="${w}" height="${h}" rx="16"/>
+      <path class="ls-track" d="${track}"/>
       <g class="ls-cells">${cells}</g>
+      <g class="ls-marks">${marks}</g>
       <g class="ls-start"><rect x="${PAD + 2}" y="${startY}" width="${w - PAD * 2 - 4}" height="${START_H - 6}" rx="9"/><text x="${PAD + 12}" y="${startY + 22}">START</text></g>
       <g class="ls-jumps">${boosts.map(beam).join('')}${glitches.map(rift).join('')}</g>
       <g class="ls-pieces" id="ls-pieces"></g>

@@ -312,6 +312,8 @@ describe('Klappmodus', () => {
 
   test('normales Handy: kein Klappmodus-Knopf, alles wie gehabt', async () => {
     const page = await phone(devices['iPhone 13']);
+    // auch wenn der Klappmodus woanders (großer Bildschirm desselben Geräts) von Hand eingeschaltet wurde
+    await page.addInitScript(() => localStorage.setItem('fold', 'on'));
     await createRoom(page, 'Anna', 'solo', 'stichelei');
     await startGame(page);
     assert.equal(await page.locator('#fold-toggle').isVisible(), false);
