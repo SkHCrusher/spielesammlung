@@ -305,8 +305,9 @@ input::placeholder { color: #5f6878; }
 :where(.fold-a:not(.fold-own), .fold-b:not(.fold-own)) { display: contents; }
 html.fold {
   --fold-gap: 9px; /* Abstand zum Knick */
-  --fold-a-end: env(viewport-segment-bottom 0 0, 50dvh);
-  --fold-b-start: env(viewport-segment-top 0 1, 50dvh);
+  /* Wo die obere Hälfte endet und die untere beginnt – app.js trägt die gemeldeten Bildschirmteile ein */
+  --fold-a-end: 50dvh;
+  --fold-b-start: 50dvh;
   /* nutzbare Höhe der beiden Hälften */
   --fold-a-h: calc(var(--fold-a-end) - var(--fold-gap) - var(--fold-head, 52px));
   --fold-b-h: calc(100dvh - var(--fold-b-start) - var(--fold-gap));

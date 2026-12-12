@@ -512,6 +512,13 @@ window.Sammlung = (() => {
     button.hidden = !(auto || on || matchMedia(FOLD_ROOMY).matches);
     button.setAttribute('aria-pressed', String(on));
     document.documentElement.style.setProperty('--fold-head', `${Math.ceil(document.querySelector('.topbar').getBoundingClientRect().height)}px`);
+    // Meldet der Browser zwei Bildschirmteile übereinander, gelten deren Ränder – sonst die Mitte
+    const parts = (window.viewport ?? window.visualViewport)?.segments;
+    const split = parts?.length === 2 && parts[1].top >= parts[0].bottom - 1 && parts[1].top > 0;
+    for (const [name, value] of [['--fold-a-end', split ? parts[0].bottom : null], ['--fold-b-start', split ? parts[1].top : null]]) {
+      if (value === null) document.documentElement.style.removeProperty(name);
+      else document.documentElement.style.setProperty(name, `${Math.round(value)}px`);
+    }
     // Unten ist Platz: Karten, Würfel und Knöpfe werden größer, je mehr die Hälfte hergibt
     const scale = Math.max(1, Math.min(1.6, window.innerWidth / 520, (window.innerHeight / 2) / 370));
     document.documentElement.style.setProperty('--fold-scale', scale.toFixed(3));
