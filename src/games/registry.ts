@@ -3,6 +3,7 @@
 // Einladungslinks und Wiederverbinden kommen automatisch aus dem gemeinsamen Kern.
 
 import type { Random, TableGame } from './table.js';
+import { FlunkerbecherGame } from './flunkerbecher/game.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
@@ -113,6 +114,16 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: ['solo', 'online'],
     soloBots: 2,
     create: (random) => new StoerfallGame(random),
+  },
+  flunkerbecher: {
+    id: 'flunkerbecher',
+    title: 'Flunkerbecher',
+    tagline: 'Alle würfeln verdeckt und überbieten sich mit Ansagen – bis jemand anzweifelt. Wer falsch liegt, gibt einen Würfel ab. Der letzte Becher gewinnt.',
+    players: { min: 2, max: 6 },
+    duration: '5–15 Min.',
+    modes: ['solo', 'online'],
+    soloBots: 2,
+    create: (random) => new FlunkerbecherGame(random),
   },
 };
 

@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { randomInt } from 'node:crypto';
+import { describe, test } from 'node:test';
+import { FlunkerbecherGame, matching, outbids } from '../src/games/flunkerbecher/game.js';
+
+const ALL = new Set(['dev-a', 'dev-b', 'dev-c']);
+
+/** Anna, Ben, Carla an je einem Gerät; Würfel wie angegeben. */
+function table(dice: number[][], settings: Record<string, number> = {}, names = ['Anna', 'Ben', 'Carla']) {
+  const game = new FlunkerbecherGame(() => 2);
+  names.forEach((name, i) => game.addSeat(`dev-${'abc'[i]}`, name));
+  for (const [id, value] of Object.entries(settings)) assert.equal(game.setSetting(id, value), null);
+  assert.equal(game.start(), null);
+  game.setDice(dice);
+  return { game, ids: game.seats.map((s) => s.id) };
+}
+const view = (game: FlunkerbecherGame, device = 'dev-a') => game.view(ALL, device);
+const bid = (game: FlunkerbecherGame, count: number, face: number) => game.move('bid', { count, face });
+const DICE = [[1, 2, 2, 5, 6], [2, 3, 3, 4, 6], [1, 1, 4, 5, 5]];
+
+describe('Flunkerbecher: Ansagen', () => {
+  test('alle würfeln verdeckt: jedes Gerät bekommt nur die eigenen Würfel', () => {
+    const { game, ids: [a, b, c] } = table(DICE);
+    const mine = view(game);
+    assert.deepEqual(mine.dice, { [a]: [1, 2, 2, 5, 6] });
+    assert.deepEqual(view(game, 'dev-b').dice, { [b]: [2, 3, 3, 4, 6] });
+    assert.deepEqual(mine.counts, { [a]: 5, [b]: 5, [c]: 5 });
+    assert.deepEqual([mine.round, mine.jokers, mine.reveal, mine.bids], [1, true, null, []]);
+    assert.deepEqual(mine.lowest, { 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 });
+  });
+
+  test('überbieten: mehr Würfel – oder gleich viele mit höherer Augenzahl', () => {
+    assert.ok(outbids({ count: 2, face: 3 }, null));
+    assert.ok(outbids({ count: 3, face: 2 }, { count: 2, face: 6 }));
+    assert.ok(outbids({ count: 2, face: 4 }, { count: 2, face: 3 }));
+    assert.ok(!outbids({ count: 2, face: 3 }, { count: 2, face: 3 }));
+    assert.ok(!outbids({ count: 2, face: 2 }, { count: 2, face: 3 }));
+    const { game, ids: [a, b] } = table(DICE);
+    assert.match(game.move('doubt', {}) ?? '', /noch keine Ansage/);
+    assert.match(bid(game, 2, 1) ?? '', /Joker/);
+    assert.match(bid(game, 0, 3) ?? '', /wie viele/);
+    assert.match(bid(game, 16, 3) ?? '', /nur 15 Würfel/);
+    assert.equal(bid(game, 3, 4), null);
+    assert.deepEqual(view(game).bids, [{ seatId: a, count: 3, face: 4 }]);
+    assert.equal(view(game).currentSeatId, b);
+    assert.deepEqual(view(game).lowest, { 2: 4, 3: 4, 4: 4, 5: 3, 6: 3 });
+    assert.match(bid(game, 3, 3) ?? '', /überbieten/);
+    assert.equal(bid(game, 3, 5), null);
+  });
+
+  test('ohne Joker zählt die Eins als normale Augenzahl und darf angesagt werden', () => {
+    assert.equal(matching([1, 1, 4, 5, 5], 5, true), 4);
+    assert.equal(matching([1, 1, 4, 5, 5], 5, false), 2);
+    const { game } = table(DICE, { joker: 0 });
+    assert.equal(view(game).jokers, false);
+    assert.equal(bid(game, 2, 1), null);
+    assert.deepEqual(view(game).lowest, { 1: 3, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 });
+  });
+});
+
+describe('Flunkerbecher: Anzweifeln', () => {
+  test('Ansage stimmt (Joker zählen mit): Wer zweifelt, gibt einen Würfel ab und beginnt die nächste Runde', () => {
+    const { game, ids: [a, b, c] } = table(DICE);
+    // Fünfen am Tisch: Anna 5 + Joker, Carla 5, 5 + zwei Joker = 6
+    assert.equal(bid(game, 6, 5), null);
+    assert.equal(game.move('doubt', {}), null);
+    const v = view(game, 'dev-c');
+    assert.deepEqual(v.reveal, {
+      seq: 1, dice: { [a]: [1, 2, 2, 5, 6], [b]: [2, 3, 3, 4, 6], [c]: [1, 1, 4, 5, 5] },
+      bid: { seatId: a, count: 6, face: 5 }, challengerId: b, actual: 6, loserId: b, out: false,
+    });
+    assert.deepEqual(v.counts, { [a]: 5, [b]: 4, [c]: 5 });
+    assert.deepEqual([v.round, v.currentSeatId, v.bids.length], [2, b, 0]);
+    assert.deepEqual(Object.keys(v.dice), [c], 'die neuen Würfel sind wieder verdeckt');
+  });
+
+  test('Ansage zu hoch: Wer angesagt hat, gibt einen Würfel ab', () => {
+    const { game, ids: [a, b] } = table(DICE);
+    bid(game, 7, 5);
+    game.move('doubt', {});
+    const v = view(game);
+    assert.deepEqual([v.reveal?.actual, v.reveal?.loserId, v.counts[a], v.counts[b], v.currentSeatId], [6, a, 4, 5, a]);
+  });
+
+  test('letzter Würfel weg: ausgeschieden, die nächste Person beginnt – der letzte Becher gewinnt', () => {
+    const { game, ids: [a, b, c] } = table([[3], [4], [5, 5]], { wuerfel: 3 });
+    assert.equal(view(game).counts[c], 2);
+    bid(game, 2, 6);
+    game.move('doubt', {});
+    let v = view(game);
+    assert.deepEqual([v.reveal?.loserId, v.reveal?.out, v.out, v.counts[a], v.currentSeatId, v.phase], [a, true, [a], 0, b, 'playing']);
+    assert.deepEqual(v.dice, { [a]: [] });
+    game.setDice([[], [4], [5, 5]]);
+    assert.equal(bid(game, 1, 4), null);
+    assert.equal(view(game).currentSeatId, c, 'Anna wird übersprungen');
+    assert.equal(bid(game, 3, 5), null);
+    assert.equal(view(game).currentSeatId, b);
+    assert.equal(game.move('doubt', {}), null);
+    assert.equal(view(game).counts[c], 1);
+    game.setDice([[], [4], [5]]);
+    assert.equal(bid(game, 2, 5), null);
+    assert.equal(game.move('doubt', {}), null);
+    v = view(game);
+    assert.equal(v.phase, 'finished');
+    assert.deepEqual(v.ranking, [{ seatId: b, total: 1 }, { seatId: c, total: 0 }, { seatId: a, total: 0 }]);
+    assert.deepEqual(Object.keys(v.dice).length, 3, 'am Ende liegt alles offen');
+  });
+
+  test('vorzeitig beenden: es zählt, wer die meisten Würfel hat', () => {
+    const { game, ids: [a, b, c] } = table(DICE);
+    bid(game, 7, 5);
+    game.move('doubt', {});
+    assert.equal(game.end(), null);
+    assert.deepEqual(view(game).ranking.map((r) => r.total), [5, 5, 4]);
+    assert.equal(view(game).ranking[2].seatId, a);
+    assert.ok([b, c].includes(view(game).ranking[0].seatId));
+  });
+});
+
+describe('Flunkerbecher: Computer', () => {
+  test('sagt nur Erlaubtes an, zweifelt irgendwann an – die Partie endet mit einem Becher', () => {
+    for (let run = 0; run < 40; run++) {
+      const game = new FlunkerbecherGame(randomInt);
+      game.addSeat('dev-a', 'Anna');
+      game.addBot('dev-a');
+      game.addBot('dev-a');
+      if (run % 2) game.setSetting('joker', 0);
+      assert.equal(game.start(), null);
+      let steps = 0;
+      while (game.phase === 'playing' && steps++ < 3000) {
+        if (game.isBotTurn()) { assert.equal(game.botStep(), null); continue; }
+        // Anna überbietet zweimal mit der kleinsten Ansage, dann zweifelt sie an
+        const v = game.view(ALL, 'dev-a');
+        const [face, count] = Object.entries(v.lowest)[0] ?? [];
+        if (v.bids.length >= 2 || face === undefined) assert.equal(game.move('doubt', {}), null);
+        else assert.equal(game.move('bid', { count, face: Number(face) }), null);
+      }
+      const end = game.view(ALL, 'dev-a');
+      assert.equal(end.phase, 'finished', 'die Partie endet');
+      assert.ok(end.ranking[0].total >= 1);
+    }
+  });
+
+  test('zweifelt eine unmögliche Ansage an und überbietet eine harmlose', () => {
+    const game = new FlunkerbecherGame(() => 0);
+    game.addSeat('dev-a', 'Anna');
+    game.addBot('dev-a');
+    assert.equal(game.start(), null);
+    game.setDice([[2, 2, 3, 3, 4], [6, 6, 6, 5, 4]]);
+    assert.equal(game.move('bid', { count: 9, face: 2 }), null);
+    assert.equal(game.botStep(), null);
+    assert.equal(game.view(ALL, 'dev-a').reveal?.loserId, game.seats[0].id);
+    game.setDice([[2, 2, 3, 3], [6, 6, 6, 5, 4]]);
+    assert.equal(game.move('bid', { count: 1, face: 2 }), null);
+    assert.equal(game.botStep(), null);
+    const v = game.view(ALL, 'dev-a');
+    assert.equal(v.bids.length, 2);
+    assert.equal(v.bids[1].face, 6);
+  });
+});

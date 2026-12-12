@@ -13,7 +13,19 @@ import { addSeat, createRoom, env, phone, roll, startGame } from './setup.js';
 const shotDir = process.env.E2E_SCREENSHOTS;
 if (shotDir) mkdirSync(shotDir, { recursive: true });
 async function shot(page: Page, device: string, step: string, fullPage = false) {
-  if (shotDir) await page.screenshot({ path: join(shotDir, `${device.replace(/\W+/g, '-')}-${step}.png`), fullPage });
+  if (!shotDir) return;
+  const path = join(shotDir, `${device.replace(/\W+/g, '-')}-${step}.png`);
+  // Die Bildschirmfotos sind nur Beigabe: Der Browser verweigert sie in der CI gelegentlich („Unable to capture
+  // screenshot“). Dann einmal neu versuchen – und wenn es wieder nicht klappt, den Test deshalb nicht scheitern lassen.
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.screenshot({ path, fullPage });
+      return;
+    } catch (error) {
+      if (attempt === 2) console.warn(`Bildschirmfoto ${path} nicht möglich: ${(error as Error).message.split('\n')[0]}`);
+      else await page.waitForTimeout(300);
+    }
+  }
 }
 
 async function noHorizontalOverflow(page: Page, where: string) {

@@ -1,0 +1,254 @@
+// „Flunkerbecher“: Bluff-Würfelspiel. Alle würfeln verdeckt unter ihrem Becher und sehen nur die eigenen
+// Würfel. Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen – jede
+// Ansage muss die vorige überbieten. Wer nicht mehr glaubt, was angesagt wurde, zweifelt an: Dann decken
+// alle auf, und wer falsch lag, gibt einen Würfel ab. Wer keinen mehr hat, scheidet aus; der letzte Becher
+// gewinnt. Regeln, Würfel und Computer laufen hier auf dem Server; jedes Gerät bekommt nur die eigenen Würfel.
+
+import { TableGame, type ActionResult, type Random } from '../table.js';
+
+export interface Bid {
+  seatId: string;
+  /** So viele Würfel am ganzen Tisch … */
+  count: number;
+  /** … zeigen mindestens diese Augenzahl. */
+  face: number;
+}
+
+/** Aufgedeckt nach dem Anzweifeln: alle Würfel der Runde und wer einen abgibt. */
+export interface Reveal {
+  seq: number;
+  dice: Record<string, number[]>;
+  bid: Bid;
+  challengerId: string;
+  /** So viele Würfel passten tatsächlich (Joker mitgezählt). */
+  actual: number;
+  loserId: string;
+  /** Ist die Person damit ausgeschieden? */
+  out: boolean;
+}
+
+export interface FlunkerView {
+  match: number;
+  round: number;
+  /** Zählen Einsen als Joker für jede Augenzahl? */
+  jokers: boolean;
+  /** Wie viele Würfel jeder Platz noch hat. */
+  counts: Record<string, number>;
+  /** Eigene Würfel je eigenem Platz (am Ende: alle). */
+  dice: Record<string, number[]>;
+  /** Die Ansagen dieser Runde – die letzte gilt. */
+  bids: Bid[];
+  /** Die kleinste erlaubte Ansage je Augenzahl (Augenzahl → Anzahl); leer, wenn nichts mehr geht. */
+  lowest: Record<number, number>;
+  /** Das letzte Aufdecken – bleibt stehen, bis wieder angezweifelt wird. */
+  reveal: Reveal | null;
+  /** In der Reihenfolge des Ausscheidens. */
+  out: string[];
+  ranking: { seatId: string; total: number }[];
+}
+
+/** Überbietet `next` die Ansage `prev`? Mehr Würfel – oder gleich viele mit höherer Augenzahl. */
+export const outbids = (next: Pick<Bid, 'count' | 'face'>, prev: Pick<Bid, 'count' | 'face'> | null): boolean =>
+  !prev || next.count > prev.count || (next.count === prev.count && next.face > prev.face);
+
+/** Wie viele dieser Würfel zählen für die Augenzahl (Einsen als Joker, wenn eingestellt)? */
+export const matching = (dice: readonly number[], face: number, jokers: boolean): number =>
+  dice.filter((d) => d === face || (jokers && d === 1)).length;
+
+export class FlunkerbecherGame extends TableGame<FlunkerView> {
+  override readonly privateViews = true;
+  private match = 0;
+  private round = 0;
+  private jokers = true;
+  private dice: Record<string, number[]> = {};
+  private bids: Bid[] = [];
+  private reveal: Reveal | null = null;
+  private out: string[] = [];
+  private seq = 0;
+  /** Gerade wurde aufgedeckt: Der Computer lässt den Tisch erst schauen. */
+  private fresh = false;
+
+  constructor(random?: Random) {
+    super({ minSeats: 2, maxSeats: 6 }, random, [
+      {
+        id: 'wuerfel',
+        label: 'Würfel',
+        options: [
+          { value: 3, label: '3' },
+          { value: 5, label: '5' },
+        ],
+        default: 5,
+      },
+      {
+        id: 'joker',
+        label: 'Einsen',
+        options: [
+          { value: 1, label: 'Joker' },
+          { value: 0, label: 'Normal' },
+        ],
+        default: 1,
+      },
+    ]);
+  }
+
+  protected onStart(): void {
+    this.match++;
+    this.round = 0;
+    this.seq = 0;
+    this.jokers = this.settings.joker === 1;
+    this.out = [];
+    this.reveal = null;
+    this.dice = Object.fromEntries(this.seats.map((seat) => [seat.id, Array<number>(this.settings.wuerfel).fill(0)]));
+    this.deal();
+  }
+
+  protected onRestart(): void {
+    this.dice = {};
+    this.bids = [];
+    this.reveal = null;
+    this.out = [];
+    this.fresh = false;
+  }
+
+  /** Neue Runde: Alle, die noch dabei sind, würfeln verdeckt. */
+  private deal(): void {
+    this.round++;
+    this.bids = [];
+    for (const seat of this.seats) {
+      this.dice[seat.id] = this.dice[seat.id].map(() => this.random(1, 7)).sort((a, b) => a - b);
+    }
+  }
+
+  /** Tests: Würfel festlegen (in Sitzreihenfolge). */
+  setDice(dice: number[][]): void {
+    this.seats.forEach((seat, i) => { if (dice[i]) this.dice[seat.id] = [...dice[i]].sort((a, b) => a - b); });
+  }
+
+  private total(): number {
+    return Object.values(this.dice).reduce((sum, d) => sum + d.length, 0);
+  }
+
+  private faces(): number[] {
+    return this.jokers ? [2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6];
+  }
+
+  /** Kleinste erlaubte Ansage je Augenzahl – mehr Würfel, als am Tisch liegen, kann niemand ansagen. */
+  private lowest(): Record<number, number> {
+    const last = this.bids.at(-1) ?? null;
+    const total = this.total();
+    const entries = this.faces().flatMap((face) => {
+      const count = !last ? 1 : face > last.face ? last.count : last.count + 1;
+      return count <= total ? [[face, count] as const] : [];
+    });
+    return Object.fromEntries(entries);
+  }
+
+  move(type: unknown, payload: Record<string, unknown>): ActionResult {
+    if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
+    this.fresh = false;
+    if (type === 'bid') return this.bid(payload.count, payload.face);
+    if (type === 'doubt') return this.doubt();
+    return 'Unbekannter Spielzug.';
+  }
+
+  private bid(count: unknown, face: unknown): ActionResult {
+    if (typeof face !== 'number' || !this.faces().includes(face)) return this.jokers ? 'Einsen sind Joker – sag eine Augenzahl von 2 bis 6 an.' : 'Sag eine Augenzahl von 1 bis 6 an.';
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return 'Sag an, wie viele Würfel es mindestens sind.';
+    if (count > this.total()) return `Am Tisch liegen nur ${this.total()} Würfel.`;
+    if (!outbids({ count, face }, this.bids.at(-1) ?? null)) return 'Du musst überbieten: mehr Würfel – oder gleich viele mit höherer Augenzahl.';
+    this.bids.push({ seatId: this.seats[this.current].id, count, face });
+    this.advance();
+    return null;
+  }
+
+  /** Anzweifeln: Alle decken auf. Stimmt die Ansage, verliert die zweifelnde Person einen Würfel – sonst die, die angesagt hat. */
+  private doubt(): ActionResult {
+    const bid = this.bids.at(-1);
+    if (!bid) return 'Es gibt noch keine Ansage, die du anzweifeln könntest.';
+    const challenger = this.seats[this.current];
+    const actual = Object.values(this.dice).reduce((sum, d) => sum + matching(d, bid.face, this.jokers), 0);
+    const loserId = actual >= bid.count ? challenger.id : bid.seatId;
+    const shown = Object.fromEntries(Object.entries(this.dice).map(([id, d]) => [id, [...d]]));
+    this.dice[loserId].pop();
+    const gone = this.dice[loserId].length === 0;
+    if (gone) this.out.push(loserId);
+    this.reveal = { seq: ++this.seq, dice: shown, bid, challengerId: challenger.id, actual, loserId, out: gone };
+    this.fresh = true;
+    const left = this.seats.filter((seat) => this.dice[seat.id].length > 0);
+    // Der letzte Becher gewinnt – ist kein Mensch mehr dabei, ist die Partie auch vorbei
+    if (left.length <= 1 || !left.some((seat) => !seat.bot)) {
+      this.phase = 'finished';
+      return null;
+    }
+    // Wer den Würfel abgibt, beginnt die nächste Runde (ist die Person raus: die nächste am Tisch)
+    this.current = this.seats.findIndex((seat) => seat.id === loserId);
+    if (gone) this.advance();
+    this.deal();
+    return null;
+  }
+
+  private advance(): void {
+    do this.nextTurn(); while (this.dice[this.seats[this.current].id].length === 0);
+  }
+
+  /** Vorzeitig beenden: Es zählt, wer noch die meisten Würfel hat. */
+  protected override onEnd(): ActionResult {
+    this.phase = 'finished';
+    return null;
+  }
+
+  /**
+   * Der Computer rechnet: eigene passende Würfel plus der Anteil, der bei den anderen zu erwarten ist.
+   * Liegt die Ansage deutlich darüber, zweifelt er an – sonst überbietet er mit dem, was er am besten stützen kann.
+   */
+  botStep(): ActionResult {
+    const seat = this.currentSeat();
+    if (!seat?.bot) return 'Der Computer ist nicht dran.';
+    this.fresh = false;
+    const own = this.dice[seat.id];
+    const others = this.total() - own.length;
+    const chance = this.jokers ? 1 / 3 : 1 / 6;
+    const expected = (face: number) => matching(own, face, this.jokers) + others * chance;
+    const last = this.bids.at(-1) ?? null;
+    const lowest = this.lowest();
+    // Beste Überbietung: die Augenzahl, bei der die kleinste erlaubte Ansage am wenigsten über der Erwartung liegt
+    const options = Object.entries(lowest).map(([face, count]) => ({ face: Number(face), count, gap: count - expected(Number(face)) }));
+    options.sort((a, b) => a.gap - b.gap || b.face - a.face);
+    const best = options[0];
+    const nerve = this.random(0, 2) * 0.5;
+    if (last && (!best || last.count - expected(last.face) > 0.9 + nerve || (best.gap > 1.2 + nerve && last.count - expected(last.face) > 0))) return this.doubt();
+    if (!best) return this.doubt();
+    // Ohne Vorgabe darf es gleich etwas mehr sein: so viel, wie er selbst erwartet
+    const count = last ? best.count : Math.max(1, Math.min(this.total(), Math.floor(expected(best.face))));
+    return this.bid(count, best.face);
+  }
+
+  /** Nach dem Aufdecken schauen erst alle auf die Würfel. */
+  override botPauseMs(): number {
+    return this.fresh ? 5200 : 1100;
+  }
+
+  protected gameView(_connected: ReadonlySet<string>, viewerId?: string): FlunkerView {
+    const over = this.phase === 'finished';
+    const mine = this.seats.filter((seat) => !seat.bot && seat.ownerId === viewerId).map((seat) => seat.id);
+    const left = (id: string) => this.dice[id]?.length ?? 0;
+    return {
+      match: this.match,
+      round: this.round,
+      jokers: this.phase === 'setup' ? this.settings.joker === 1 : this.jokers,
+      counts: Object.fromEntries(this.seats.map((seat) => [seat.id, left(seat.id)])),
+      dice: Object.fromEntries(this.seats.filter((seat) => over || mine.includes(seat.id)).map((seat) => [seat.id, [...(this.dice[seat.id] ?? [])]])),
+      bids: this.phase === 'playing' ? [...this.bids] : [],
+      lowest: this.phase === 'playing' ? this.lowest() : {},
+      reveal: this.reveal,
+      out: [...this.out],
+      // Wer länger dabei war, steht weiter oben; unter den Verbliebenen zählen die Würfel
+      ranking: over
+        ? this.seats
+          .map((seat) => ({ seatId: seat.id, total: left(seat.id), gone: this.out.indexOf(seat.id) }))
+          .sort((a, b) => b.total - a.total || b.gone - a.gone)
+          .map(({ seatId, total }) => ({ seatId, total }))
+        : [],
+    };
+  }
+}

@@ -71,7 +71,7 @@ describe('Levelsprung im Browser', () => {
     const page = await phone();
     await duo(page);
     await arrange(page, { boosts: [[3, 22]], glitches: [[14, 4]] }, [[0], [10]]);
-    await page.locator('.ls-boost').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.ls-boost').length === 1);
     assert.equal(await page.locator('.ls-boost').count(), 1);
     assert.equal(await page.locator('.ls-glitch').count(), 1);
     assert.deepEqual([await levelOf(page, 0), await levelOf(page, 1)], ['0', '10']);
