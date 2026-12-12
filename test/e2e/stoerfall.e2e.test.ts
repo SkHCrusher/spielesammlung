@@ -18,7 +18,7 @@ async function join(page: Page, code: string, name: string) {
   await page.locator('#seat-list .seat', { hasText: name }).waitFor();
 }
 
-/** Online-Partie mit festgelegten Karten und Figuren (Felder je Crew-Figur). Lösung: Sturm · Brücke · Magnet. */
+/** Online-Partie mit festgelegten Karten und Figuren (Felder je Crew-Figur). Lösung: Kapitänin · Brücke · Magnet. */
 async function table(names: string[], hands: string[][], figures: number[]) {
   const pages: Awaited<ReturnType<typeof phone>>[] = [];
   for (const [i, name] of names.entries()) {
@@ -78,7 +78,7 @@ describe('Störfall im Browser', () => {
     // Zu dritt: sechs Karten für alle – die eigenen stehen schon im Notizblock
     assert.equal(await page.locator('.sf-note').count(), 21);
     assert.equal(await page.locator('.sf-note.own').count(), 6);
-    assert.match(await page.locator('.sf-player').first().textContent() ?? '', /Sturm · 6 Karten/);
+    assert.match(await page.locator('.sf-player').first().textContent() ?? '', /Kapitänin · 6 Karten/);
     // Mit einer 3 geht es in die Brücke oder genau drei Felder weit
     dice.push(1, 2);
     await page.click('#sf-roll');
@@ -89,9 +89,9 @@ describe('Störfall im Browser', () => {
     await page.locator('#sf-go').waitFor();
     assert.match(await panel(page).textContent() ?? '', /in: Brücke/);
     assert.ok(await page.locator('#sf-go').isDisabled());
-    // Falk (Figur des ersten Computers) wird in die Brücke geholt
+    // Ingenieur (Figur des ersten Computers) wird in die Brücke geholt
     await suspect(page, 1, 1);
-    await page.locator('#sf-log li', { hasText: 'Du verdächtigst: Falk · Brücke · Kabelschere' }).waitFor();
+    await page.locator('#sf-log li', { hasText: 'Du verdächtigst: Ingenieur · Brücke · Kabelschere' }).waitFor();
     assert.equal(await page.locator('.sf-module[data-module="0"] .sf-token').count(), 2);
     await page.locator('#sf-pass', { hasText: 'Zug beenden' }).waitFor();
     await page.click('#open-rules');
@@ -108,7 +108,7 @@ describe('Störfall im Browser', () => {
     assert.deepEqual(hands, [['m3', 't3', 'w3']]);
     assert.match(await panel(ben).textContent() ?? '', /Anna ist dran/);
 
-    // Anna kriecht durch den Schacht in die Kombüse und verdächtigt Linde (Cleos Figur) mit dem Kühlmittel
+    // Anna kriecht durch den Schacht in die Kombüse und verdächtigt Ärztin (Cleos Figur) mit dem Kühlmittel
     await anna.click('#sf-shaft');
     await anna.locator('#sf-go').waitFor();
     await suspect(anna, 2, 2);
@@ -126,7 +126,7 @@ describe('Störfall im Browser', () => {
     // Annas Notizblock trägt die Karte ein, Bens nicht
     assert.match(await anna.locator('.sf-note.known[data-note="t2"]').textContent() ?? '', /Cleo/);
     assert.equal(await ben.locator('.sf-note.known[data-note="t2"]').count(), 0);
-    // Anna und Linde stehen jetzt in der Kombüse
+    // Anna und Ärztin stehen jetzt in der Kombüse
     assert.deepEqual(await ben.$$eval('.sf-module[data-module="4"] .sf-token', (els) => els.map((el) => (el as HTMLElement).dataset.crew)), ['0', '2']);
     await anna.click('#sf-pass');
 
@@ -144,7 +144,7 @@ describe('Störfall im Browser', () => {
     await cleo.click('#sf-stay');
     assert.match(await panel(cleo).textContent() ?? '', /in: Kombüse/);
     await suspect(cleo, 1, 4);
-    await newest(cleo).filter({ hasText: 'Du verdächtigst: Falk · Kombüse · Laserbrenner' }).waitFor();
+    await newest(cleo).filter({ hasText: 'Du verdächtigst: Ingenieur · Kombüse · Laserbrenner' }).waitFor();
     assert.deepEqual([...anna.errors, ...ben.errors, ...cleo.errors], []);
   });
 
@@ -181,7 +181,7 @@ describe('Störfall im Browser', () => {
     const [anna, ben, cleo] = await table(['Anna', 'Ben', 'Cleo'], HANDS, []);
     // Bei der Anklage sind alle Module wählbar, und es wird nachgefragt
     await accuse(anna, 1, 5, 0);
-    await newest(ben).filter({ hasText: 'Anna klagt an: Falk · Frachtraum · Magnet – falsch.' }).waitFor();
+    await newest(ben).filter({ hasText: 'Anna klagt an: Ingenieur · Frachtraum · Magnet – falsch.' }).waitFor();
     await anna.locator('.sf-player.out', { hasText: 'Anna' }).waitFor();
     assert.match(await panel(anna).textContent() ?? '', /Du bist ausgeschieden/);
     assert.equal(await anna.locator('#sf-roll').count(), 0);
@@ -194,7 +194,7 @@ describe('Störfall im Browser', () => {
     }
     assert.match(await ben.locator('#podium li').first().textContent() ?? '', /Fall gelöst/);
     assert.match(await ben.locator('#podium').textContent() ?? '', /falsch angeklagt/);
-    assert.match(await cleo.locator('.sf-solution').textContent() ?? '', /Sturm.*Brücke.*Magnet/s);
+    assert.match(await cleo.locator('.sf-solution').textContent() ?? '', /Kapitänin.*Brücke.*Magnet/s);
     assert.equal(await cleo.locator('.sf-module.crime[data-module="0"]').count(), 1);
     assert.equal(await cleo.locator('.sf-note.solution').count(), 3);
     assert.deepEqual([...anna.errors, ...ben.errors, ...cleo.errors], []);

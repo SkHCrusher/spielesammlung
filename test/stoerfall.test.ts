@@ -22,7 +22,7 @@ const HANDS = [[who(1)], [who(2)], [who(3)]];
 describe('Störfall: Karten und Plan', () => {
   test('21 Karten: drei bilden die Lösung, alle anderen werden reihum verteilt', () => {
     assert.equal(ALL_CARDS.length, 21);
-    assert.equal(cardName('w0'), 'Kapitänin Sturm');
+    assert.equal(cardName('w0'), 'Kapitänin');
     assert.equal(cardName('m8'), 'Lazarett');
     assert.equal(cardName('t5'), 'Kaugummi');
     for (const seats of [2, 3, 4, 5, 6]) {
@@ -62,7 +62,7 @@ describe('Störfall: Ziehen', () => {
     assert.equal(game.move('roll', {}), null);
     let v = view(game);
     assert.deepEqual([v.stage, v.dice], ['move', [1, 2]]);
-    // Sturm steht auf Ringfeld 1: mit 3 in die Brücke (2 Schritte) oder genau 3 Felder weit
+    // Kapitänin steht auf Ringfeld 1: mit 3 in die Brücke (2 Schritte) oder genau 3 Felder weit
     assert.deepEqual(v.targets, [0, ring(30), ring(4), 41].sort((x, y) => x - y));
     assert.match(game.move('roll', {}) ?? '', /schon gewürfelt/);
     assert.match(game.move('go', { node: ring(3) }) ?? '', /nicht/);
@@ -102,7 +102,7 @@ describe('Störfall: Ziehen', () => {
     game.move('roll', {});
     assert.ok(!view(game).targets.includes(1), 'nicht ins selbe Modul zurück');
     assert.equal(game.move('go', { node: 2 }), null);
-    // Anna verdächtigt Falk (Bens Figur): Die Figur kommt ins Labor
+    // Anna verdächtigt Ingenieur (Bens Figur): Die Figur kommt ins Labor
     assert.equal(suspect(game, 1, 4), null);
     assert.equal(view(game).figures[1], 2);
     assert.equal(game.move('pass', {}), null);
@@ -117,11 +117,11 @@ describe('Störfall: Verdacht', () => {
   test('die nächste Person mit passender Karte zeigt sie – nur die beiden Beteiligten sehen, welche', () => {
     const { game, ids: [a, b, c] } = table([[who(1)], [tool(2)], [who(3), mod(4)]], [0]);
     game.move('shaft', {});
-    // Anna verdächtigt in der Kombüse Winter (5) mit dem Störsender (3): Ben hat nichts, Carla zeigt die Kombüse
+    // Anna verdächtigt in der Kombüse Forscher (5) mit dem Störsender (3): Ben hat nichts, Carla zeigt die Kombüse
     assert.equal(suspect(game, 5, 3), null);
     const mine = view(game);
     assert.deepEqual(mine.log.at(-1), { seq: 1, kind: 'suspect', seatId: a, triple: { who: 5, module: 4, tool: 3 }, shownBy: c, card: 'm4' });
-    assert.equal(mine.figures[5], 4, 'Winter wurde in die Kombüse geholt');
+    assert.equal(mine.figures[5], 4, 'Forscher wurde in die Kombüse geholt');
     assert.equal(mine.notes[a].m4, c, 'steht in Annas Notizen');
     assert.equal(view(game, 'dev-b').log.at(-1)?.card, undefined, 'Ben sieht nur, dass gezeigt wurde');
     assert.equal(view(game, 'dev-c').log.at(-1)?.card, 'm4');
