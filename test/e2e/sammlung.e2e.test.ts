@@ -122,7 +122,7 @@ describe('Jemand ist nicht da', () => {
     assert.equal(await ben.textContent('#away-title'), 'Anna ist gerade nicht da');
     assert.match(await ben.textContent('#away-text') ?? '', /sobald Anna zurück ist/);
     assert.equal(await ben.locator('#roll').isDisabled(), true, 'Ben würfelt nicht für Anna');
-    const box = (await ben.locator('.away-card').boundingBox())!;
+    const box = (await ben.locator('#away-veil .away-card').boundingBox())!;
     assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0, JSON.stringify(box));
     // Die Kopfzeile bleibt erreichbar (Regeln, Verlassen)
     await ben.click('#open-rules');
