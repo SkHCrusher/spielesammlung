@@ -1,5 +1,5 @@
 /* global Sammlung */
-// Spielmodul „Störfall“: zeigt den Stationsplan (Ringflur, acht Module außen, Krankenstation in der Mitte),
+// Spielmodul „Störfall“: zeigt den Stationsplan (Ringflur, acht Module außen, Lazarett in der Mitte),
 // die Crew-Figuren, den Verlauf der Verdächtigungen und den eigenen Notizblock – und schickt Würfeln, Ziehen,
 // Verdacht, gezeigte Karte und Anklage an den Server. Regeln, Karten und Computer laufen dort; dieses Gerät
 // bekommt nur die eigenen Karten.
@@ -38,10 +38,10 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const CREW = [['Vega', 'Pilotin', '🧭'], ['Bolt', 'Mechaniker', '⚙️'], ['Lumen', 'Ärztin', '💊'], ['Echo', 'Funker', '📡'], ['Zimt', 'Köchin', '🍳'], ['Quark', 'Forscher', '🔬']];
+  const CREW = [['Sturm', 'Kapitänin', '🧭'], ['Falk', 'Ingenieur', '⚙️'], ['Linde', 'Ärztin', '💊'], ['Brandt', 'Funker', '📡'], ['Rosen', 'Köchin', '🍳'], ['Winter', 'Forscher', '🔬']];
   const CREW_COLORS = ['#ff6b5e', '#ffb341', '#7fdc9a', '#5bc4f0', '#c58bff', '#ff8fc7'];
   const TOOLS = [['Magnet', '🧲'], ['Kabelschere', '✂️'], ['Kühlmittel', '🧊'], ['Störsender', '📻'], ['Laserbrenner', '🔥'], ['Kaugummi', '🍬']];
-  const MODULES = [['Brücke', '🎛️'], ['Reaktor', '⚛️'], ['Labor', '🧪'], ['Gewächshaus', '🌱'], ['Kombüse', '🍲'], ['Frachtraum', '📦'], ['Sternwarte', '🔭'], ['Schleuse', '🚪'], ['Krankenstation', '🩺']];
+  const MODULES = [['Brücke', '🎛️'], ['Reaktor', '⚛️'], ['Labor', '🧪'], ['Gewächshaus', '🌱'], ['Kombüse', '🍲'], ['Frachtraum', '📦'], ['Sternwarte', '🔭'], ['Schleuse', '🚪'], ['Lazarett', '🩺']];
   const SHAFTS = { 0: 4, 4: 0, 2: 6, 6: 2 };
   const KINDS = [['w', 'Wer?', CREW.map(([name, , icon]) => [name, icon])], ['m', 'Wo?', MODULES], ['t', 'Womit?', TOOLS]];
   const label = (card) => (card[0] === 'w' ? CREW[card.slice(1)][0] : card[0] === 'm' ? MODULES[card.slice(1)][0] : TOOLS[card.slice(1)][0]);
