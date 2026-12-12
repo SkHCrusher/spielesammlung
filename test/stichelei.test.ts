@@ -287,7 +287,7 @@ describe('Stichelei: Regel für die Ansagen', () => {
 describe('Stichelei: Rundenzahl', () => {
   test('ganzer Stapel: je mehr am Tisch sitzen, desto weniger Runden', () => {
     assert.deepEqual([3, 4, 5, 6].map((n) => roundsFor(0, n)), [17, 13, 10, 8]);
-    assert.deepEqual([3, 4, 5, 6].map((n) => roundsFor(0, n, true)), [19, 14, 11, 9]);
+    assert.deepEqual([3, 4, 5, 6].map((n) => roundsFor(0, n, true)), [20, 15, 12, 10]);
     assert.equal(roundsFor(8, 4), 8);
     assert.equal(roundsFor(5, 6, true), 5);
   });
@@ -318,14 +318,15 @@ describe('Stichelei: Rundenzahl', () => {
 });
 
 describe('Stichelei: Komet und Nebel', () => {
-  test('mit Sonderkarten 58 Karten: je drei Kometen und drei Nebel', () => {
+  test('mit Sonderkarten 60 Karten: je vier Kometen und vier Nebel', () => {
     const deck = fullDeck(true);
-    assert.equal(deck.length, 58);
-    assert.equal(new Set(deck).size, 58);
-    assert.deepEqual(deck.slice(52), ['k1', 'k2', 'k3', 'n1', 'n2', 'n3']);
+    assert.equal(deck.length, 60);
+    assert.equal(new Set(deck).size, 60);
+    assert.deepEqual(deck.slice(52), ['k1', 'k2', 'k3', 'k4', 'n1', 'n2', 'n3', 'n4']);
     for (const card of deck) assert.equal(isCard(card), true, card);
-    for (const bad of ['k0', 'k4', 'n4', 'a14', 'e1', 'k', '', 'a01']) assert.equal(isCard(bad), false, bad);
-    assert.equal(cardsInRound(10, 6, true), 9);
+    for (const bad of ['k0', 'k5', 'n5', 'a14', 'e1', 'k', '', 'a01']) assert.equal(isCard(bad), false, bad);
+    assert.equal(cardsInRound(10, 6, true), 10);
+    assert.equal(cardsInRound(11, 6, true), 10);
   });
 
   test('der Komet sticht immer – auch über Trumpf; von mehreren der zuerst gelegte', () => {

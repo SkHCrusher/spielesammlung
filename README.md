@@ -157,13 +157,13 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 
 - **Karten:** vier Farben (Sonne, Mond, Stern, Blatt) mit den Werten 1 bis 13; die 13 ist die höchste.
 - **Runden:** in Runde 1 eine Karte je Person, jede Runde eine mehr – bis der ganze Stapel verteilt ist
-  (zu viert 14 Runden, ohne Sonderkarten 13; wahlweise kurz mit 5 oder 8 Runden). Nach dem Austeilen
+  (zu viert 15 Runden, ohne Sonderkarten 13; wahlweise kurz mit 5 oder 8 Runden). Nach dem Austeilen
   wird eine Karte aufgedeckt – ihre Farbe ist Trumpf. Bleibt keine übrig, gibt es keinen Trumpf.
 - **Ansage:** reihum sagt jede Person, wie viele Stiche sie macht. Einstellbar: frei, „gehen nie auf“ (die letzte
   Ansage darf die Summe nicht genau auf die Stichzahl bringen) oder „gehen auf“ (für die letzte bleibt nur der Rest).
 - **Ausspielen:** Farbe bedienen ist Pflicht; wer nicht kann, legt beliebig. Höchster Trumpf sticht, sonst die
   höchste Karte der angespielten Farbe. Wer sticht, spielt aus.
-- **Sonderkarten** (in der Lobby abschaltbar, je drei): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
+- **Sonderkarten** (in der Lobby abschaltbar, je vier): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
   sticht nie. Beide dürfen jederzeit gelegt werden. Von mehreren Kometen gewinnt der erste; liegen nur Nebel, ebenfalls
   der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe, nach einem Kometen legen alle frei.
   Als Trumpf aufgedeckt: Nebel = nächste Karte; beim Kometen wählt, wer gibt, die Trumpffarbe (einstellbar: ohne Trumpf).

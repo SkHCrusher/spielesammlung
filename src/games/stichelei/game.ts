@@ -11,7 +11,7 @@ export const SUITS = ['a', 'b', 'c', 'd'] as const;
 export type Suit = (typeof SUITS)[number];
 export const RANKS = 13;
 /** Sonderkarten: k = Komet (sticht immer), n = Nebel (sticht nie) – je drei, wenn eingeschaltet. */
-export const SPECIALS = 3;
+export const SPECIALS = 4;
 /**
  * Karte als Text: Farbe + Wert (1–13), z. B. „b7“. Die 13 ist die höchste.
  * Sonderkarten heißen „k1“–„k3“ (Komet) und „n1“–„n3“ (Nebel); die Zahl unterscheidet sie nur.
@@ -40,7 +40,7 @@ export function fullDeck(specials = false): Card[] {
 }
 
 export function isCard(value: unknown): value is Card {
-  return typeof value === 'string' && /^(?:[abcd](?:[1-9]|1[0-3])|[kn][1-3])$/.test(value);
+  return typeof value === 'string' && /^(?:[abcd](?:[1-9]|1[0-3])|[kn][1-4])$/.test(value);
 }
 
 /** Punkte einer Runde für Ansage und gemachte Stiche. */
