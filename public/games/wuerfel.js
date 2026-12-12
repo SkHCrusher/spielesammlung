@@ -160,12 +160,14 @@
     if (t.rollsUsed > 0 && !rolling && !seat.bot) {
       const entries = Object.entries(t.options).sort((a, b) =>
         (b[0] === t.suggestion) - (a[0] === t.suggestion) || b[1] - a[1]);
-      const useful = entries.filter(([, p]) => p > 0).slice(0, 4);
+      // Klappmodus: unten wird getippt – dort stehen alle offenen Felder, auch die zum Streichen
+      const fold = document.documentElement.classList.contains('fold');
+      const useful = fold ? entries : entries.filter(([, p]) => p > 0).slice(0, 4);
       const chips = useful.map(([cat, points]) =>
-        `<button class="opt ${cat === t.suggestion ? 'tip' : ''} ${cat === selected ? 'sel' : ''}" type="button" data-pick="${cat}" ${act ? '' : 'disabled'}>
+        `<button class="opt ${cat === t.suggestion ? 'tip' : ''} ${cat === selected ? 'sel' : ''} ${points > 0 ? '' : 'zero'}" type="button" data-pick="${cat}" ${act ? '' : 'disabled'}>
           ${cat === t.suggestion ? '<span class="star" title="Tipp">★</span>' : ''}${LABEL[cat]} <b>${points}</b></button>`);
       if (useful.length === 0) chips.push(`<span class="opt none">Nichts passt – ${t.rollsLeft > 0 ? 'nochmal würfeln oder ' : ''}ein Feld streichen${t.suggestion ? ` (Tipp: ${LABEL[t.suggestion]})` : ''}</span>`);
-      $('option-chips').innerHTML = `<span class="opt-label">Passt:</span>${chips.join('')}`;
+      $('option-chips').innerHTML = `<span class="opt-label">${fold ? 'Eintragen:' : 'Passt:'}</span>${chips.join('')}`;
     } else {
       $('option-chips').innerHTML = '';
     }
