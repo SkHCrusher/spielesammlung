@@ -401,6 +401,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.board = new Map([[at(0, 0), this.draw()!]]);
     this.figures = new Map();
     this.lastMove = null;
+    this.seq = 0;
     this.finale = [];
     this.hands = new Map(this.seats.map((s) => [s.id, this.drawHand(HAND)]));
     this.scores = new Map(this.seats.map((s) => [s.id, 0]));
@@ -572,7 +573,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     // Wiederholung bei schlechter Verbindung: `seq` nennt den Zug, den das Gerät zuletzt gesehen hat. War der
     // erste Versuch doch schon angekommen, ist das Spiel weiter – dann wird nichts doppelt gelegt.
-    if (typeof payload.seq === 'number' && payload.seq !== this.seq) return null;
+    if (typeof payload.seq === 'number' && payload.seq !== (this.lastMove?.seq ?? 0)) return null;
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type !== 'place') return 'Diesen Zug gibt es nicht.';
     const whole = (value: unknown, min: number, max: number): number | null =>

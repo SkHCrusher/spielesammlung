@@ -300,6 +300,19 @@ describe('Flickenland: Ablauf', () => {
     assert.match(move(1) ?? '', /schon belegt/, 'mit der aktuellen Zugnummer gilt der Zug wieder');
   });
 
+  test('neue Partie im selben Raum: der erste Zug zählt wieder (Zugnummer beginnt neu)', () => {
+    const game = started(['0000']);
+    assert.equal(game.move('place', { tile: 0, rotation: 0, cell: '1,0', seq: 0 }), null);
+    assert.equal(game.end(), null);
+    assert.equal(game.restart(), null);
+    game.stackTiles(...Array<string>(60).fill('0000'));
+    assert.equal(game.start(), null);
+    assert.equal(view(game).lastMove, null);
+    assert.equal(game.move('place', { tile: 0, rotation: 0, cell: '1,0', seq: 0 }), null);
+    assert.equal(view(game).board.length, 2, 'das Plättchen liegt');
+    assert.equal(view(game).lastMove?.seq, 1);
+  });
+
   test('reihum: Hand wird aufgefüllt, nur wer dran ist, darf legen', () => {
     const game = started([], { names: ['Anna', 'Ben'] });
     const [a, b] = game.seats.map((s) => s.id);
