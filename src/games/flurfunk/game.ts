@@ -104,7 +104,7 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
   }
 
   private puzzle(c: Case): Puzzle {
-    return (this.built[c.id] ??= generate(c.seed, c.n, c.level));
+    return (this.built[c.id] ??= generate(c.seed, c.n, c.level, c.v));
   }
 
   /** Tests: Lösung des offenen Falls (Feld je Person). */
@@ -280,10 +280,10 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
       if (!Array.isArray(c.place) || c.place.length !== c.n || !c.place.every((at) => whole(at, -1, cells))) return false;
       if (!Array.isArray(c.cross) || c.cross.length > cells + 1 || !c.cross.every((at) => whole(at, 0, cells))) return false;
       if (!Array.isArray(c.ticks) || c.ticks.length > 60 || !c.ticks.every((at) => whole(at, 0, 59))) return false;
-      // Fälle eines älteren Generators ergäben heute ein anderes Rätsel – sie fallen weg
-      if (c.v !== VERSION) continue;
+      // Jeder Fall wird mit dem Generator-Stand gebaut, mit dem er angelegt wurde; Unbekanntes fällt weg
+      if (!whole(c.v, 1, VERSION)) continue;
       cases.push({
-        id: c.id, seed: c.seed, n: c.n, level: c.level, v: VERSION, place: [...c.place] as number[], cross: [...new Set(c.cross as number[])],
+        id: c.id, seed: c.seed, n: c.n, level: c.level, v: c.v, place: [...c.place] as number[], cross: [...new Set(c.cross as number[])],
         ticks: [...new Set(c.ticks as number[])], helps: c.helps, solved: c.solved, startedAt: c.startedAt,
       });
     }

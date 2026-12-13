@@ -8,7 +8,11 @@
 // Alles hier ist deterministisch: dieselbe Startzahl ergibt dasselbe Rätsel (so genügt sie als Spielstand).
 
 /** Ändert sich der Generator so, dass alte Startzahlen andere Rätsel ergäben, muss die Version steigen. */
-export const VERSION = 1;
+/**
+ * Stand des Generators. Jeder Fall merkt sich, mit welchem Stand er gebaut wurde, und wird genauso wieder gebaut.
+ * 2: „Leicht“ geht Schritt für Schritt auf – immer hat eine Person nur noch genau ein mögliches Feld.
+ */
+export const VERSION = 2;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -375,7 +379,8 @@ function start(w: World, people: number, cons: readonly Con[]): Uint8Array[] {
 }
 
 /**
- * Zieht Schlüsse, bis sich nichts mehr tut. `tech`: 1 = nur Festlegen (eine Person hat ein Feld, eine Zeile hat
+ * Zieht Schlüsse, bis sich nichts mehr tut. `tech`: 0 = nur „diese Person hat genau ein Feld – ihre Zeile und Spalte
+ * sind für die anderen gesperrt“, 1 = dazu Festlegen (eine Person hat ein Feld, eine Zeile hat
  * eine Person), 2 = dazu Zeilen-/Spaltenschlüsse, 3 = dazu die Bezüge zwischen Personen.
  * Ergebnis: false bei Widerspruch.
  */
@@ -429,6 +434,7 @@ function settle(w: World, cand: Uint8Array[], cons: readonly Con[], tech: number
       }
     }
     if (changed) continue;
+    if (tech < 1) return true;
     // Kann in einer Zeile/Spalte nur eine Person stehen, dann steht sie dort
     for (let line = 0; line < n; line++) {
       for (const byRow of [true, false]) {
@@ -765,7 +771,7 @@ const MIX: readonly (readonly [number, number])[][] = [
 export const stats: Record<string, number> = {};
 const fail = (why: string): null => { stats[why] = (stats[why] ?? 0) + 1; return null; };
 
-function attempt(rnd: Rnd, n: number, level: number, seed: number): Generated | null {
+function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): Generated | null {
   const lay = layout(rnd, n);
   if (!lay) return fail('layout');
   const C = n * n;
@@ -805,7 +811,9 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number): Generated | 
   // Reichen die Hinweise der Stufe einmal nicht, hilft ausnahmsweise einer von der nächsten (z. B. eine Zeile)
   const rescue = everything.filter((o) => o.tier === level + 1 && o.tier <= 2);
   // Zeilen- und Spaltenschlüsse gehören von Anfang an dazu, Bezüge zwischen Personen ab „Schwer“
-  const tech = level >= 3 ? 3 : 2;
+  // „Leicht“ geht Schritt für Schritt auf: Immer hat eine Person nur noch genau ein mögliches Feld
+  const easy = level === 1 && v >= 2;
+  const tech = level >= 3 ? 3 : easy ? 0 : 2;
   const chosen: Option[] = [];
   const consOf = (list: readonly Option[]) => list.flatMap((o) => o.cons);
   const perPerson = (who: number | null) => chosen.filter((o) => o.who === who).length;
@@ -817,7 +825,7 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number): Generated | 
     if (solved(state)) break;
     const before = total(state);
     const open = state.map((own, e) => [e, own.reduce((s, v) => s + v, 0)] as const).filter(([e, k]) => k > 1 && e !== victim);
-    const light = open.filter(([e]) => perPerson(e) < 2);
+    const light = open.filter(([e]) => perPerson(e) < (easy ? 3 : 2));
     const who = (light.length > 0 ? light : open).length > 0 ? weighted(rnd, (light.length > 0 ? light : open).map(([e, k]) => [e, k] as const)) : null;
     const tier = weighted(rnd, MIX[level - 1]);
     // Zeile und Spalte derselben Person zusammen wären die Lösung auf dem Silbertablett
@@ -906,11 +914,11 @@ function fits(full: Generated, level: number): boolean {
 }
 
 /** Baut das Rätsel zur Startzahl (mit den Bedingungen, wie der Löser sie sieht – für Tests). */
-export function generateFull(seed: number, n: number, level: number): Generated {
+export function generateFull(seed: number, n: number, level: number, v: number = VERSION): Generated {
   const rnd = mulberry((seed ^ Math.imul(n, 7919) ^ Math.imul(level, 104729)) >>> 0);
   let fallback: Generated | null = null;
   for (let tries = 0; tries < 400; tries++) {
-    const full = attempt(rnd, n, level, seed);
+    const full = attempt(rnd, n, level, seed, v);
     if (!full) continue;
     if (fits(full, level) || tries >= 12) return full;
     fallback ??= full;
@@ -920,4 +928,4 @@ export function generateFull(seed: number, n: number, level: number): Generated 
   throw new Error(`Kein Rätsel für ${seed}/${n}/${level} gefunden.`);
 }
 
-export const generate = (seed: number, n: number, level: number): Puzzle => generateFull(seed, n, level).puzzle;
+export const generate = (seed: number, n: number, level: number, v: number = VERSION): Puzzle => generateFull(seed, n, level, v).puzzle;
