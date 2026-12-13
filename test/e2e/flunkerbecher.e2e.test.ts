@@ -58,9 +58,11 @@ describe('Flunkerbecher im Browser', () => {
     assert.equal(await page.locator('.fb-player.me .fb-die:not(.hidden)').count(), 5);
     assert.equal(await page.locator('.fb-player:not(.me) .fb-die.hidden').count(), 10);
     assert.match(await panel(page).textContent() ?? '', /Runde 1 · 15 Würfel am Tisch · Einsen sind Joker/);
-    // Die Leiste: 15 Zahlenfelder, nach je zweien ein Joker-Feld
-    assert.equal(await page.locator('#fb-board .fb-field.num').count(), 15);
-    assert.equal(await page.locator('#fb-board .fb-field.jok').count(), 7);
+    // Die Leiste: Zahlenfelder bis 20, nach je zweien ein Joker-Feld – in einer Reihe zum Schieben
+    assert.equal(await page.locator('#fb-board .fb-field.num').count(), 20);
+    assert.equal(await page.locator('#fb-board .fb-field.jok').count(), 10);
+    const strip = await page.locator('#fb-board').evaluate((el) => ({ rows: new Set([...el.children].map((c) => (c as HTMLElement).offsetTop)).size, wide: el.scrollWidth > el.clientWidth, left: el.scrollLeft }));
+    assert.deepEqual(strip, { rows: 1, wide: true, left: 0 });
     assert.deepEqual(await page.$$eval('#fb-board .fb-field', (els) => els.slice(0, 7).map((el) => (el as HTMLElement).dataset.field)), ['n1', 'n2', 'j1', 'n3', 'n4', 'j2', 'n5']);
     // Auf den Zahlenfeldern gibt es 2 bis 6 anzusagen; ohne Ansage kann niemand anzweifeln
     assert.deepEqual(await page.$$eval('#fb-panel [data-face]', (els) => els.map((el) => (el as HTMLElement).dataset.face)), ['2', '3', '4', '5', '6']);
@@ -126,7 +128,7 @@ describe('Flunkerbecher im Browser', () => {
     });
     assert.deepEqual(await anna.$$eval('#fb-panel [data-face]', (els) => els.map((el) => (el as HTMLElement).dataset.face)), ['1', '2', '3', '4', '5', '6']);
     assert.equal(await anna.locator('#fb-board .fb-field.jok').count(), 0, 'ohne Joker nur Zahlenfelder');
-    assert.equal(await anna.locator('#fb-board .fb-field.num').count(), 2);
+    assert.equal(await anna.locator('#fb-board .fb-field.num').count(), 20);
     await bid(anna, 2, 1, false);
     await ben.locator('#fb-doubt:not(:disabled)').waitFor();
     await ben.click('#fb-doubt');
@@ -140,6 +142,25 @@ describe('Flunkerbecher im Browser', () => {
     }
     assert.match(await ben.locator('#podium li').first().textContent() ?? '', /letzter Becher/);
     assert.match(await ben.locator('#podium').textContent() ?? '', /als 1\. ausgeschieden/);
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('die Leiste läuft mit: Nach einer hohen Ansage steht deren Feld bei allen im Blick', async () => {
+    const [anna, ben] = await duo([[1, 2, 2, 5, 6], [1, 1, 3, 4, 6]]);
+    assert.equal(await ben.locator('#fb-board').evaluate((el) => el.scrollLeft), 0);
+    await bid(anna, 12, 6);
+    for (const page of [anna, ben]) {
+      await page.locator('#fb-board [data-field="n12"].now').waitFor();
+      await page.waitForFunction(() => {
+        const board = document.querySelector('#fb-board');
+        const now = board?.querySelector('.now')?.getBoundingClientRect();
+        const box = board?.getBoundingClientRect();
+        return !!board && !!now && !!box && board.scrollLeft > 100 && now.left >= box.left && now.right <= box.right;
+      });
+    }
+    // Ben kann von dort weiterbieten, ohne zu suchen: Das nächste Feld ist zu sehen
+    await bid(ben, 13, 2);
+    await anna.locator('#fb-board [data-field="n13"].now').waitFor();
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
