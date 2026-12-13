@@ -47,6 +47,16 @@
 .fb-loss { padding: 2px 8px; border-radius: 999px; background: #ff6b7d; color: #2b0606; font-size: .8rem; font-weight: 800; white-space: nowrap; }
 .fb-dice { display: flex; flex-wrap: wrap; gap: 6px; min-height: 38px; align-items: center; }
 .fb-gone { color: var(--muted); font-size: .85rem; }
+/* Herausgelegt: offen für alle, mit goldenem Rand, vom Becher abgesetzt */
+.fb-open { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 4px 4px; margin-right: 4px; border-right: 2px dashed rgba(255, 200, 87, .45); }
+.fb-die.lying { box-shadow: 0 0 0 2px #ffc857, 0 3px 6px -2px rgba(0, 0, 0, .6); }
+.fb-pick { all: unset; display: inline-flex; border-radius: 9px; cursor: pointer; transition: transform .12s; }
+.fb-pick:focus-visible { outline: 2px solid var(--c, #ffc857); outline-offset: 3px; }
+.fb-pick.on { transform: translateY(-7px); }
+.fb-pick.on .fb-die { box-shadow: 0 0 0 3px #ffc857, 0 8px 10px -4px rgba(0, 0, 0, .7); }
+.fb-hint { margin: 0; color: var(--muted); font-size: .82rem; }
+.fb-setout { display: flex; }
+.fb-setout .btn { flex: 1; }
 .fb-bid { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .fb-bid b { font-size: 1.1em; }
 /* Die eigenen Würfel sind größer */

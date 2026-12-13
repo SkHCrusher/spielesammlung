@@ -2,7 +2,7 @@
 // Würfel. Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen – jede
 // Ansage muss die vorige überbieten (auf der Leiste ein Feld weiter; zwischen den Zahlen liegen die Joker-Felder). Wer nicht mehr glaubt, was angesagt wurde, zweifelt an: Dann decken
 // alle auf, und wer falsch lag, gibt einen Würfel ab. Wer keinen mehr hat, scheidet aus; der letzte Becher
-// gewinnt. Regeln, Würfel und Computer laufen hier auf dem Server; jedes Gerät bekommt nur die eigenen Würfel.
+// gewinnt. Wer dran ist, darf vor dem Überbieten Würfel offen herauslegen und den Rest neu würfeln. Regeln, Würfel und Computer laufen hier auf dem Server; jedes Gerät bekommt nur die eigenen Würfel.
 
 import { TableGame, type ActionResult, type Random } from '../table.js';
 
@@ -34,8 +34,14 @@ export interface FlunkerView {
   jokers: boolean;
   /** Wie viele Würfel jeder Platz noch hat. */
   counts: Record<string, number>;
-  /** Eigene Würfel je eigenem Platz (am Ende: alle). */
+  /** Eigene Würfel unter dem Becher je eigenem Platz (am Ende: alle). */
   dice: Record<string, number[]>;
+  /** Offen herausgelegte Würfel je Platz – die sehen alle, und sie zählen weiter mit. */
+  open: Record<string, number[]>;
+  /** Darf man herauslegen und neu würfeln? */
+  setOut: boolean;
+  /** Wer dran ist, hat in diesem Zug schon herausgelegt und neu gewürfelt – und muss jetzt überbieten. */
+  rolled: boolean;
   /** Die Ansagen dieser Runde – die letzte gilt. */
   bids: Bid[];
   /** Die kleinste erlaubte Ansage je Augenzahl (Augenzahl → Anzahl); leer, wenn nichts mehr geht. */
@@ -76,7 +82,12 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   private match = 0;
   private round = 0;
   private jokers = true;
+  /** Würfel unter dem Becher. */
   private dice: Record<string, number[]> = {};
+  /** Offen herausgelegte Würfel (bis zum Ende der Runde). */
+  private open: Record<string, number[]> = {};
+  private setOut = true;
+  private rolled = false;
   private bids: Bid[] = [];
   private reveal: Reveal | null = null;
   private out: string[] = [];
@@ -104,6 +115,15 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
         ],
         default: 1,
       },
+      {
+        id: 'rauslegen',
+        label: 'Herauslegen',
+        options: [
+          { value: 1, label: 'An' },
+          { value: 0, label: 'Aus' },
+        ],
+        default: 1,
+      },
     ]);
   }
 
@@ -112,6 +132,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     this.round = 0;
     this.seq = 0;
     this.jokers = this.settings.joker === 1;
+    this.setOut = this.settings.rauslegen === 1;
     this.out = [];
     this.reveal = null;
     this.dice = Object.fromEntries(this.seats.map((seat) => [seat.id, Array<number>(this.settings.wuerfel).fill(0)]));
@@ -120,6 +141,8 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
 
   protected onRestart(): void {
     this.dice = {};
+    this.open = {};
+    this.rolled = false;
     this.bids = [];
     this.reveal = null;
     this.out = [];
@@ -130,9 +153,16 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   private deal(): void {
     this.round++;
     this.bids = [];
+    this.rolled = false;
     for (const seat of this.seats) {
       this.dice[seat.id] = this.dice[seat.id].map(() => this.random(1, 7)).sort((a, b) => a - b);
+      this.open[seat.id] = [];
     }
+  }
+
+  /** Alle Würfel eines Platzes: unter dem Becher und herausgelegt. */
+  private all(id: string): number[] {
+    return [...(this.dice[id] ?? []), ...(this.open[id] ?? [])];
   }
 
   /** Tests: Würfel festlegen (in Sitzreihenfolge). */
@@ -141,7 +171,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   }
 
   private total(): number {
-    return Object.values(this.dice).reduce((sum, d) => sum + d.length, 0);
+    return this.seats.reduce((sum, seat) => sum + this.all(seat.id).length, 0);
   }
 
   /** So weit reicht die Leiste: Zahlenfelder bis 20, Joker-Felder bis 10 – unabhängig davon, wie viele Würfel noch liegen. */
@@ -165,6 +195,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     this.fresh = false;
     if (type === 'bid') return this.bid(payload.count, payload.face);
     if (type === 'doubt') return this.doubt();
+    if (type === 'reroll') return this.reroll(payload.out);
     return 'Unbekannter Spielzug.';
   }
 
@@ -174,7 +205,31 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     if (count > this.most(face)) return this.jokers && face === 1 ? `Mehr als ${this.most(face)} Joker kann man nicht ansagen.` : `Die Leiste geht nur bis ${TRACK}.`;
     if (!outbids({ count, face }, this.bids.at(-1) ?? null, this.jokers)) return 'Du musst überbieten: ein Feld weiter auf der Leiste – oder dasselbe Feld mit höherer Augenzahl.';
     this.bids.push({ seatId: this.seats[this.current].id, count, face });
+    this.rolled = false;
     this.advance();
+    return null;
+  }
+
+  /**
+   * Herauslegen: Die genannten Würfel (Augenzahlen aus dem eigenen Becher) kommen offen auf den Tisch und zählen
+   * weiter mit, der Rest wird neu gewürfelt. Danach muss überboten werden – anzweifeln geht in diesem Zug nicht mehr.
+   */
+  private reroll(out: unknown): ActionResult {
+    if (!this.setOut) return 'Herauslegen ist in dieser Partie ausgeschaltet.';
+    if (this.rolled) return 'Du hast in diesem Zug schon neu gewürfelt – jetzt musst du überbieten.';
+    if (Object.keys(this.lowest()).length === 0) return 'Höher geht es nicht mehr – du kannst nur noch anzweifeln.';
+    if (!Array.isArray(out) || out.length === 0 || !out.every((d) => Number.isInteger(d))) return 'Wähle mindestens einen Würfel zum Herauslegen.';
+    const id = this.seats[this.current].id;
+    const cup = [...this.dice[id]];
+    for (const d of out as number[]) {
+      const at = cup.indexOf(d);
+      if (at < 0) return 'Diesen Würfel hast du nicht unter dem Becher.';
+      cup.splice(at, 1);
+    }
+    if (cup.length === 0) return 'Mindestens ein Würfel muss unter dem Becher bleiben.';
+    this.open[id] = [...this.open[id], ...(out as number[])].sort((a, b) => a - b);
+    this.dice[id] = cup.map(() => this.random(1, 7)).sort((a, b) => a - b);
+    this.rolled = true;
     return null;
   }
 
@@ -182,7 +237,13 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   private doubt(): ActionResult {
     const bid = this.bids.at(-1);
     if (!bid) return 'Es gibt noch keine Ansage, die du anzweifeln könntest.';
+    if (this.rolled) return 'Nach dem Neuwürfeln musst du überbieten.';
     const challenger = this.seats[this.current];
+    // Herausgelegte Würfel zählen mit und wandern für die nächste Runde zurück in den Becher
+    for (const seat of this.seats) {
+      this.dice[seat.id] = this.all(seat.id).sort((a, b) => a - b);
+      this.open[seat.id] = [];
+    }
     const actual = Object.values(this.dice).reduce((sum, d) => sum + matching(d, bid.face, this.jokers), 0);
     const loserId = actual >= bid.count ? challenger.id : bid.seatId;
     const shown = Object.fromEntries(Object.entries(this.dice).map(([id, d]) => [id, [...d]]));
@@ -223,9 +284,11 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     if (!seat?.bot) return 'Der Computer ist nicht dran.';
     this.fresh = false;
     const own = this.dice[seat.id];
-    const others = this.total() - own.length;
+    // Bekannt sind die eigenen Würfel und alles, was offen liegt – der Rest wird geschätzt
+    const lying = this.seats.flatMap((s) => this.open[s.id]);
+    const others = this.total() - own.length - lying.length;
     const chance = this.jokers ? 1 / 3 : 1 / 6;
-    const expected = (face: number) => matching(own, face, this.jokers) + others * (face === 1 ? 1 / 6 : chance);
+    const expected = (face: number) => matching(own, face, this.jokers) + matching(lying, face, this.jokers) + others * (face === 1 ? 1 / 6 : chance);
     const last = this.bids.at(-1) ?? null;
     const lowest = this.lowest();
     // Beste Überbietung: die Augenzahl, bei der die kleinste erlaubte Ansage am wenigsten über der Erwartung liegt
@@ -233,8 +296,14 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     options.sort((a, b) => a.gap - b.gap || b.face - a.face);
     const best = options[0];
     const nerve = this.random(0, 2) * 0.5;
+    if (this.rolled) return best ? this.bid(best.count, best.face) : 'Der Computer kann nicht mehr überbieten.';
     if (last && (!best || last.count - expected(last.face) > 0.9 + nerve || (best.gap > 1.2 + nerve && last.count - expected(last.face) > 0))) return this.doubt();
     if (!best) return this.doubt();
+    // Wackelt die eigene Ansage, legt er heraus, was sie stützt, und versucht mit dem Rest sein Glück
+    if (this.setOut && last && best.gap > 0.3) {
+      const keep = own.filter((d) => d === best.face || (this.jokers && d === 1));
+      if (keep.length > 0 && keep.length < own.length) return this.reroll(keep);
+    }
     // Ohne Vorgabe darf es gleich etwas mehr sein: so viel, wie er selbst erwartet
     const count = last ? best.count : Math.max(1, Math.min(this.most(best.face), Math.floor(expected(best.face))));
     return this.bid(count, best.face);
@@ -248,13 +317,16 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   protected gameView(_connected: ReadonlySet<string>, viewerId?: string): FlunkerView {
     const over = this.phase === 'finished';
     const mine = this.seats.filter((seat) => !seat.bot && seat.ownerId === viewerId).map((seat) => seat.id);
-    const left = (id: string) => this.dice[id]?.length ?? 0;
+    const left = (id: string) => this.all(id).length;
     return {
       match: this.match,
       round: this.round,
       jokers: this.phase === 'setup' ? this.settings.joker === 1 : this.jokers,
       counts: Object.fromEntries(this.seats.map((seat) => [seat.id, left(seat.id)])),
       dice: Object.fromEntries(this.seats.filter((seat) => over || mine.includes(seat.id)).map((seat) => [seat.id, [...(this.dice[seat.id] ?? [])]])),
+      open: Object.fromEntries(this.seats.map((seat) => [seat.id, [...(this.open[seat.id] ?? [])]])),
+      setOut: this.phase === 'setup' ? this.settings.rauslegen === 1 : this.setOut,
+      rolled: this.phase === 'playing' && this.rolled,
       bids: this.phase === 'playing' ? [...this.bids] : [],
       lowest: this.phase === 'playing' ? this.lowest() : {},
       reveal: this.reveal,

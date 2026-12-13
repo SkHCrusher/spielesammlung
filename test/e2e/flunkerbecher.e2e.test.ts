@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { FlunkerbecherGame } from '../../src/games/flunkerbecher/game.js';
-import { broadcast, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { broadcast, createRoom, dice, env, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const panel = (page: Page) => page.locator('#fb-panel');
@@ -51,7 +51,7 @@ describe('Flunkerbecher im Browser', () => {
     await page.locator('#modes .mode').first().waitFor();
     assert.deepEqual(await page.$$eval('#modes [data-mode]', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['solo', 'online']);
     await createRoom(page, 'Anna', 'solo', 'flunkerbecher');
-    assert.deepEqual(await page.locator('#lobby-settings .setting-label').allTextContents(), ['Würfel', 'Einsen']);
+    assert.deepEqual(await page.locator('#lobby-settings .setting-label').allTextContents(), ['Würfel', 'Einsen', 'Herauslegen']);
     await startGame(page);
     await page.locator('.fb-player.me').waitFor();
     assert.equal(await page.locator('.fb-player').count(), 3);
@@ -180,6 +180,51 @@ describe('Flunkerbecher im Browser', () => {
     assert.match(await anna.locator('#fb-reveal').textContent() ?? '', /liegen 3 Joker – die Ansage stimmt/);
     assert.equal(await anna.locator('.fb-die.hit').count(), 3);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('herauslegen: angetippte Würfel liegen offen bei allen, der Rest wird neu gewürfelt – dann muss überboten werden', async () => {
+    const [anna, ben] = await duo([[2, 2, 3, 5, 6], [2, 3, 3, 4, 6]]);
+    await bid(anna, 3, 2);
+    await ben.locator('#fb-hint').waitFor();
+    // Alle fünf antippen geht nicht: Ein Würfel muss im Becher bleiben
+    for (let at = 0; at < 5; at++) await ben.click(`.fb-pick[data-own="${at}"]`);
+    assert.match(await ben.locator('#fb-reroll').textContent() ?? '', /muss im Becher bleiben/);
+    assert.ok(await ben.locator('#fb-reroll').isDisabled());
+    for (let at = 1; at < 5; at++) await ben.click(`.fb-pick[data-own="${at}"]`);
+    assert.match(await ben.locator('#fb-reroll').textContent() ?? '', /1 herauslegen, 4 neu würfeln/);
+    dice.push(2, 2, 2, 2);
+    await ben.click('#fb-reroll');
+    // Bei beiden liegt die Zwei offen; Anna sieht daneben nur noch vier verdeckte Würfel
+    await anna.locator('.fb-player:not(.me) .fb-open .fb-die[data-value="2"]').waitFor();
+    assert.equal(await anna.locator('.fb-player:not(.me) .fb-open .fb-die').count(), 1);
+    assert.equal(await anna.locator('.fb-player:not(.me) .fb-die.hidden').count(), 4);
+    assert.match(await panel(anna).textContent() ?? '', /Ben hat herausgelegt und neu gewürfelt/);
+    await ben.locator('.fb-player.me .fb-open .fb-die[data-value="2"]').waitFor();
+    assert.deepEqual(await ben.$$eval('.fb-player.me .fb-dice > .fb-die', (els) => els.map((el) => (el as HTMLElement).dataset.value)), ['2', '2', '2', '2']);
+    // Kein zweites Herauslegen, kein Anzweifeln: Ben muss überbieten
+    assert.equal(await ben.locator('.fb-pick').count(), 0);
+    assert.ok(await ben.locator('#fb-doubt').isDisabled());
+    assert.match(await panel(ben).textContent() ?? '', /neu gewürfelt – jetzt musst du überbieten/);
+    await bid(ben, 6, 2);
+    await anna.locator('#fb-doubt:not(:disabled)').click();
+    // Herausgelegte zählen mit: Annas zwei Zweien plus Bens fünf
+    await anna.locator('#fb-reveal').waitFor();
+    assert.match(await anna.locator('#fb-reveal').textContent() ?? '', /liegen 7.*die Ansage stimmt.*Du gibst einen Würfel ab/s);
+    await anna.click('#fb-next');
+    await anna.locator('#fb-bid').waitFor();
+    assert.equal(await anna.locator('.fb-open').count(), 0);
+    assert.deepEqual([...anna.errors, ...ben.errors], []);
+  });
+
+  test('herauslegen abgeschaltet: Die eigenen Würfel lassen sich nicht antippen', async () => {
+    const [anna] = await duo([[2, 2, 3, 5, 6], [2, 3, 3, 4, 6]], async (page) => {
+      await page.click('#lobby-settings [data-setting="rauslegen"][data-value="0"]');
+      await page.locator('#lobby-settings [data-setting="rauslegen"][data-value="0"].on').waitFor();
+    });
+    await anna.locator('#fb-bid').waitFor();
+    assert.equal(await anna.locator('.fb-pick').count(), 0);
+    assert.equal(await anna.locator('#fb-hint').count(), 0);
+    assert.deepEqual(anna.errors, []);
   });
 
   test('gegen den Computer: er sagt an oder zweifelt; nach dem Aufdecken geht es von selbst weiter', async () => {
