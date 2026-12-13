@@ -690,7 +690,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       finale: this.finale,
       parts: Object.fromEntries(this.seats.map((s) => [s.id, [...(this.tally.get(s.id) ?? [0, 0, 0, 0])]])),
       ranking: this.phase === 'finished'
-        ? this.seats.map((s) => ({ seatId: s.id, total: this.scores.get(s.id) ?? 0 })).sort((a, b) => b.total - a.total)
+        ? this.standings((s) => this.scores.get(s.id) ?? 0)
         : [],
     };
   }

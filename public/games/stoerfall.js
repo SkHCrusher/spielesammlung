@@ -58,7 +58,6 @@
   /** Hergeholt: hier bleiben und gleich verdächtigen. */
   let staying = false;
   let sure = false;
-  let busy = false;
   /** Eigene Markierungen im Notizblock: Karte → 'x' (gestrichen) oder '?' (merken). */
   let marks = {};
   let finishAt = 0;
@@ -66,8 +65,8 @@
 
   const $ = (id) => root.querySelector(`#${id}`);
   const esc = (text) => app.esc(text);
-  const name = (seatId) => `<b>${esc(app.seatName(seatId))}</b>`;
-  const me = () => game.seats.find((s) => !s.bot && s.ownerId === app.clientId)?.id ?? null;
+  const name = (seatId) => app.seatLabel(seatId);
+  const me = () => app.mySeatId();
   const marksKey = () => `stoerfall:${app.roomCode}:${game.match}`;
   function loadMarks() {
     try { marks = JSON.parse(localStorage.getItem(marksKey()) ?? '{}') ?? {}; } catch { marks = {}; }
@@ -209,7 +208,7 @@
         <div class="sf-pick"><span>Wo?</span><div class="sf-row">${MODULES.map((entry, i) => chip('module', i, entry, { on: pick.module === i })).join('')}</div></div>
         ${toolRow}
         <div class="sf-actions"><button type="button" class="btn ghost" id="sf-mode">Doch nicht</button>
-          <button type="button" class="btn primary" id="sf-go" ${ready && !busy ? '' : 'disabled'}>${sure ? 'Wirklich anklagen?' : 'Anklage erheben'}</button></div>`;
+          <button type="button" class="btn primary" id="sf-go" ${ready && !app.sending ? '' : 'disabled'}>${sure ? 'Wirklich anklagen?' : 'Anklage erheben'}</button></div>`;
       return;
     }
     if (game.stage === 'suspect' || (game.stage === 'turn' && game.stay && staying)) {
@@ -218,7 +217,7 @@
         ${whoRow}${toolRow}
         <div class="sf-actions">${accuseBtn}
           <button type="button" class="btn ghost" id="${game.stage === 'suspect' ? 'sf-pass' : 'sf-stay'}">${game.stage === 'suspect' ? 'Kein Verdacht' : 'Doch würfeln'}</button>
-          <button type="button" class="btn primary" id="sf-go" ${ready && !busy ? '' : 'disabled'}>Verdacht äußern</button></div>`;
+          <button type="button" class="btn primary" id="sf-go" ${ready && !app.sending ? '' : 'disabled'}>Verdacht äußern</button></div>`;
       return;
     }
     if (game.stage === 'move') {
@@ -271,10 +270,7 @@
   }
 
   async function send(type, payload = {}) {
-    if (busy) return;
-    busy = true;
-    const ok = await app.move(type, payload);
-    busy = false;
+    const ok = await app.once(type, payload);
     if (ok && (type === 'suspect' || type === 'accuse')) {
       pick = { who: null, module: null, tool: null };
       accusing = false;
@@ -410,7 +406,6 @@
     reset() {
       match = null;
       game = null;
-      busy = false;
       accusing = false;
       staying = false;
       sure = false;

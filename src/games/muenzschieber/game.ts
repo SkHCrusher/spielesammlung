@@ -4,7 +4,7 @@
 // der Client spielt die aufgezeichneten Bilder nur ab.
 
 import type { ActionResult, Random, SettingSpec } from '../table.js';
-import { TableGame } from '../table.js';
+import { isWhole, isWithin, TableGame } from '../table.js';
 import {
   boostWindow, clampDrop, COIN_R, DROP_MAX, DROP_MIN, DROP_Y, EDGE, FPS, GUTTER, isFree, landsOnBar, PERIOD, PUSHER_BACK,
   PUSHER_STROKE, boostSpan, FRAME_STEPS, phaseStep, simulate, STEP, SWEEP_PERIOD, sweepAt, TEETER, WIDTH, type BoostSpan, type Coin, type Recording,
@@ -324,10 +324,8 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   override restore(raw: unknown): boolean {
     if (this.phase !== 'setup' || !raw || typeof raw !== 'object') return false;
     const d = raw as Record<string, unknown>;
-    const whole = (v: unknown, min: number, max: number): v is number =>
-      typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-    const within = (v: unknown, min: number, max: number): v is number =>
-      typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+    const whole = isWhole;
+    const within = isWithin;
     if (d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.coins)) return false;
     if (d.players.length !== this.seats.length || d.coins.length > 600) return false;
     if (!whole(d.round, 1, 1e7) || !whole(d.current, 0, this.seats.length - 1) || !whole(d.dropsLeft, 1, DROPS_PER_TURN)) return false;
@@ -578,7 +576,7 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
   protected gameView(): MuenzschieberView {
     const playing = this.phase !== 'setup';
     const ranking = this.phase === 'finished'
-      ? this.seats.map((s) => ({ seatId: s.id, total: this.player(s.id).coins })).sort((a, b) => b.total - a.total)
+      ? this.standings((s) => this.player(s.id).coins)
       : [];
     return {
       board: {

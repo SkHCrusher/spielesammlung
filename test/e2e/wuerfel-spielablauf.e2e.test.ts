@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { addSeat, createRoom, env, fastForward, phone as newPhone, pipCounts, roll, startGame } from './setup.js';
+import { addSeat, createRoom, env, fastForward, joinRoom, phone as newPhone, pipCounts, roll, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const url = () => env.url;
@@ -147,10 +147,7 @@ describe('Würfelglück: Spielabläufe', () => {
     const anna = await phone();
     await createRoom(anna, 'Anna');
     const ben = await phone(devices['Pixel 7']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     assert.match(await anna.textContent('#seat-list') ?? '', /leitet/);
     // Ben kann Anna weder umbenennen noch entfernen
     assert.equal(await ben.locator('#seat-list .seat', { hasText: 'Anna' }).locator('button').count(), 0);

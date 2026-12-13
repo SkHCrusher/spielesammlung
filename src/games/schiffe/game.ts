@@ -351,9 +351,7 @@ export class SchiffeGame extends TableGame<SchiffeView> {
       lastShot: this.lastShot,
       // Gewertet werden die Treffer beim Gegner
       ranking: over
-        ? this.seats
-            .map((seat, i) => ({ seatId: seat.id, total: hits(this.seats[1 - i].id) }))
-            .sort((a, b) => b.total - a.total)
+        ? this.standings((_seat, i) => hits(this.seats[1 - i].id))
         : [],
     };
   }

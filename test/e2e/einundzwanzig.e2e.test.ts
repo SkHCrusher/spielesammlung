@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { EinundzwanzigGame } from '../../src/games/einundzwanzig/game.js';
-import { addSeat, createRoom, dropRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
+import { addSeat, createRoom, dropRoom, env, joinRoom, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -143,10 +143,7 @@ describe('Einundzwanzig im Browser', () => {
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     await anna.click('[data-setting="rounds"][data-value="0"]');
     const ben = await phone(devices['Pixel 7']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     assert.equal(await ben.locator('#lobby-settings button:not([disabled])').count(), 0, 'nur die Spielleitung stellt ein');
     await anna.click('#start');
 
@@ -186,10 +183,7 @@ describe('Einundzwanzig im Browser', () => {
     const anna = await phone(small);
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     const ben = await phone(small);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
     await ben.click('[data-bet]');
@@ -265,10 +259,7 @@ describe('Einundzwanzig im Browser', () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     const ben = await phone(devices['Pixel 7']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await anna.locator('.ez-betbar', { hasText: 'Anna' }).waitFor();
     await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
@@ -345,10 +336,7 @@ describe('Einundzwanzig im Browser', () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'einundzwanzig');
     const ben = await phone(devices['Pixel 7']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await ben.locator('.ez-betbar', { hasText: 'Ben' }).waitFor();
     await ben.click('[data-bet]');

@@ -36,7 +36,6 @@
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
-  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   const NAMES = ['', 'Einsen', 'Zweien', 'Dreien', 'Vieren', 'Fünfen', 'Sechsen'];
   const ONE = ['', 'Eins', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs'];
   /** Wie lange das Aufdecken stehen bleibt, bevor die neue Runde zu sehen ist. */
@@ -57,7 +56,6 @@
   let boardKey = '';
   /** Wohin die Leiste gerade gleitet. */
   let goal = null;
-  let busy = false;
   /** Das Aufdecken, das gerade gezeigt wird (seq) – und bis wann. */
   let showing = 0;
   let seen = 0;
@@ -66,12 +64,12 @@
 
   const $ = (id) => root.querySelector(`#${id}`);
   const esc = (text) => app.esc(text);
-  const name = (seatId) => `<b>${esc(app.seatName(seatId))}</b>`;
-  const me = () => game.seats.find((s) => !s.bot && s.ownerId === app.clientId)?.id ?? null;
+  const name = (seatId) => app.seatLabel(seatId);
+  const me = () => app.mySeatId();
   const total = () => Object.values(game.counts).reduce((a, b) => a + b, 0);
 
   const die = (value, cls = '') => `<span class="fb-die ${cls}" data-value="${value}" role="img" aria-label="${value ? ONE[value] : 'verdeckter Würfel'}">${
-    value ? PIPS[value].map((at) => `<i style="grid-area:${Math.floor(at / 3) + 1}/${(at % 3) + 1}"></i>`).join('') : '<b>?</b>'}</span>`;
+    value ? app.PIPS[value].map((at) => `<i style="grid-area:${Math.floor(at / 3) + 1}/${(at % 3) + 1}"></i>`).join('') : '<b>?</b>'}</span>`;
   const bidText = (bid) => `<span class="fb-bid"><b>${bid.count}</b> × ${die(bid.face, 'sm')}</span>`;
   const isJoker = (bid) => game.jokers && bid.face === 1;
   const bidWords = (bid) => `${bid.count} × ${isJoker(bid) ? 'Joker' : bid.count === 1 ? ONE[bid.face] : NAMES[bid.face]}`;
@@ -196,7 +194,7 @@
     panel.innerHTML = `${round}
       <p class="fb-status">${lead}</p>
       ${!setOut ? '' : chosen.size === 0 ? '<p class="fb-hint" id="fb-hint">Tipp: Tippe eigene Würfel an, um sie herauszulegen und den Rest neu zu würfeln.</p>'
-        : `<div class="fb-setout"><button type="button" class="btn" id="fb-reroll" ${chosen.size < cup && !busy ? '' : 'disabled'}>${
+        : `<div class="fb-setout"><button type="button" class="btn" id="fb-reroll" ${chosen.size < cup && !app.sending ? '' : 'disabled'}>${
           chosen.size < cup ? `${chosen.size} herauslegen, ${cup - chosen.size} neu würfeln` : 'Ein Würfel muss im Becher bleiben'}</button></div>`}
       ${any ? `<div class="fb-picker">
         <output id="fb-count" aria-label="Anzahl">${pick.count}</output><span class="fb-times">×</span>
@@ -204,8 +202,8 @@
           ${game.lowest[face] > pick.count ? 'disabled' : ''} aria-pressed="${face === pick.face}" aria-label="${NAMES[face]}">${die(face)}</button>`).join('')}</div>`}
       </div>` : '<p class="fb-status">Höher geht es nicht mehr – du kannst nur noch anzweifeln.</p>'}
       <div class="fb-actions">
-        <button type="button" class="btn danger" id="fb-doubt" ${last && !busy && !game.rolled ? '' : 'disabled'}>Geflunkert!</button>
-        <button type="button" class="btn primary" id="fb-bid" ${any && !busy ? '' : 'disabled'}>Ansagen: ${any ? bidWords(pick) : '–'}</button>
+        <button type="button" class="btn danger" id="fb-doubt" ${last && !app.sending && !game.rolled ? '' : 'disabled'}>Geflunkert!</button>
+        <button type="button" class="btn primary" id="fb-bid" ${any && !app.sending ? '' : 'disabled'}>Ansagen: ${any ? bidWords(pick) : '–'}</button>
       </div>`;
   }
 
@@ -233,10 +231,7 @@
   }
 
   async function send(type, payload = {}) {
-    if (busy) return;
-    busy = true;
-    await app.move(type, payload);
-    busy = false;
+    await app.once(type, payload);
     if (game && root.isConnected) draw();
   }
 
@@ -358,7 +353,6 @@
       clearTimeout(timer);
       match = null;
       game = null;
-      busy = false;
       showing = 0;
       seen = 0;
       finishAt = 0;

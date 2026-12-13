@@ -60,7 +60,7 @@
   let busy = false;
 
   const $ = (id) => root.querySelector(`#${id}`);
-  const name = (seatId) => `<b>${app.esc(app.seatName(seatId))}</b>`;
+  const name = (seatId) => app.seatLabel(seatId);
   const own = () => game.seats.filter((s) => !s.bot && s.ownerId === app.clientId);
   const mine = (seatId) => own().length === 1 && own()[0].id === seatId;
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
@@ -86,9 +86,7 @@
     return [x + Math.cos(angle) * 11, y + 4 + Math.sin(angle) * 10];
   }
 
-  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  const dieHtml = (value, cls = '') => `<span class="ls-cube ${cls}${value ? '' : ' blank'}" aria-label="${value ? `Würfel zeigt ${value}` : 'Würfel'}">${
-    Array.from({ length: 9 }, (_, i) => `<i class="${value && PIPS[value].includes(i) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const dieHtml = (value, cls = '') => `<span class="ls-cube ${cls}${value ? '' : ' blank'}" aria-label="${value ? `Würfel zeigt ${value}` : 'Würfel'}">${app.dieFace(value)}</span>`;
 
   const SHIELD = 'M0-9 8-6v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6Z';
   const BOLT = 'M2-10-6 2h5l-2 8 8-12H0Z';

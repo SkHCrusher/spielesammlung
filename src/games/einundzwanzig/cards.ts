@@ -1,6 +1,6 @@
 // Karten, Kartenschlitten und Handwerte für „Einundzwanzig“.
 
-import type { Random } from '../table.js';
+import { shuffle, type Random } from '../table.js';
 
 export const SUITS = ['♠', '♥', '♦', '♣'] as const;
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
@@ -57,9 +57,5 @@ export function freshShoe(random: Random, decks = DECKS): Card[] {
   for (let d = 0; d < decks; d++) {
     for (const suit of SUITS) for (const rank of RANKS) cards.push(`${rank}${suit}`);
   }
-  for (let i = cards.length - 1; i > 0; i--) {
-    const j = random(0, i + 1);
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-  }
-  return cards;
+  return shuffle(cards, random);
 }

@@ -35,6 +35,23 @@ export interface SeatLimits {
   maxSeats: number;
 }
 
+/** Ganze Zahl in [min, max]? Für alles, was von außen kommt (Züge, gespeicherte Stände). */
+export const isWhole = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+
+/** Zahl in [min, max]? */
+export const isWithin = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+
+/** Mischt die Liste an Ort und Stelle (Fisher-Yates) und gibt sie zurück. */
+export function shuffle<T>(list: T[], random: Random): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = random(0, i + 1);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
 const BOT_NAMES = ['Robbi', 'Chip', 'Pixel', 'Nova', 'Bitty', 'Ziffer'];
 
 let seatCounter = 0;
@@ -108,10 +125,7 @@ export abstract class TableGame<View extends object = object> {
 
   shuffleSeats(random: Random = this.random): ActionResult {
     if (this.phase !== 'setup') return 'Das Spiel läuft bereits.';
-    for (let i = this.seats.length - 1; i > 0; i--) {
-      const j = random(0, i + 1);
-      [this.seats[i], this.seats[j]] = [this.seats[j], this.seats[i]];
-    }
+    shuffle(this.seats, random);
     return null;
   }
 
@@ -287,6 +301,16 @@ export abstract class TableGame<View extends object = object> {
 
   protected abstract onStart(): void;
   protected abstract onRestart(): void;
+
+  /** Ein Wurf mit einem sechsseitigen Würfel (in Tests über `random` steuerbar). */
+  protected rollDie(): number {
+    return this.random(1, 7);
+  }
+
+  /** Rangliste: alle Plätze mit ihrer Punktzahl, die meisten zuerst (bei Gleichstand in Sitzreihenfolge). */
+  protected standings(score: (seat: Seat, index: number) => number): { seatId: string; total: number }[] {
+    return this.seats.map((seat, i) => ({ seatId: seat.id, total: score(seat, i) })).sort((a, b) => b.total - a.total);
+  }
 
   /** Nächste Person ist dran. */
   protected nextTurn(): void {

@@ -4,7 +4,7 @@
 // Gerät bekommt nur die eigenen zu sehen.
 // Auf Wunsch mit Sonderkarten: der Komet sticht immer, der Nebel nie.
 
-import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
+import { shuffle, TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 import { chooseBid, chooseCard, type BotTable } from './bot.js';
 
 /** Vier Farben: a = Sonne, b = Mond, c = Stern, d = Blatt. */
@@ -269,11 +269,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
   private deal(): void {
     this.round++;
     if (this.round > 1) this.dealer = (this.dealer + 1) % this.seats.length;
-    const deck = fullDeck(this.specials);
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = this.random(0, i + 1);
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
+    const deck = shuffle(fullDeck(this.specials), this.random);
     // Vorgegebene Karten (Tests) nach oben, ohne Doppelte
     const top = this.stacked.filter((card, i, all) => isCard(card) && all.indexOf(card) === i);
     this.stacked = [];
@@ -495,7 +491,7 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       scores: Object.fromEntries(this.seats.map((seat) => [seat.id, this.scores.get(seat.id) ?? 0])),
       history: this.history,
       ranking: this.phase === 'finished'
-        ? this.seats.map((seat) => ({ seatId: seat.id, total: this.scores.get(seat.id) ?? 0 })).sort((x, y) => y.total - x.total)
+        ? this.standings((seat) => this.scores.get(seat.id) ?? 0)
         : [],
     };
   }

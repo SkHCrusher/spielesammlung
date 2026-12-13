@@ -149,7 +149,6 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   let game = null;
   let root = null;
   let match = null;
-  let busy = false;
   let lastSeq = null;
   let finishAt = 0;
   let shownTrick = 0;
@@ -184,13 +183,7 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
   }
 
   async function send(type, payload) {
-    if (busy) return;
-    busy = true;
-    try {
-      await app.move(type, payload);
-    } finally {
-      busy = false;
-    }
+    await app.once(type, payload);
   }
 
   function bind(el) {
@@ -473,7 +466,6 @@ k: `${frame('st-gold', 'st-night', 'KOMET', '#3a2206')}
 
     reset() {
       match = null;
-      busy = false;
       clearTimeout(clearTimer);
       clearedSeq = flyingSeq = pendingSeq = dealtKey = null;
       dealAt = 0;

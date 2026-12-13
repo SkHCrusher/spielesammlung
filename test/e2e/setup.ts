@@ -87,6 +87,14 @@ export async function createRoom(page: Page, name: string, mode: Mode = 'online'
   await page.locator('#seat-list .seat', { hasText: name }).waitFor();
 }
 
+/** Ein zweites Gerät folgt dem Einladungslink in den Raum von `host` und trägt seinen Namen ein. */
+export async function joinRoom(guest: Page, host: Page, name: string) {
+  await guest.goto(host.url());
+  await guest.fill('#invite-name', name);
+  await guest.press('#invite-name', 'Enter');
+  await host.locator('#seat-list .seat', { hasText: name }).waitFor();
+}
+
 export async function addSeat(page: Page, name: string) {
   await page.fill('#seat-name', name);
   await page.press('#seat-name', 'Enter');
