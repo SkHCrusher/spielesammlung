@@ -69,6 +69,33 @@ describe('Flurfunk: Rätsel-Generator', () => {
   });
 });
 
+describe('Flurfunk: „Leicht“ geht Schritt für Schritt auf', () => {
+  test('immer hat eine Person nur noch genau ein mögliches Feld – ohne Zeilen-Schlüsse und ohne Ausprobieren', () => {
+    for (const n of [6, 7]) {
+      for (let seed = 1; seed <= 25; seed++) {
+        const full = generateFull(seed * 919, n, 1);
+        const { puzzle: p, world, cons } = full;
+        const where = `Startzahl ${seed * 919}, ${n}×${n}`;
+        const own = Array.from({ length: n }, () => Array.from(world.free, (v) => v === 1));
+        for (const con of cons) {
+          assert.equal(con.k, 'cells', `nur direkte Hinweise – ${where}`);
+          if (con.k === 'cells') own[con.who] = own[con.who].map((ok, cell) => ok && con.cells[cell] === 1);
+        }
+        const place = new Array<number>(n).fill(-1);
+        for (let step = 0; step < n; step++) {
+          const taken = place.filter((cell) => cell >= 0);
+          const left = (e: number) => own[e].map((ok, cell) => (ok && !taken.some((t) => Math.floor(t / n) === Math.floor(cell / n) || t % n === cell % n) ? cell : -1)).filter((cell) => cell >= 0);
+          const next = place.findIndex((cell, e) => cell < 0 && left(e).length === 1);
+          assert.ok(next >= 0, `Schritt ${step + 1}: Niemand hat genau ein Feld – ${where}`);
+          place[next] = left(next)[0];
+        }
+        assert.deepEqual(place, p.solution, where);
+        assert.equal(countSolutions(full), 1, where);
+      }
+    }
+  });
+});
+
 describe('Flurfunk: Schreibtisch und Fälle', () => {
   /** Startzahlen kommen aus `seeds`, Größen aus `sizes` – ohne Vorgabe die kleinste der Stufe. */
   function desk(seeds: number[] = [11, 22, 33], sizes: number[] = []) {
@@ -211,7 +238,23 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
       assert.equal(fresh().restore(broken), false);
     }
     const old = fresh();
-    assert.equal(old.restore({ ...copy, cases: [{ ...copy.cases[0], v: VERSION - 1 }, copy.cases[1]] }), true);
-    assert.deepEqual(view(old).cases.map((x) => x.id), [2]);
+    assert.equal(old.restore({ ...copy, cases: [{ ...copy.cases[0], v: VERSION + 1 }, copy.cases[1]] }), true);
+    assert.deepEqual(view(old).cases.map((x) => x.id), [2], 'unbekannter Generator-Stand fällt weg');
+  });
+
+  test('ältere Fälle bleiben, wie sie waren: Jeder Fall wird mit seinem Generator-Stand wieder gebaut', () => {
+    const game = desk([4711]);
+    game.move('new', { level: 1 });
+    const data = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    assert.equal(data.cases[0].v, VERSION);
+    data.cases[0].v = 1;
+    const old = new FlurfunkGame();
+    old.addSeat('dev-a', 'Anna');
+    assert.equal(old.restore(data), true);
+    old.move('open', { id: 1 });
+    assert.deepEqual(old.solution(), generate(4711, 6, 1, 1).solution);
+    assert.deepEqual(old.view(DEVICES, 'dev-a').active!.clues.map((c) => c.text), generate(4711, 6, 1, 1).clues.map((c) => c.text));
+    assert.notDeepEqual(generate(4711, 6, 1, 1).clues, generate(4711, 6, 1).clues, 'der neue Stand baut „Leicht“ anders');
+    for (const level of [2, 3, 4]) assert.deepEqual(generate(4711, 9, level, 1), generate(4711, 9, level), 'die anderen Stufen sind unverändert');
   });
 });

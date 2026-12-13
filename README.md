@@ -358,6 +358,8 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   Ein Löser mit den Schlüssen der Stufe prüft, dass das Rätsel aufgeht; Überflüssiges wird gestrichen.
 - Schreibtisch: bis zu 12 offene Fälle nebeneinander. Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die
   eigenen Eintragungen (`snapshot`/`restore`); der Stand wird ohne Rückfrage fortgesetzt (`alwaysContinue`).
-  Ändert sich der Generator, muss `VERSION` steigen – ältere Fälle fallen dann weg.
+  Ändert sich der Generator, steigt `VERSION`; jeder Fall merkt sich seinen Stand und wird damit wieder gebaut
+  (Änderungen im Generator also an `v` binden, damit ältere Fälle bleiben, wie sie waren).
+- „Leicht“ (ab Stand 2) geht Schritt für Schritt auf: Immer hat eine Person nur noch genau ein mögliches Feld.
 - Spiele für genau eine Person fragen nicht nach dem Namen (gemerkter Name oder „Du“).
 - Hilfen: „Prüfen“ zählt falsch stehende Personen, „Tipp“ setzt eine Person; beides wird mitgezählt.

@@ -81,7 +81,7 @@
         <h2>Neuer Fall</h2>
         <p class="ff-label">Schwierigkeit</p>
         <div class="ff-chips" role="group" aria-label="Schwierigkeit">${game.levels.map((name, i) => `<button type="button" class="ff-chip ${i + 1 === level ? 'on' : ''}" data-level="${i + 1}" aria-pressed="${i + 1 === level}">${esc(name)}</button>`).join('')}</div>
-        <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][level - 1]}
+        <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke. Schritt für Schritt lösbar – immer bleibt für eine Person nur ein Feld.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][level - 1]}
           <span id="ff-size">Grundriss ${game.levelSizes[level - 1].map((n) => `${n}×${n}`).join(' bis ')}.</span></p>
         <button type="button" class="btn primary big" id="ff-create" ${full || app.sending ? 'disabled' : ''}>${full ? 'Schreibtisch voll' : 'Fall anlegen'}</button>
       </div>`;
