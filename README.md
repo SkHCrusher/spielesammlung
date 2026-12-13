@@ -239,6 +239,8 @@ Bluff-Würfelspiel für 2–6 (`src/games/flunkerbecher/game.ts`, `public/games/
 - Reihum wird angesagt, wie viele Würfel am ganzen Tisch mindestens eine Augenzahl zeigen. Die Ansagen wandern
   über eine Leiste (`fieldOf`): Zahlenfelder, nach je zweien ein Joker-Feld (1, 2, J1, 3, 4, J2 …). Überbieten heißt:
   ein Feld weiter – oder dasselbe Zahlenfeld mit höherer Augenzahl. Auf einem Joker-Feld zählen nur die Einsen.
+  Die Leiste reicht immer bis 20 (`TRACK`, Joker-Felder bis 10) – auch über die Würfelzahl am Tisch hinaus. Sie ist
+  einreihig, lässt sich zur Seite schieben und läuft auf jedem Gerät zur aktuellen Ansage mit.
 - Statt zu überbieten, kann man anzweifeln: Alle decken auf. Stimmt die Ansage, gibt die zweifelnde Person einen
   Würfel ab, sonst die ansagende. Wer abgibt, beginnt die nächste Runde.
 - Einsen sind Joker (abschaltbar; dann hat die Leiste nur Zahlenfelder und die Eins ist eine Augenzahl wie jede andere).

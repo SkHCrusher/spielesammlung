@@ -10,7 +10,8 @@
       <li><b>Ansagen:</b> Wer dran ist, sagt an, wie viele Würfel <i>am ganzen Tisch</i> mindestens eine Augenzahl zeigen – zum Beispiel „vier Fünfen“.
         Ob das stimmt, weiß niemand genau: Flunkern ist erlaubt.</li>
       <li><b>Leiste:</b> Die Ansagen wandern über die Leiste. Jede Ansage muss höher sein als die vorige: ein Feld weiter –
-        oder dasselbe Zahlenfeld mit höherer Augenzahl. Tippe ein Feld an und wähle die Augenzahl.</li>
+        oder dasselbe Zahlenfeld mit höherer Augenzahl. Tippe ein Feld an und wähle die Augenzahl.
+        Die Leiste reicht bis 20, lässt sich zur Seite schieben und läuft mit der Ansage mit.</li>
       <li><b>Anzweifeln:</b> Statt zu überbieten, zweifelst du die letzte Ansage an. Dann decken alle auf.
         Stimmt die Ansage (oder liegen sogar mehr), gibst <i>du</i> einen Würfel ab – sonst die Person, die angesagt hat.</li>
       <li><b>Joker:</b> Einsen zählen für jede Augenzahl mit (in der Lobby abschaltbar). Zwischen den Zahlenfeldern liegen Joker-Felder:
@@ -37,6 +38,8 @@
   const ONE = ['', 'Eins', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs'];
   /** Wie lange das Aufdecken stehen bleibt, bevor die neue Runde zu sehen ist. */
   const REVEAL_MS = 5000;
+  /** Die Leiste hat Zahlenfelder bis 20 (und Joker-Felder bis 10). */
+  const TRACK = 20;
 
   let app = null;
   let root = null;
@@ -45,6 +48,9 @@
   /** Auswahl für die eigene Ansage. */
   let pick = { count: 1, face: 2 };
   let turnKey = '';
+  let boardKey = '';
+  /** Wohin die Leiste gerade gleitet. */
+  let goal = null;
   let busy = false;
   /** Das Aufdecken, das gerade gezeigt wird (seq) – und bis wann. */
   let showing = 0;
@@ -76,11 +82,10 @@
       board.innerHTML = '';
       return;
     }
-    const all = total();
     const last = game.bids.at(-1) ?? null;
     const mine = app.canAct();
     const fields = [];
-    for (let count = 1; count <= all; count++) {
+    for (let count = 1; count <= TRACK; count++) {
       fields.push({ joker: false, count });
       if (game.jokers && count % 2 === 0) fields.push({ joker: true, count: count / 2 });
     }
@@ -93,6 +98,16 @@
         ${mine && open ? '' : 'disabled'} aria-pressed="${sel}" aria-label="${label}${now ? ' – aktuelle Ansage' : ''}" ${now ? `style="--c:${app.seatColor(last.seatId)}"` : ''}>
         <span class="fb-num">${count}</span>${joker ? '<span class="fb-star" aria-hidden="true"></span>' : ''}${now ? die(last.face, 'sm mark') : ''}</button>`;
     }).join('');
+    // Mitlaufen: Nach jeder neuen Ansage rückt ihr Feld nach vorn (das Feld davor bleibt zu sehen) (wer selbst scrollt, wird nicht gestört)
+    const key = `${game.match}:${game.round}:${game.bids.length}`;
+    if (key !== boardKey) {
+      const smooth = boardKey !== '';
+      boardKey = key;
+      const at = board.querySelector('.fb-field.now') ?? board.firstElementChild;
+      goal = at ? { left: Math.max(0, at.offsetLeft - board.offsetLeft - 62), smooth, until: Date.now() + 800 } : null;
+    }
+    // Neu gezeichnet wird öfter als einmal je Ansage – das würde ein laufendes Gleiten abbrechen, also noch einmal anstoßen
+    if (goal && Date.now() < goal.until) board.scrollTo({ left: goal.left, behavior: goal.smooth ? 'smooth' : 'auto' });
   }
 
   /** Der Tisch: ein Becher je Person – verdeckt oder, beim Aufdecken, mit allen Würfeln. */
@@ -269,6 +284,7 @@
       if (game.match !== match) {
         match = game.match;
         turnKey = '';
+        boardKey = '';
         // Beim Dazukommen oder Neuladen nichts nachspielen, was schon vorbei ist
         seen = seq;
         showing = 0;

@@ -49,8 +49,8 @@ describe('Flunkerbecher: Ansagen', () => {
     assert.match(game.move('doubt', {}) ?? '', /noch keine Ansage/);
     assert.match(bid(game, 2, 7) ?? '', /1 bis 6/);
     assert.match(bid(game, 0, 3) ?? '', /wie viele/);
-    assert.match(bid(game, 16, 3) ?? '', /nur 15 Würfel/);
-    assert.match(bid(game, 8, 1) ?? '', /Mehr als 7 Joker/);
+    assert.match(bid(game, 21, 3) ?? '', /nur bis 20/);
+    assert.match(bid(game, 11, 1) ?? '', /Mehr als 10 Joker/);
     assert.equal(bid(game, 3, 4), null);
     assert.deepEqual(view(game).bids, [{ seatId: a, count: 3, face: 4 }]);
     assert.equal(view(game).currentSeatId, b);

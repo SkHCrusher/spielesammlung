@@ -47,6 +47,9 @@ export interface FlunkerView {
   ranking: { seatId: string; total: number }[];
 }
 
+/** Die Leiste hat Zahlenfelder von 1 bis 20 (mit Jokern dazu zehn Joker-Felder). */
+export const TRACK = 20;
+
 /**
  * Platz einer Ansage auf der Leiste. Mit Jokern liegt nach je zwei Zahlenfeldern ein Joker-Feld:
  * 1, 2, J1, 3, 4, J2, 5, 6, J3 … – „zwei Joker“ ist also mehr als „vier Fünfen“ und weniger als „fünf Zweien“.
@@ -141,9 +144,9 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     return Object.values(this.dice).reduce((sum, d) => sum + d.length, 0);
   }
 
-  /** So viele darf man höchstens ansagen: alle Würfel – bei Jokern so viele, wie die Leiste Joker-Felder hat. */
+  /** So weit reicht die Leiste: Zahlenfelder bis 20, Joker-Felder bis 10 – unabhängig davon, wie viele Würfel noch liegen. */
   private most(face: number): number {
-    return this.jokers && face === 1 ? Math.floor(this.total() / 2) : this.total();
+    return this.jokers && face === 1 ? TRACK / 2 : TRACK;
   }
 
   /** Kleinste erlaubte Ansage je Augenzahl (1 = Joker, wenn sie zählen) – mehr, als die Leiste hergibt, kann niemand ansagen. */
@@ -168,7 +171,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
   private bid(count: unknown, face: unknown): ActionResult {
     if (typeof face !== 'number' || !Number.isInteger(face) || face < 1 || face > 6) return 'Sag eine Augenzahl von 1 bis 6 an.';
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) return 'Sag an, wie viele Würfel es mindestens sind.';
-    if (count > this.most(face)) return this.jokers && face === 1 ? `Mehr als ${this.most(face)} Joker kann man nicht ansagen.` : `Am Tisch liegen nur ${this.total()} Würfel.`;
+    if (count > this.most(face)) return this.jokers && face === 1 ? `Mehr als ${this.most(face)} Joker kann man nicht ansagen.` : `Die Leiste geht nur bis ${TRACK}.`;
     if (!outbids({ count, face }, this.bids.at(-1) ?? null, this.jokers)) return 'Du musst überbieten: ein Feld weiter auf der Leiste – oder dasselbe Feld mit höherer Augenzahl.';
     this.bids.push({ seatId: this.seats[this.current].id, count, face });
     this.advance();
