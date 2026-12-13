@@ -57,6 +57,7 @@ describe('Flurfunk im Browser', () => {
     await page.click('[data-level="4"]');
     assert.match(await page.locator('#ff-size').textContent() ?? '', /10×10 bis 12×12/);
     await newCase(page, 1);
+    assert.match(await page.locator('#ff-story .ff-ask').textContent() ?? '', /^Wer .+\?$/);
     assert.equal(await page.locator('.ff-tray [data-tool]').count(), 7, 'Kreuz und sechs Personen');
     assert.equal(await page.locator('.ff-person').count(), 6);
     assert.equal(await page.locator('.ff-person.victim .ff-rule').count(), 1);
@@ -159,6 +160,17 @@ describe('Flurfunk im Browser', () => {
     const zoomed = await page.locator('#ff-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth]);
     assert.ok(zoomed[0] > zoomed[1] + 100, JSON.stringify(zoomed));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'auch vergrößert läuft nur der Grundriss');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('breiter Bildschirm: Grundriss und Hinweise stehen nebeneinander, der Grundriss passt ganz ins Fenster', async () => {
+    const page = await desk({ viewport: { width: 867, height: 670 } });
+    await newCase(page, 2);
+    const [board, side] = await page.evaluate(() => ['#ff-board', '#ff-bottom'].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom].map(Math.round)));
+    assert.ok(side[0] >= board[2], `Hinweise rechts neben dem Grundriss: ${JSON.stringify([board, side])}`);
+    assert.ok(board[3] <= 670, `Grundriss ganz sichtbar: ${JSON.stringify(board)}`);
+    assert.ok(Math.abs(side[1] - board[1]) < 80, 'beide beginnen oben');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
     assert.deepEqual(page.errors, []);
   });
 

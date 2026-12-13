@@ -90,6 +90,8 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.deepEqual([c.n, c.level, c.placed, c.solved, c.culprit, c.tip], [6, 1, 0, false, null, null]);
     assert.equal(c.people.length, 6);
     assert.ok(c.clues.length >= 5);
+    assert.match(c.story, /\?$/, 'der Fall endet mit der Frage, wer es war');
+    assert.ok(c.story.length > 80, 'und sagt, warum das ein Problem ist');
     assert.ok(!('solution' in c));
     assert.ok(!JSON.stringify(view(game)).includes('"solution"'));
     assert.deepEqual(c.place, [-1, -1, -1, -1, -1, -1]);

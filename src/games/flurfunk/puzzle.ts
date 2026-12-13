@@ -74,15 +74,15 @@ const OUTSIDE: readonly RoomKind[] = [
 
 /** Die Fälle: Was ist passiert (mit „wessen“), und der Satz zur Auflösung. */
 const STORIES: readonly { title: string; text: string; tip: string }[] = [
-  { title: 'Der Joghurt-Fall', text: 'Jemand hat den Joghurt {gen} aus dem Kühlschrank gegessen.', tip: 'Der Name stand sogar drauf.' },
-  { title: 'Der Stick-Fall', text: 'Jemand hat einen gefundenen USB-Stick in den Rechner {gen} gesteckt – jetzt ist ein Virus im Netz.', tip: 'Fremde Sticks gehören nicht in den Rechner.' },
-  { title: 'Der Tassen-Fall', text: 'Jemand hat die Lieblingstasse {gen} zerbrochen und die Scherben versteckt.', tip: 'Die Scherben lagen unter der Spüle.' },
-  { title: 'Der Paketmail-Fall', text: 'Jemand hat am Rechner {gen} auf den Link in einer falschen Paketmail geklickt.', tip: 'Erst den Absender prüfen, dann klicken.' },
-  { title: 'Der Kuchen-Fall', text: 'Jemand hat den Geburtstagskuchen {gen} angeschnitten, bevor gefeiert wurde.', tip: 'Die Krümel führten bis zum Schreibtisch.' },
-  { title: 'Der Zettel-Fall', text: 'Jemand hat das Passwort {gen} auf einen Zettel geschrieben und an den Bildschirm geklebt.', tip: 'Passwörter gehören nicht an den Bildschirm.' },
-  { title: 'Der Pflanzen-Fall', text: 'Jemand hat die Zimmerpflanze {gen} mit kaltem Kaffee gegossen.', tip: 'Die Pflanze hat es überlebt.' },
-  { title: 'Der Stuhl-Fall', text: 'Jemand hat den Bürostuhl {gen} heimlich ganz nach unten gestellt.', tip: 'Der Hebel ist rechts unter dem Sitz.' },
-  { title: 'Der Rundmail-Fall', text: 'Jemand hat vom Rechner {gen} aus eine Antwort „an alle“ geschickt.', tip: '„Allen antworten“ ist selten nötig.' },
+  { title: 'Der Joghurt-Fall', text: 'Der Joghurt {gen} ist weg – dabei stand der Name groß auf dem Deckel, und die Mittagspause ist damit gelaufen. Wer hat ihn aus dem Kühlschrank gegessen?', tip: 'Der leere Becher lag im Papierkorb.' },
+  { title: 'Der Stick-Fall', text: 'Im ganzen Büro geht nichts mehr: Ein Virus hat das Netz lahmgelegt. Er kam von einem gefundenen USB-Stick, der im Rechner {gen} steckte. Wer hat ihn dort eingesteckt?', tip: 'Fremde Sticks gehören nicht in den Rechner.' },
+  { title: 'Der Tassen-Fall', text: 'Die Lieblingstasse {gen} ist zerbrochen – ein Erbstück, nicht zu ersetzen. Und statt es zuzugeben, hat jemand die Scherben versteckt. Wer war das?', tip: 'Die Scherben lagen unter der Spüle.' },
+  { title: 'Der Paketmail-Fall', text: 'Am Rechner {gen} hat jemand auf den Link in einer gefälschten Paketmail geklickt – jetzt sind alle Dateien gesperrt, und Fremde verlangen Lösegeld. Wer hat geklickt?', tip: 'Erst den Absender prüfen, dann klicken.' },
+  { title: 'Der Kuchen-Fall', text: 'Der Geburtstagskuchen {gen} war als Überraschung für die Feier am Nachmittag gedacht – jetzt fehlt ein großes Stück, und die Überraschung ist dahin. Wer hat ihn heimlich angeschnitten?', tip: 'Die Krümel führten bis zum Schreibtisch.' },
+  { title: 'Der Zettel-Fall', text: 'Das Passwort {gen} klebte auf einem Zettel am Bildschirm, für jeden Besucher lesbar – nun müssen alle Zugänge gesperrt und neu vergeben werden. Wer hat den Zettel geschrieben und aufgehängt?', tip: 'Passwörter gehören nicht an den Bildschirm.' },
+  { title: 'Der Pflanzen-Fall', text: 'Die Zimmerpflanze {gen}, seit Jahren liebevoll gepflegt, lässt alle Blätter hängen: Jemand hat sie mit kaltem Kaffee gegossen. Wer war das?', tip: 'Die Pflanze hat es überlebt.' },
+  { title: 'Der Stuhl-Fall', text: 'Der Bürostuhl {gen} war heimlich ganz nach unten gestellt – beim Hinsetzen gab es einen bösen Schreck, der Kaffee landete auf den Unterlagen, und der Rücken zwickt bis heute. Wer hat den Stuhl verstellt?', tip: 'Der Hebel ist rechts unter dem Sitz.' },
+  { title: 'Der Rundmail-Fall', text: 'Vom Rechner {gen} aus ging eine peinliche Antwort „an alle“ – die ganze Firma hat mitgelesen, was nur für eine Person bestimmt war. Wer hat sie abgeschickt?', tip: '„Allen antworten“ ist selten nötig.' },
 ];
 export const storyTitle = (seed: number): string => STORIES[seed % STORIES.length].title;
 

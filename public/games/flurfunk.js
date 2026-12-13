@@ -171,7 +171,7 @@
         <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !app.sending ? '' : 'disabled'}>Fall abschließen</button>`}
       </div>
       <div class="ff-file">
-        <p class="ff-story">${esc(c.story)}</p>
+        <p class="ff-story" id="ff-story">${esc(c.story).replace(/\s*([^.!?]+\?)$/, '<b class="ff-ask">$1</b>')}</p>
         <ul class="ff-people">${c.people.map((p, e) => `<li class="ff-person ${e === c.victim ? 'victim' : ''}" data-person="${e}">
             <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen">${token(c, e)}<b>${esc(p.name)}</b></button>
             <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
