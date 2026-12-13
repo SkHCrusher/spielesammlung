@@ -52,7 +52,7 @@
   let zoom = false;
   /** Fall, dessen Weglegen gerade bestätigt werden soll. */
   let asking = 0;
-  let pick = { size: 6, level: 1 };
+  let level = 1;
 
   const $ = (id) => root.querySelector(`#${id}`);
   const esc = (text) => app.esc(text);
@@ -79,12 +79,10 @@
     const full = open.length >= game.maxOpen;
     $('ff-bottom').innerHTML = `<div class="ff-new">
         <h2>Neuer Fall</h2>
-        <p class="ff-label">Größe</p>
-        <div class="ff-chips" role="group" aria-label="Größe">${game.sizes.map((n) => `<button type="button" class="ff-chip ${n === pick.size ? 'on' : ''}" data-size="${n}" aria-pressed="${n === pick.size}">${n}×${n}</button>`).join('')}</div>
         <p class="ff-label">Schwierigkeit</p>
-        <div class="ff-chips" role="group" aria-label="Schwierigkeit">${game.levels.map((name, i) => `<button type="button" class="ff-chip ${i + 1 === pick.level ? 'on' : ''}" data-level="${i + 1}" aria-pressed="${i + 1 === pick.level}">${esc(name)}</button>`).join('')}</div>
-        <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][pick.level - 1]}
-          Die Größe bestimmt vor allem, wie lange ein Fall dauert.</p>
+        <div class="ff-chips" role="group" aria-label="Schwierigkeit">${game.levels.map((name, i) => `<button type="button" class="ff-chip ${i + 1 === level ? 'on' : ''}" data-level="${i + 1}" aria-pressed="${i + 1 === level}">${esc(name)}</button>`).join('')}</div>
+        <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][level - 1]}
+          <span id="ff-size">Grundriss ${game.levelSizes[level - 1].map((n) => `${n}×${n}`).join(' bis ')}.</span></p>
         <button type="button" class="btn primary big" id="ff-create" ${full || app.sending ? 'disabled' : ''}>${full ? 'Schreibtisch voll' : 'Fall anlegen'}</button>
       </div>`;
   }
@@ -213,9 +211,8 @@
         }
         if (asking) asking = 0;
         if (at('[data-open]')) return void send('open', { id: Number(at('[data-open]').dataset.open) });
-        if (at('[data-size]')) pick.size = Number(at('[data-size]').dataset.size);
-        else if (at('[data-level]')) pick.level = Number(at('[data-level]').dataset.level);
-        else if (at('#ff-create:not(:disabled)')) return void send('new', { ...pick });
+        if (at('[data-level]')) level = Number(at('[data-level]').dataset.level);
+        else if (at('#ff-create:not(:disabled)')) return void send('new', { level });
         return draw();
       }
       if (at('#ff-desk') || at('#ff-back')) return void send('desk');
