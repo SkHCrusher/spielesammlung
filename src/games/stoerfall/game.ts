@@ -5,7 +5,7 @@
 // Person, die eine der drei Karten hat, verdeckt eine. Wer sich sicher ist, klagt an: richtig gewinnt,
 // falsch scheidet aus. Regeln, Karten, Notizen und Computer laufen hier; jedes Gerät sieht nur die eigenen Karten.
 
-import { TableGame, type ActionResult, type Random, type Seat } from '../table.js';
+import { shuffle, TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
 /** Karten: w = wer (Crew), m = Modul, t = Werkzeug – jeweils mit Nummer. Jeder Platz spielt eine Crew-Figur. */
 export const CREW = ['Kapitänin', 'Ingenieur', 'Ärztin', 'Funker', 'Köchin', 'Forscher'] as const;
@@ -167,11 +167,7 @@ export class StoerfallGame extends TableGame<StoerfallView> {
     this.figures = [...STARTS];
     const pick = (kind: string) => num(ofKind(kind)[this.random(0, ofKind(kind).length)]);
     this.solution = { who: pick('w'), module: pick('m'), tool: pick('t') };
-    const deck = ALL_CARDS.filter((card) => !cardsOf(this.solution).includes(card));
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = this.random(0, i + 1);
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
+    const deck = shuffle(ALL_CARDS.filter((card) => !cardsOf(this.solution).includes(card)), this.random);
     // Alle Karten werden reihum verteilt – geht es nicht auf, haben manche eine mehr
     this.hands = Object.fromEntries(this.seats.map((seat) => [seat.id, [] as string[]]));
     deck.forEach((card, i) => this.hands[this.seats[i % this.seats.length].id].push(card));
@@ -272,7 +268,7 @@ export class StoerfallGame extends TableGame<StoerfallView> {
 
   private roll(): ActionResult {
     if (this.stage !== 'turn') return 'Du hast schon gewürfelt.';
-    this.dice = [this.random(1, 7), this.random(1, 7)];
+    this.dice = [this.rollDie(), this.rollDie()];
     this.stage = 'move';
     if (!this.targets().length) this.endTurn();
     return null;
@@ -463,7 +459,7 @@ export class StoerfallGame extends TableGame<StoerfallView> {
       }),
       solution: over ? this.solution : null,
       ranking: over
-        ? this.seats.map((s) => ({ seatId: s.id, total: s.id === this.winner ? 1 : 0 })).sort((a, b) => b.total - a.total)
+        ? this.standings((s) => (s.id === this.winner ? 1 : 0))
         : [],
     };
   }

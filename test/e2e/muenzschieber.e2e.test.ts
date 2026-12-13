@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { MuenzschieberGame } from '../../src/games/muenzschieber/game.js';
 import { COIN_R, EDGE, PERIOD, PUSHER_BACK, PUSHER_STROKE, pusherAt, sweepAt } from '../../src/games/muenzschieber/physics.js';
-import { addSeat, createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
+import { addSeat, createRoom, env, joinRoom, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -392,10 +392,7 @@ describe('Münzschieber im Browser', () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'muenzschieber');
     const ben = await phone(devices['Pixel 7']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await anna.locator('[data-drop]').waitFor();
     await ben.locator('.ms-wait', { hasText: 'Anna wirft ein' }).waitFor();
@@ -416,10 +413,7 @@ describe('Münzschieber im Browser', () => {
     const anna = await phone();
     await createRoom(anna, 'Anna', 'online', 'muenzschieber');
     const ben = await phone(); // gleiches Gerät → gleiche Bildgröße, Bilder direkt vergleichbar
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await anna.locator('[data-drop]').waitFor();
     await ben.locator('.ms-wait', { hasText: 'Anna wirft ein' }).waitFor();

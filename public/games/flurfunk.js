@@ -50,7 +50,6 @@
   let tool = null;
   let toolCase = 0;
   let zoom = false;
-  let busy = false;
   /** Fall, dessen Weglegen gerade bestätigt werden soll. */
   let asking = 0;
   let pick = { size: 6, level: 1 };
@@ -86,7 +85,7 @@
         <div class="ff-chips" role="group" aria-label="Schwierigkeit">${game.levels.map((name, i) => `<button type="button" class="ff-chip ${i + 1 === pick.level ? 'on' : ''}" data-level="${i + 1}" aria-pressed="${i + 1 === pick.level}">${esc(name)}</button>`).join('')}</div>
         <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][pick.level - 1]}
           Die Größe bestimmt vor allem, wie lange ein Fall dauert.</p>
-        <button type="button" class="btn primary big" id="ff-create" ${full || busy ? 'disabled' : ''}>${full ? 'Schreibtisch voll' : 'Fall anlegen'}</button>
+        <button type="button" class="btn primary big" id="ff-create" ${full || app.sending ? 'disabled' : ''}>${full ? 'Schreibtisch voll' : 'Fall anlegen'}</button>
       </div>`;
   }
 
@@ -169,9 +168,9 @@
     const general = clueLines(null);
     $('ff-bottom').innerHTML = `${tray}${status}
       <div class="ff-actions">${c.solved ? '<button type="button" class="btn primary" id="ff-back">Zurück zum Schreibtisch</button>' : `
-        <button type="button" class="btn" id="ff-checkbtn" ${busy ? 'disabled' : ''}>Prüfen</button>
-        <button type="button" class="btn" id="ff-hintbtn" ${busy ? 'disabled' : ''}>Tipp</button>
-        <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !busy ? '' : 'disabled'}>Fall abschließen</button>`}
+        <button type="button" class="btn" id="ff-checkbtn" ${app.sending ? 'disabled' : ''}>Prüfen</button>
+        <button type="button" class="btn" id="ff-hintbtn" ${app.sending ? 'disabled' : ''}>Tipp</button>
+        <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !app.sending ? '' : 'disabled'}>Fall abschließen</button>`}
       </div>
       <div class="ff-file">
         <p class="ff-story">${esc(c.story)}</p>
@@ -192,10 +191,7 @@
   }
 
   async function send(type, payload = {}) {
-    if (busy) return;
-    busy = true;
-    await app.move(type, payload);
-    busy = false;
+    await app.once(type, payload);
     if (game && root.isConnected) draw();
   }
 
@@ -300,7 +296,6 @@
 
     reset() {
       game = null;
-      busy = false;
       asking = 0;
       toolCase = 0;
       tool = null;

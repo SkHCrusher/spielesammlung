@@ -197,7 +197,7 @@ export class LevelsprungGame extends TableGame<LevelsprungView> {
   private roll(): ActionResult {
     const seat = this.seats[this.current];
     const board = this.board!;
-    const value = this.random(1, 7);
+    const value = this.rollDie();
     const from = this.positions.get(seat.id)!;
     const over = this.exact && from + value > board.size;
     const to = over ? from : Math.min(board.size, from + value);
@@ -255,7 +255,7 @@ export class LevelsprungGame extends TableGame<LevelsprungView> {
       exact: this.phase === 'setup' ? this.settings.ziel === 1 : this.exact,
       lastMove: this.lastMove,
       ranking: this.phase === 'finished'
-        ? this.seats.map((seat) => ({ seatId: seat.id, total: this.positions.get(seat.id) ?? 0 })).sort((a, b) => b.total - a.total)
+        ? this.standings((seat) => this.positions.get(seat.id) ?? 0)
         : [],
     };
   }

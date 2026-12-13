@@ -75,9 +75,7 @@
     return laneSpot(slot, pos - TRACK);
   }
 
-  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  const dieHtml = (value, cls = '') => `<span class="if-cube ${cls}${value ? '' : ' blank'}" aria-label="${value ? `Würfel zeigt ${value}` : 'Würfel'}">${
-    Array.from({ length: 9 }, (_, i) => `<i class="${value && PIPS[value].includes(i) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const dieHtml = (value, cls = '') => `<span class="if-cube ${cls}${value ? '' : ' blank'}" aria-label="${value ? `Würfel zeigt ${value}` : 'Würfel'}">${app.dieFace(value)}</span>`;
 
   const fix = (n) => Math.round(n * 10) / 10;
   /** Geschlossene Linie um die Mitte mit Abstand `r(winkel)`. */
@@ -191,7 +189,6 @@
   let game = null;
   let root = null;
   let match = null;
-  let busy = false;
   let boardKey = '';
   let shownMove = null;
   let shownRoll = null;
@@ -202,19 +199,13 @@
   const STEP_MS = 120;
 
   const $ = (id) => document.getElementById(id);
-  const name = (seatId) => `<b>${app.esc(app.seatName(seatId))}</b>`;
+  const name = (seatId) => app.seatLabel(seatId);
   const own = () => game.seats.filter((s) => !s.bot && s.ownerId === app.clientId);
   /** „Du“ nur, wenn an diesem Gerät genau eine Person sitzt – sonst steht der Name da. */
   const mine = (seatId) => own().length === 1 && own()[0].id === seatId;
 
   async function send(type, payload) {
-    if (busy) return;
-    busy = true;
-    try {
-      await app.move(type, payload);
-    } finally {
-      busy = false;
-    }
+    await app.once(type, payload);
   }
 
   function bind(el) {
@@ -503,7 +494,6 @@
 
     reset() {
       match = null;
-      busy = false;
       boardKey = '';
       walking.clear();
       timers.forEach(clearTimeout);

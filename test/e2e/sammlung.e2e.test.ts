@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
-import { addSeat, broadcast, browserName, createRoom, dice, env, phone, serverRoom, startGame } from './setup.js';
+import { addSeat, broadcast, browserName, createRoom, dice, env, joinRoom, phone, serverRoom, startGame } from './setup.js';
 
 /** Der Server meldet ab jetzt eine andere Version; die Seite fragt nach, sobald sie wieder sichtbar wird. */
 async function deploy(page: Page, build: string) {
@@ -108,10 +108,7 @@ describe('Jemand ist nicht da', () => {
     await hookSocket(anna);
     await createRoom(anna, 'Anna', 'online', 'wuerfel');
     const ben = await phone(devices['iPhone 13']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await ben.locator('#roll').waitFor();
     assert.equal(await ben.locator('#away-veil').isVisible(), false);
@@ -143,10 +140,7 @@ describe('Jemand ist nicht da', () => {
     await hookSocket(anna);
     await createRoom(anna, 'Anna', 'online', 'wuerfel');
     const ben = await phone(devices['iPhone 13']);
-    await ben.goto(anna.url());
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await anna.click('#start');
     await ben.locator('#roll').waitFor();
     await socket(anna, 'disconnect');

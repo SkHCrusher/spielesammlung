@@ -155,7 +155,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     this.bids = [];
     this.rolled = false;
     for (const seat of this.seats) {
-      this.dice[seat.id] = this.dice[seat.id].map(() => this.random(1, 7)).sort((a, b) => a - b);
+      this.dice[seat.id] = this.dice[seat.id].map(() => this.rollDie()).sort((a, b) => a - b);
       this.open[seat.id] = [];
     }
   }
@@ -228,7 +228,7 @@ export class FlunkerbecherGame extends TableGame<FlunkerView> {
     }
     if (cup.length === 0) return 'Mindestens ein Würfel muss unter dem Becher bleiben.';
     this.open[id] = [...this.open[id], ...(out as number[])].sort((a, b) => a - b);
-    this.dice[id] = cup.map(() => this.random(1, 7)).sort((a, b) => a - b);
+    this.dice[id] = cup.map(() => this.rollDie()).sort((a, b) => a - b);
     this.rolled = true;
     return null;
   }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import { cellsOf, type SchiffeGame } from '../../src/games/schiffe/game.js';
-import { addSeat, browserName, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { addSeat, browserName, createRoom, env, joinRoom, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const game = async (page: Page) => (await serverRoom(page)).game as SchiffeGame;
@@ -222,11 +222,7 @@ describe('Schiffe versenken im Browser', () => {
     const anna = await phone();
     const ben = await phone(devices['Pixel 7']);
     await createRoom(anna, 'Anna', 'online', 'schiffe');
-    const code = await anna.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
-    await ben.goto(`${env.url}/schiffe?raum=${code}`);
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await startGame(anna);
     await ben.locator('.sv-ship').first().waitFor();
 

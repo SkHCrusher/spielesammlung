@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { FlickenlandGame } from '../../src/games/flickenland/game.js';
-import { addSeat, createRoom, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { addSeat, createRoom, env, joinRoom, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const cell = (page: Page, where: string) => page.locator(`.fl-cell[data-cell="${where}"]`);
@@ -533,11 +533,7 @@ describe('Rostland im Browser', () => {
     const anna = await phone();
     const ben = await phone(devices['Pixel 7']);
     await createRoom(anna, 'Anna', 'online', 'flickenland');
-    const code = await anna.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
-    await ben.goto(`${env.url}/flickenland?raum=${code}`);
-    await ben.fill('#invite-name', 'Ben');
-    await ben.press('#invite-name', 'Enter');
-    await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+    await joinRoom(ben, anna, 'Ben');
     await stack(anna, '0000', '0000', '0000', '0000', '0111', '0000', '0000');
     await startGame(anna);
 

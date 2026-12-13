@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { FlunkerbecherGame } from '../../src/games/flunkerbecher/game.js';
-import { broadcast, createRoom, dice, env, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { broadcast, createRoom, dice, env, joinRoom, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const panel = (page: Page) => page.locator('#fb-panel');
@@ -15,11 +15,7 @@ async function duo(dice: number[][], setup?: (anna: Page) => Promise<void>) {
   const anna = await phone();
   const ben = await phone(devices['Pixel 7']);
   await createRoom(anna, 'Anna', 'online', 'flunkerbecher');
-  const code = await anna.evaluate(() => (window as unknown as { Sammlung: { roomCode: string } }).Sammlung.roomCode);
-  await ben.goto(`${env.url}/flunkerbecher?raum=${code}`);
-  await ben.fill('#invite-name', 'Ben');
-  await ben.press('#invite-name', 'Enter');
-  await anna.locator('#seat-list .seat', { hasText: 'Ben' }).waitFor();
+  await joinRoom(ben, anna, 'Ben');
   await setup?.(anna);
   await startGame(anna);
   const room = await serverRoom(anna);

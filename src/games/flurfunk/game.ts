@@ -4,7 +4,7 @@
 // Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die eigenen Eintragungen – das Rätsel selbst
 // entsteht aus der Startzahl immer wieder gleich (siehe puzzle.ts).
 
-import { TableGame, type ActionResult, type Random } from '../table.js';
+import { isWhole, TableGame, type ActionResult, type Random } from '../table.js';
 import { generate, LEVELS, SIZES, storyTitle, THINGS, VERSION, type Clue, type Person, type Puzzle, type ThingType } from './puzzle.js';
 
 /** So viele offene Fälle passen auf den Schreibtisch – und so viele gelöste bleiben liegen. */
@@ -71,7 +71,7 @@ export interface FlurfunkView {
   solvedTotal: number;
 }
 
-const whole = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const whole = isWhole;
 
 export class FlurfunkGame extends TableGame<FlurfunkView> {
   private cases: Case[] = [];

@@ -5,6 +5,9 @@ Antworten und UI-Texte auf Deutsch.
 
 - Spiellogik gehört auf den Server (`src/`); der Client in `public/` zeigt nur an und sendet Aktionen.
 - Neue Spiele bauen auf der Raumverwaltung in `src/rooms.ts` auf.
+- Gemeinsames gehört an eine Stelle: Server-Helfer in `src/games/table.ts` (`shuffle`, `rollDie`, `standings`, `isWhole` …),
+  Client-Helfer im `app`-Objekt von `public/app.js` (`once`, `seatLabel`, `mySeatId`, `dieFace` …), Test-Helfer in
+  `test/e2e/setup.ts` (`createRoom`, `joinRoom` …). Vor neuem Code dort nachsehen; was ein zweites Spiel braucht, dorthin ziehen.
 - Styles zentral in `public/style.css`; `public/games/<spiel>.css` nur für Spieleigenes und bewusste Abweichungen.
 - Eigene Spielnamen und eigenes Design verwenden: keine geschützten Markennamen oder Originalgestaltung
   bekannter Spiele (z. B. das Würfelspiel als eigenes „Würfelspiel“ mit eigenem Namen, nicht „Kniffel“).

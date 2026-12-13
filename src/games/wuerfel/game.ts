@@ -110,7 +110,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
     if (this.rollsUsed >= ROLLS_PER_TURN) return 'Keine Würfe mehr – trage jetzt ein Ergebnis ein.';
     if (this.rollsUsed > 0 && this.held.every(Boolean)) return 'Alle Würfel sind gehalten.';
     const kept = this.rollsUsed > 0 ? [...this.held] : Array(DICE_COUNT).fill(false);
-    this.dice = this.dice.map((value, i) => (kept[i] ? value : this.random(1, 7)));
+    this.dice = this.dice.map((value, i) => (kept[i] ? value : this.rollDie()));
     if (this.rollsUsed === 0) {
       const seat = this.currentSeat()!;
       this.history.push({ seatId: seat.id, round: totals(this.sheets.get(seat.id)!).filled + 1, rolls: [], result: null });
@@ -209,9 +209,7 @@ export class WuerfelGame extends TableGame<WuerfelView> {
 
     const ranking =
       this.phase === 'finished'
-        ? this.seats
-            .map((s) => ({ seatId: s.id, total: totals(this.sheets.get(s.id)!, this.extras.get(s.id)).total }))
-            .sort((a, b) => b.total - a.total)
+        ? this.standings((s) => totals(this.sheets.get(s.id)!, this.extras.get(s.id)).total)
         : [];
 
     return {

@@ -3,7 +3,7 @@
 // → Geber deckt auf und zieht bis 17 → Auszahlung → Ergebnis bleibt liegen, bis jemand „Nächste Runde“
 // wählt. Wer am Ende die meisten Chips hat, gewinnt.
 
-import { TableGame, type ActionResult, type Random, type Seat, type SettingSpec } from '../table.js';
+import { shuffle, TableGame, type ActionResult, type Random, type Seat, type SettingSpec } from '../table.js';
 import {
   cardValue,
   DECKS,
@@ -756,12 +756,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
     const chips = d.chips as number[];
     this.players = new Map(this.seats.map((s, i) => [s.id, newPlayer(chips[i], rebuys[i] ?? 0)]));
     // Dieselben Karten, aber neu gemischt: aus einem Spielstand lässt sich keine Reihenfolge ablesen
-    const shoe = [...(d.shoe as Card[])];
-    for (let i = shoe.length - 1; i > 0; i--) {
-      const j = this.random(0, i + 1);
-      [shoe[i], shoe[j]] = [shoe[j], shoe[i]];
-    }
-    this.shoe = shoe;
+    this.shoe = shuffle([...(d.shoe as Card[])], this.random);
     this.stacked = [];
     this.dealer = [];
     this.history = [];
@@ -835,7 +830,7 @@ export class EinundzwanzigGame extends TableGame<EinundzwanzigView> {
       lastAction: this.lastAction,
       shoeLeft: this.shoe.length,
       ranking: this.phase === 'finished'
-        ? this.seats.map((s) => ({ seatId: s.id, total: this.player(s.id).chips })).sort((a, b) => b.total - a.total)
+        ? this.standings((s) => this.player(s.id).chips)
         : [],
     };
   }

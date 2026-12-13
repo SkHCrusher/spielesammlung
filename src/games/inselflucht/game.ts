@@ -227,7 +227,7 @@ export class InselfluchtGame extends TableGame<InselfluchtView> {
   private roll(): ActionResult {
     if (this.stage !== 'roll') return 'Erst eine Figur ziehen.';
     const seat = this.seats[this.current];
-    const value = this.random(1, 7);
+    const value = this.rollDie();
     const playable = options(this.list(), this.current, value, this.mustHit).length > 0;
     this.lastRoll = { seq: ++this.seq, seatId: seat.id, value, playable };
     this.triesLeft--;

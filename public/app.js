@@ -152,6 +152,32 @@ window.Sammlung = (() => {
     seatName(seatId) {
       return app.seat(seatId)?.name ?? '';
     },
+    /** Name eines Platzes, fett und sicher für HTML – für Statuszeilen der Spiele. */
+    seatLabel(seatId) {
+      return `<b>${esc(app.seatName(seatId))}</b>`;
+    },
+    /** Der eigene Platz an diesem Gerät (der erste, falls es mehrere sind) – oder null beim Zuschauen. */
+    mySeatId() {
+      return app.room?.game.seats.find((s) => !s.bot && s.ownerId === app.clientId)?.id ?? null;
+    },
+    /** Welche der neun Stellen (3×3, zeilenweise ab 0) bei welcher Augenzahl ein Auge zeigen. */
+    PIPS: { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] },
+    /** Würfelfläche als neun Stellen, die mit Auge tragen die Klasse „on“ (0 = leer). */
+    dieFace(value) {
+      return Array.from({ length: 9 }, (_, i) => `<i class="${value && app.PIPS[value].includes(i) ? 'on' : ''}"></i>`).join('');
+    },
+    /** Läuft gerade ein Zug über `once`? Solange bleiben Knöpfe gesperrt. */
+    sending: false,
+    /** Wie `move`, aber nie zweimal gleichzeitig (Schutz vor Doppeltippen). Ergebnis: true bei Erfolg. */
+    async once(type, payload = {}) {
+      if (app.sending) return false;
+      app.sending = true;
+      try {
+        return await app.move(type, payload);
+      } finally {
+        app.sending = false;
+      }
+    },
     avatar(seat, size = '') {
       const inner = seat.bot
         ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3" fill="currentColor"/><path d="M12 3.5v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="9.5" cy="13.5" r="1.5" fill="var(--c)"/><circle cx="14.5" cy="13.5" r="1.5" fill="var(--c)"/></svg>'
