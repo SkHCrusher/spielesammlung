@@ -134,6 +134,22 @@
     return `<div class="ff-scroll ${zoom ? 'zoomed' : ''}" id="ff-scroll"><div class="ff-board" id="ff-board" style="--n:${n}">${html}</div></div>`;
   }
 
+  /** Zeichenerklärung: jedes Möbel, das in diesem Fall vorkommt, mit Bild und Namen. */
+  function legend(c) {
+    const used = Object.keys(WORDS).filter((type) => c.things.some((thing) => thing.type === type));
+    const picture = (type) => (type === 'table' ? '<i class="ff-table" style="inset:14%"></i>'
+      : `<svg viewBox="0 0 ${type === 'car' ? 80 : 40} 40" aria-hidden="true">${type === 'car' ? CAR : ICONS[type]}</svg>`);
+    const item = (type) => `<li class="ff-key ${type === 'car' ? 'wide' : ''}" data-key="${type}"><span class="ff-key-pic">${picture(type)}</span>${WORDS[type]}</li>`;
+    const group = (title, types, id) => (types.length ? `<p class="ff-key-title">${title}</p><ul class="ff-keys" id="${id}">${types.map(item).join('')}</ul>` : '');
+    return `<div class="ff-legend" id="ff-legend">
+        <b>Zeichenerklärung</b>
+        ${group('Hier kann jemand sitzen', used.filter((t) => c.seats.includes(t)), 'ff-keys-sit')}
+        ${group('Hier kann niemand stehen', used.filter((t) => !c.seats.includes(t)), 'ff-keys-block')}
+        ${c.windows.length ? '<p class="ff-key-title">Außerdem</p><ul class="ff-keys"><li class="ff-key" data-key="window"><span class="ff-key-pic"><i class="ff-key-win"></i></span>Fenster</li></ul>' : ''}
+        <p class="ff-key-note">„Neben“ gilt waagerecht und senkrecht im selben Raum.</p>
+      </div>`;
+  }
+
   function renderCase(c) {
     if (toolCase !== c.id) {
       toolCase = c.id;
@@ -177,7 +193,7 @@
             <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
           </li>`).join('')}</ul>
         ${general ? `<div class="ff-general"><b>Außerdem:</b>${general}</div>` : ''}
-        <p class="ff-legend">Sitzen kann man auf ${c.seats.map((t) => WORDS[t]).join(', ')}; alle anderen Möbel sperren ihr Feld. „Neben“ gilt waagerecht und senkrecht im selben Raum.</p>
+        ${legend(c)}
       </div>`;
   }
 

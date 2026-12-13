@@ -58,6 +58,15 @@ describe('Flurfunk im Browser', () => {
     assert.match(await page.locator('#ff-size').textContent() ?? '', /10×10 bis 12×12/);
     await newCase(page, 1);
     assert.match(await page.locator('#ff-story .ff-ask').textContent() ?? '', /^Wer .+\?$/);
+    // Zeichenerklärung: genau die Möbel dieses Falls, mit Bild und Namen, getrennt nach Sitzen und Sperren
+    const game = (await serverRoom(page)).game as FlurfunkGame;
+    const things = new Set(game.view(new Set<string>(), 'x').active!.things.map((t) => t.type));
+    const keys = await page.$$eval('#ff-legend [data-key]', (els) => els.map((el) => [(el as HTMLElement).dataset.key, el.textContent!.trim(), !!el.querySelector('svg, i')]));
+    assert.deepEqual(new Set(keys.map((k) => k[0]).filter((k) => k !== 'window')), things);
+    assert.ok(keys.every((k) => k[1] && k[2]), JSON.stringify(keys));
+    const sit = await page.$$eval('#ff-keys-sit [data-key]', (els) => els.map((el) => (el as HTMLElement).dataset.key));
+    assert.ok(sit.every((k) => ['chair', 'sofa', 'bench'].includes(k!)), JSON.stringify(sit));
+    assert.equal(await page.locator('#ff-keys-block [data-key="chair"], #ff-keys-block [data-key="sofa"], #ff-keys-block [data-key="bench"]').count(), 0);
     assert.equal(await page.locator('.ff-tray [data-tool]').count(), 7, 'Kreuz und sechs Personen');
     assert.equal(await page.locator('.ff-person').count(), 6);
     assert.equal(await page.locator('.ff-person.victim .ff-rule').count(), 1);

@@ -86,7 +86,14 @@
 .ff-clue.ticked { opacity: .45; text-decoration: line-through; }
 .ff-rule { margin: 0; font-size: .88rem; line-height: 1.4; color: var(--muted); }
 .ff-general { display: grid; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: .9rem; }
-.ff-legend { margin: 10px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.ff-legend { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: .82rem; line-height: 1.4; }
+.ff-key-title, .ff-key-note { margin: 8px 0 4px; color: var(--muted); font-size: .76rem; }
+.ff-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.ff-key { display: inline-flex; align-items: center; gap: 6px; }
+.ff-key-pic { position: relative; flex: none; width: 30px; height: 30px; border-radius: 6px; background: #e3ecda; }
+.ff-key.wide .ff-key-pic { width: 60px; }
+.ff-key-pic svg { position: absolute; inset: 6%; width: 88%; height: 88%; }
+.ff-key-win { position: absolute; left: 18%; right: 18%; top: 13px; height: 4px; border-radius: 2px; background: #7fd0ff; box-shadow: 0 0 0 1px #101826; }
 
 /* Breiter Bildschirm (auch Tablet oder aufgeklapptes Handy quer): Grundriss links, Werkzeug und Hinweise rechts.
    Der Grundriss wird höchstens so groß, dass er ganz ins Fenster passt, und bleibt beim Blättern stehen. */
