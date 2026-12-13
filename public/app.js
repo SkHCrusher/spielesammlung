@@ -414,7 +414,10 @@ window.Sammlung = (() => {
       resume = choice === 'continue';
     }
     // Beim Weiterspielen gilt der Name von damals
-    if (mode !== 'local' && !resume) {
+    if (catalog.find((g) => g.id === gameId)?.players.max === 1) {
+      // Wer ohnehin allein am Tisch sitzt, muss sich nicht vorstellen
+      name = store.get('spieler-name') || 'Du';
+    } else if (mode !== 'local' && !resume) {
       name = await askName();
       if (!name) return;
     }

@@ -5,7 +5,7 @@
 // entsteht aus der Startzahl immer wieder gleich (siehe puzzle.ts).
 
 import { isWhole, TableGame, type ActionResult, type Random } from '../table.js';
-import { generate, LEVELS, SIZES, storyTitle, THINGS, VERSION, type Clue, type Person, type Puzzle, type ThingType } from './puzzle.js';
+import { generate, LEVEL_SIZES, LEVELS, SIZES, storyTitle, THINGS, VERSION, type Clue, type Person, type Puzzle, type ThingType } from './puzzle.js';
 
 /** So viele offene Fälle passen auf den Schreibtisch – und so viele gelöste bleiben liegen. */
 export const MAX_OPEN = 12;
@@ -65,7 +65,8 @@ export interface CaseView extends CaseSummary {
 export interface FlurfunkView {
   cases: CaseSummary[];
   active: CaseView | null;
-  sizes: readonly number[];
+  /** Kleinste und größte Rastergröße je Stufe. */
+  levelSizes: readonly (readonly [number, number])[];
   levels: readonly string[];
   maxOpen: number;
   solvedTotal: number;
@@ -118,7 +119,7 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
-    if (type === 'new') return this.create(payload.size, payload.level);
+    if (type === 'new') return this.create(payload.level);
     if (type === 'open') return this.open(payload.id);
     if (type === 'drop') return this.drop(payload.id);
     if (type === 'desk') {
@@ -138,10 +139,12 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
     return 'Unbekannter Spielzug.';
   }
 
-  private create(size: unknown, level: unknown): ActionResult {
-    if (!whole(size, SIZES[0], SIZES[SIZES.length - 1])) return 'Diese Größe gibt es nicht.';
+  /** Neuer Fall: Die Stufe legt den Größenbereich fest, daraus wird die Größe ausgelost. */
+  private create(level: unknown): ActionResult {
     if (!whole(level, 1, LEVELS.length)) return 'Diese Stufe gibt es nicht.';
     if (this.cases.filter((c) => !c.solved).length >= MAX_OPEN) return `Auf dem Schreibtisch liegen schon ${MAX_OPEN} offene Fälle – schließe erst einen ab oder lege einen weg.`;
+    const [min, max] = LEVEL_SIZES[level - 1];
+    const size = this.random(min, max + 1);
     const c: Case = {
       id: this.nextId++, seed: this.random(0, 2 ** 31 - 1), n: size, level, v: VERSION,
       place: new Array<number>(size).fill(-1), cross: [], ticks: [], helps: 0, solved: false, startedAt: Date.now(),
@@ -329,7 +332,7 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
     return {
       cases: this.cases.map((x) => this.summary(x)),
       active,
-      sizes: SIZES,
+      levelSizes: LEVEL_SIZES,
       levels: LEVELS,
       maxOpen: MAX_OPEN,
       solvedTotal: this.solvedTotal,

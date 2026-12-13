@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FlurfunkGame, MAX_OPEN } from '../src/games/flurfunk/game.js';
-import { countSolutions, generate, generateFull, holds, THINGS, VERSION } from '../src/games/flurfunk/puzzle.js';
+import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, THINGS, VERSION } from '../src/games/flurfunk/puzzle.js';
 
 const DEVICES = new Set(['dev-a']);
 
@@ -70,9 +70,10 @@ describe('Flurfunk: Rätsel-Generator', () => {
 });
 
 describe('Flurfunk: Schreibtisch und Fälle', () => {
-  function desk(seeds: number[] = [11, 22, 33]) {
+  /** Startzahlen kommen aus `seeds`, Größen aus `sizes` – ohne Vorgabe die kleinste der Stufe. */
+  function desk(seeds: number[] = [11, 22, 33], sizes: number[] = []) {
     const queue = [...seeds];
-    const game = new FlurfunkGame((_min, max) => Math.min(max - 1, queue.shift() ?? 5));
+    const game = new FlurfunkGame((min, max) => (max > 100 ? queue.shift() ?? 5 : Math.max(min, Math.min(max - 1, sizes.shift() ?? min))));
     game.addSeat('dev-a', 'Anna');
     assert.equal(game.start(), null);
     return game;
@@ -82,11 +83,11 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
   test('neuer Fall: Grundriss, Personen und Hinweise kommen an – die Lösung nicht', () => {
     const game = desk();
     assert.deepEqual([view(game).cases, view(game).active], [[], null]);
-    assert.match(game.move('new', { size: 5, level: 1 }) ?? '', /Größe/);
-    assert.match(game.move('new', { size: 6, level: 5 }) ?? '', /Stufe/);
-    assert.equal(game.move('new', { size: 6, level: 2 }), null);
+    assert.match(game.move('new', { level: 5 }) ?? '', /Stufe/);
+    assert.match(game.move('new', {}) ?? '', /Stufe/);
+    assert.equal(game.move('new', { level: 1 }), null);
     const c = view(game).active!;
-    assert.deepEqual([c.n, c.level, c.placed, c.solved, c.culprit, c.tip], [6, 2, 0, false, null, null]);
+    assert.deepEqual([c.n, c.level, c.placed, c.solved, c.culprit, c.tip], [6, 1, 0, false, null, null]);
     assert.equal(c.people.length, 6);
     assert.ok(c.clues.length >= 5);
     assert.ok(!('solution' in c));
@@ -94,9 +95,27 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.deepEqual(c.place, [-1, -1, -1, -1, -1, -1]);
   });
 
+  test('die Stufe bestimmt die Größe: ausgelost aus dem Bereich der Stufe, eine mitgeschickte Größe zählt nicht', () => {
+    assert.deepEqual(LEVEL_SIZES, [[6, 7], [7, 9], [9, 11], [10, 12]]);
+    // Gewünscht: 6, 99 (über dem Bereich), 10, 12, 3 (unter dem Bereich)
+    const game = desk([1, 2, 3, 4, 5], [6, 99, 10, 12, 3]);
+    for (const level of [1, 2, 3, 4, 4]) assert.equal(game.move('new', { level, size: 8 }), null);
+    assert.deepEqual(view(game).cases.map((c) => [c.level, c.n]), [[1, 6], [2, 9], [3, 10], [4, 12], [4, 10]]);
+    assert.deepEqual(view(game).levelSizes, LEVEL_SIZES);
+    // Mit echtem Zufall bleibt jede Stufe in ihrem Bereich
+    const real = new FlurfunkGame();
+    real.addSeat('dev-a', 'Anna');
+    real.start();
+    for (let i = 0; i < MAX_OPEN; i++) real.move('new', { level: (i % 4) + 1 });
+    for (const c of real.view(DEVICES, 'dev-a').cases) {
+      const [min, max] = LEVEL_SIZES[c.level - 1];
+      assert.ok(c.n >= min && c.n <= max, `Stufe ${c.level}: ${c.n}`);
+    }
+  });
+
   test('eintragen, prüfen, Tipp und abschließen', () => {
     const game = desk();
-    game.move('new', { size: 6, level: 1 });
+    game.move('new', { level: 1 });
     const solution = game.solution();
     const blocked = view(game).active!.things.find((t) => !THINGS[t.type].sit)!.cells[0];
     assert.match(game.move('place', { person: 0, cell: blocked }) ?? '', /kann niemand stehen/);
@@ -139,38 +158,38 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
 
   test('mehrere Fälle liegen nebeneinander: zurück zum Schreibtisch, anderen Fall öffnen, weglegen', () => {
     const game = desk();
-    game.move('new', { size: 6, level: 1 });
+    game.move('new', { level: 1 });
     const first = game.solution();
     game.move('place', { person: 0, cell: first[0] });
     assert.equal(game.move('desk', {}), null);
     assert.equal(view(game).active, null);
     assert.match(game.move('place', { person: 0, cell: first[0] }) ?? '', /Öffne zuerst/);
-    game.move('new', { size: 7, level: 3 });
-    assert.deepEqual(view(game).cases.map((c) => [c.id, c.n, c.level, c.placed]), [[1, 6, 1, 1], [2, 7, 3, 0]]);
+    game.move('new', { level: 3 });
+    assert.deepEqual(view(game).cases.map((c) => [c.id, c.n, c.level, c.placed]), [[1, 6, 1, 1], [2, 9, 3, 0]]);
     assert.equal(game.move('open', { id: 1 }), null);
     assert.deepEqual(view(game).active!.place[0], first[0]);
     assert.match(game.move('open', { id: 9 }) ?? '', /gibt es nicht/);
     assert.equal(game.move('drop', { id: 1 }), null);
     assert.deepEqual([view(game).active, view(game).cases.map((c) => c.id)], [null, [2]]);
-    for (let i = 1; i < MAX_OPEN; i++) assert.equal(game.move('new', { size: 6, level: 1 }), null);
-    assert.match(game.move('new', { size: 6, level: 1 }) ?? '', /schon 12 offene Fälle/);
+    for (let i = 1; i < MAX_OPEN; i++) assert.equal(game.move('new', { level: 1 }), null);
+    assert.match(game.move('new', { level: 1 }) ?? '', /schon 12 offene Fälle/);
   });
 
   test('später weiterspielen: Der Stand enthält alle Fälle mit Eintragungen und kommt genauso zurück', () => {
     const game = desk();
     assert.equal(game.snapshot(), null, 'ein leerer Schreibtisch ist kein Spielstand');
-    game.move('new', { size: 6, level: 2 });
+    game.move('new', { level: 2 });
     const solution = game.solution();
     game.move('place', { person: 3, cell: solution[3] });
     game.move('cross', { cell: solution[0] });
     game.move('tick', { clue: 1 });
     game.move('desk', {});
-    game.move('new', { size: 8, level: 4 });
+    game.move('new', { level: 4 });
     const saved = game.snapshot()!;
     assert.equal(saved.summary, '2 offene Fälle · 0 gelöst');
     const copy = JSON.parse(JSON.stringify(saved.data));
 
-    const later = new FlurfunkGame(() => 77);
+    const later = new FlurfunkGame((min, max) => (max > 100 ? 77 : min));
     later.addSeat('dev-a', 'Anna');
     assert.equal(later.restore(copy), true);
     assert.equal(later.phase, 'playing');
@@ -180,7 +199,7 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.deepEqual([c.place[3], c.cross, c.ticks], [solution[3], [solution[0]], [1]]);
     assert.deepEqual(later.solution(), solution, 'dasselbe Rätsel wie vorher');
     // Neue Fälle bekommen keine vergebene Nummer
-    later.move('new', { size: 6, level: 1 });
+    later.move('new', { level: 1 });
     assert.deepEqual(view(later).cases.map((x) => x.id), [1, 2, 3]);
 
     // Kaputtes wird abgelehnt, Fälle eines älteren Generators fallen weg

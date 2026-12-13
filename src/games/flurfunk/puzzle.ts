@@ -11,6 +11,8 @@
 export const VERSION = 1;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
+/** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
+export const LEVEL_SIZES = [[6, 7], [7, 9], [9, 11], [10, 12]] as const;
 
 export type ThingType = 'chair' | 'sofa' | 'bench' | 'table' | 'plant' | 'shelf' | 'printer' | 'coffee' | 'car';
 /** Möbel: Wortform für die Hinweise („neben …“) und ob man darauf sitzen kann (sonst ist das Feld gesperrt). */

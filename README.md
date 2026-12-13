@@ -351,11 +351,13 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
 - Der Generator (`generate(seed, n, level)`) baut aus einer Startzahl immer dasselbe Rätsel: Grundriss von 6×6 bis 12×12
   mit ausgeschnittenen Ecken, Räumen in freien Formen (drinnen und draußen), Möbeln (auch über mehrere Felder) und
   Fenstern; dann die Lösung und die Hinweise.
-- Schwierigkeit über die Art der Hinweise, nicht über die Größe: 1 direkt (Raum, Möbel, Ecke), 2 dazu Verneinung,
+- Man wählt nur die Stufe; sie bestimmt Hinweise und Größe (`LEVEL_SIZES`: Leicht 6–7, Mittel 7–9, Schwer 9–11,
+  Profi 10–12, daraus wird gelost). Hinweise je Stufe: 1 direkt (Raum, Möbel, Ecke), 2 dazu Verneinung,
   Entweder-oder, Zeile/Spalte, 3 dazu Bezüge zwischen Personen (westlich von …, allein im Raum, einzige Person neben …),
   4 dazu Aussagen über alle („genau eine Person …“, „allein mit …“, „weder beide drinnen noch beide draußen“).
   Ein Löser mit den Schlüssen der Stufe prüft, dass das Rätsel aufgeht; Überflüssiges wird gestrichen.
 - Schreibtisch: bis zu 12 offene Fälle nebeneinander. Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die
   eigenen Eintragungen (`snapshot`/`restore`); der Stand wird ohne Rückfrage fortgesetzt (`alwaysContinue`).
   Ändert sich der Generator, muss `VERSION` steigen – ältere Fälle fallen dann weg.
+- Spiele für genau eine Person fragen nicht nach dem Namen (gemerkter Name oder „Du“).
 - Hilfen: „Prüfen“ zählt falsch stehende Personen, „Tipp“ setzt eine Person; beides wird mitgezählt.

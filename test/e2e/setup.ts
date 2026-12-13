@@ -82,6 +82,9 @@ export async function createRoom(page: Page, name: string, mode: Mode = 'online'
     await addSeat(page, name);
     return;
   }
+  // Spiele für genau eine Person fragen nicht nach dem Namen
+  await page.locator('#name-dialog[open], #lobby:not([hidden])').first().waitFor();
+  if (!await page.locator('#name-dialog[open]').count()) return;
   await page.fill('#name-input', name);
   await page.press('#name-input', 'Enter');
   await page.locator('#seat-list .seat', { hasText: name }).waitFor();
