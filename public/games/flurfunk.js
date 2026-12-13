@@ -186,7 +186,15 @@
     $('ff-layout').classList.toggle('case', !!c);
     if (c) renderCase(c);
     else renderDesk();
+    measure();
   }
+
+  /** Wie weit oben der Fall beginnt – daraus ergibt sich auf breiten Bildschirmen die Höhe der Hinweisspalte. */
+  function measure() {
+    const layout = root?.querySelector('#ff-layout');
+    if (layout?.isConnected) layout.style.setProperty('--ff-head', `${Math.round(layout.getBoundingClientRect().top + window.scrollY)}px`);
+  }
+  window.addEventListener('resize', measure);
 
   async function send(type, payload = {}) {
     await app.once(type, payload);
