@@ -1,0 +1,169 @@
+// Browser-Tests für „Flurfunk“: Schreibtisch, Fall anlegen, eintragen, prüfen, abschließen, später weiterspielen.
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { devices, type Page } from 'playwright';
+import type { FlurfunkGame } from '../../src/games/flurfunk/game.js';
+import { createRoom, env, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
+
+const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
+const solutionOf = async (page: Page) => ((await serverRoom(page)).game as FlurfunkGame).solution();
+
+/** Anna allein am Schreibtisch. */
+async function desk(options?: Parameters<typeof newPhone>[0]) {
+  const page = await phone(options);
+  await createRoom(page, 'Anna', 'alone', 'flurfunk');
+  await startGame(page);
+  await page.locator('#ff-create').waitFor();
+  return page;
+}
+
+async function newCase(page: Page, size: number, level: number) {
+  await page.click(`[data-size="${size}"]`);
+  await page.click(`[data-level="${level}"]`);
+  await page.click('#ff-create');
+  await page.locator('#ff-board').waitFor();
+}
+
+/** Person auswählen und auf ein Feld setzen. */
+async function place(page: Page, person: number, cell: number) {
+  await page.click(`.ff-tray [data-tool="${person}"]`);
+  await page.click(`#ff-board [data-cell="${cell}"]`);
+  await page.locator(`#ff-board [data-cell="${cell}"] .ff-token`).waitFor();
+}
+
+describe('Flurfunk im Browser', () => {
+  test('Regal → Schreibtisch → Fall: Grundriss mit einer Zeile und Spalte je Person, alle setzen, abschließen', async () => {
+    const page = await phone();
+    await page.goto(env.url);
+    const box = page.locator('#shelf .box[data-game="flurfunk"]');
+    assert.match(await box.textContent() ?? '', /Flurfunk.*1 Person/s);
+    await box.click();
+    await page.locator('#modes .mode').first().waitFor();
+    assert.deepEqual(await page.$$eval('#modes [data-mode]', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['alone']);
+    await createRoom(page, 'Anna', 'alone', 'flurfunk');
+    await startGame(page);
+    await page.locator('#ff-empty').waitFor();
+    assert.deepEqual(await page.locator('[data-size]').allTextContents(), ['6×6', '7×7', '8×8', '9×9', '10×10', '11×11', '12×12']);
+    assert.deepEqual(await page.locator('[data-level]').allTextContents(), ['Leicht', 'Mittel', 'Schwer', 'Profi']);
+    await newCase(page, 6, 1);
+    assert.equal(await page.locator('.ff-tray [data-tool]').count(), 7, 'Kreuz und sechs Personen');
+    assert.equal(await page.locator('.ff-person').count(), 6);
+    assert.equal(await page.locator('.ff-person.victim .ff-rule').count(), 1);
+    assert.ok(await page.locator('.ff-clue').count() >= 5);
+    assert.ok(await page.locator('#ff-board .ff-cell').count() >= 30);
+    assert.ok(await page.locator('#ff-close').isDisabled());
+    const solution = await solutionOf(page);
+    for (let e = 0; e < 6; e++) await place(page, e, solution[e]);
+    assert.match(await page.locator('#ff-progress').textContent() ?? '', /6 von 6 gesetzt/);
+    await page.click('#ff-close');
+    await page.locator('#ff-solved').waitFor();
+    assert.match(await page.locator('#ff-solved').textContent() ?? '', /Gelöst! (Der|Die) \S+ war's: (Er|Sie) war allein mit (der|dem) \S+ im Raum\..*ohne Hilfe/s);
+    assert.equal(await page.locator('#ff-board .ff-cell.culprit').count(), 1);
+    await page.click('#ff-back');
+    await page.locator('#ff-done .ff-case.done').waitFor();
+    assert.match(await page.locator('.ff-desk').textContent() ?? '', /Gelöst \(1\)/);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Kreuze, Abhaken, Prüfen und Tipp – und was nicht aufgeht, lässt sich nicht abschließen', async () => {
+    const page = await desk();
+    await newCase(page, 6, 2);
+    const solution = await solutionOf(page);
+    // Mit dem Kreuz Felder ausschließen
+    await page.click('.ff-tray [data-tool="x"]');
+    await page.click(`#ff-board [data-cell="${solution[1]}"]`);
+    await page.locator(`#ff-board [data-cell="${solution[1]}"] .ff-x`).waitFor();
+    // Hinweis abhaken
+    await page.locator('.ff-clue').first().click();
+    await page.locator('.ff-clue.ticked').waitFor();
+    // Person 0 falsch setzen: Prüfen meldet es
+    await place(page, 0, solution[1]);
+    assert.equal(await page.locator(`#ff-board [data-cell="${solution[1]}"] .ff-x`).count(), 0, 'wo jemand steht, ist kein Kreuz mehr');
+    await page.click('#ff-checkbtn');
+    assert.match(await page.locator('#ff-check').textContent() ?? '', /Eine Person steht falsch/);
+    // Tipps stellen richtig und setzen die Fehlenden
+    for (let i = 0; i < 6; i++) {
+      await page.click('#ff-hintbtn');
+      await page.waitForFunction((k) => document.querySelectorAll('#ff-board .ff-token').length === k, i + 1);
+    }
+    assert.match(await page.locator('#ff-progress').textContent() ?? '', /6 von 6 gesetzt · 7× Hilfe/);
+    // Zwei Personen vertauschen: geht nicht auf
+    await place(page, 0, solution[1]);
+    await place(page, 1, solution[0]);
+    await page.click('#ff-close');
+    await page.locator('.toast', { hasText: 'geht noch nicht auf' }).waitFor();
+    await place(page, 0, solution[0]);
+    await place(page, 1, solution[1]);
+    await page.click('#ff-close');
+    assert.match(await page.locator('#ff-solved').textContent() ?? '', /7× Hilfe/);
+    assert.deepEqual(page.errors.filter((e) => !e.includes('geht noch nicht auf')), []);
+  });
+
+  test('später weiterspielen: Angefangene Fälle liegen nach dem Verlassen wieder auf dem Schreibtisch – ohne Rückfrage', async () => {
+    const page = await desk();
+    await newCase(page, 6, 1);
+    const solution = await solutionOf(page);
+    await place(page, 0, solution[0]);
+    await place(page, 1, solution[1]);
+    await page.click('#ff-desk');
+    await page.locator('#ff-open .ff-case').waitFor();
+    assert.match(await page.locator('#ff-open .ff-case').textContent() ?? '', /6×6 · Leicht · 2 von 6 gesetzt/);
+    await newCase(page, 9, 3);
+    assert.equal(await page.locator('.ff-tray [data-tool]').count(), 10);
+    await saves.flush();
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.click('#leave');
+    await page.goto(`${env.url}/flurfunk`);
+    await page.click('#modes [data-mode="alone"]');
+    // Kein „Weiterspielen?“, keine Namensfrage, keine Lobby: gleich wieder im zuletzt offenen Fall
+    await page.locator('#ff-board').waitFor();
+    assert.equal(await page.locator('#save-dialog[open]').count(), 0);
+    assert.equal(await page.locator('.ff-tray [data-tool]').count(), 10);
+    await page.click('#ff-desk');
+    await page.locator('#ff-open .ff-case').first().waitFor();
+    assert.equal(await page.locator('#ff-open .ff-case').count(), 2);
+    await page.locator('#ff-open [data-open]').first().click();
+    await page.locator('#ff-board').waitFor();
+    assert.deepEqual(await solutionOf(page), solution, 'dasselbe Rätsel wie vorher');
+    assert.equal(await page.locator('#ff-board .ff-token').count(), 2);
+    assert.equal(await page.locator(`#ff-board [data-cell="${solution[0]}"] .ff-token`).count(), 1);
+    // Weglegen fragt nach
+    await page.click('#ff-desk');
+    await page.locator('#ff-open [data-drop]').first().click();
+    assert.match(await page.locator('#ff-open [data-drop]').first().textContent() ?? '', /Wirklich weg\?/);
+    await page.locator('#ff-open [data-drop]').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('#ff-open .ff-case').length === 1);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('12×12 passt aufs Handy: nichts ragt seitlich heraus, „Größer“ macht den Grundriss zum Schieben', async () => {
+    const page = await desk();
+    await newCase(page, 12, 4);
+    assert.equal(await page.locator('.ff-tray [data-tool]').count(), 13);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+    const fit = await page.locator('#ff-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    assert.ok(fit[0] <= fit[1] + 1, JSON.stringify(fit));
+    await page.click('#ff-zoom');
+    const zoomed = await page.locator('#ff-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    assert.ok(zoomed[0] > zoomed[1] + 100, JSON.stringify(zoomed));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'auch vergrößert läuft nur der Grundriss');
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Klappmodus: Grundriss oben, Werkzeug und Hinweise unten', async () => {
+    const page = await newPhone({ viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    await page.addInitScript(() => localStorage.setItem('fold', 'on'));
+    await createRoom(page, 'Anna', 'alone', 'flurfunk');
+    await startGame(page);
+    await page.locator('html.fold').waitFor();
+    await newCase(page, 9, 2);
+    await page.waitForTimeout(500);
+    const boxes = await page.evaluate(() => ['#ff-board', '.ff-tray', '.ff-actions'].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]));
+    assert.ok(boxes[0][1] <= 500, `Grundriss oben: ${JSON.stringify(boxes)}`);
+    assert.ok(boxes[1][0] >= 500 && boxes[2][0] >= 500, `Bedienung unten: ${JSON.stringify(boxes)}`);
+    assert.ok(boxes.every((r) => r[2] >= 0 && r[3] <= 703), JSON.stringify(boxes));
+    assert.deepEqual(page.errors, []);
+  });
+});

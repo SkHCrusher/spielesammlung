@@ -1,0 +1,309 @@
+/* global Sammlung */
+// Spielmodul „Flurfunk“: zeigt den Schreibtisch (angefangene Fälle, neuer Fall) und den offenen Fall mit Grundriss,
+// Personen und Hinweisen. Eingetragen wird hier nur zum Mitdenken – ob es aufgeht, prüft der Server, der auch
+// die Rätsel baut und die Lösung für sich behält.
+
+(() => {
+  const RULES = `
+    <ul>
+      <li><b>Der Fall:</b> Im Büro ist etwas vorgefallen. Finde heraus, wer zur fraglichen Zeit wo war.</li>
+      <li><b>Eine Person je Zeile und Spalte:</b> In jeder Zeile und in jeder Spalte des Grundrisses steht genau eine Person.</li>
+      <li><b>Hinweise:</b> Zu jeder Person gibt es Hinweise – alle sind wahr. Zusammen lassen sie genau eine Aufstellung übrig.</li>
+      <li><b>Wer war's?</b> Die betroffene Person war mit genau einer anderen allein in einem Raum. Die war's.</li>
+      <li><b>Möbel:</b> Auf Stuhl, Sofa und Bank kann jemand sitzen. Alle anderen Möbel sperren ihr Feld.</li>
+      <li><b>„Neben“</b> heißt: waagerecht oder senkrecht benachbart, im selben Raum. Eine <b>Ecke</b> ist ein Feld mit zwei Wänden über Eck.
+        <b>Norden</b> ist oben, Zeilen zählen von oben, Spalten von links.</li>
+      <li><b>Eintragen:</b> Wähle unten eine Person und tippe ihr Feld an. Mit ✕ markierst du Felder, auf denen niemand war. Hinweise kannst du abhaken.</li>
+      <li><b>Hilfen:</b> „Prüfen“ sagt, wie viele Personen falsch stehen. „Tipp“ setzt eine Person an ihren Platz.</li>
+      <li><b>Später weiter:</b> Angefangene Fälle bleiben auf dem Schreibtisch liegen – auf diesem Gerät, auch nach Tagen.</li>
+    </ul>`;
+
+  const TEMPLATE = `
+    <div class="ff-layout" id="ff-layout">
+      <div class="fold-a"><div class="ff-top" id="ff-top"></div></div>
+      <div class="fold-b"><div class="ff-bottom" id="ff-bottom"></div></div>
+      <div class="sync-veil" role="status">Verbinde …</div>
+    </div>`;
+
+  /** Böden der Räume (drinnen) und draußen. */
+  const FLOORS = ['#f3e3c8', '#dfe9f6', '#f1dbe4', '#e2efd9', '#efe6f8', '#f7ecc6', '#d9eef0', '#f4ddd0', '#e6e6ee', '#e9f3c9', '#f0e0f0'];
+  const YARDS = ['#bcd8a6', '#c9ccd4', '#cfe0b4', '#c2cfc0'];
+  const TOKENS = ['#e4572e', '#2e86ab', '#8e5572', '#3a9d5d', '#c98a00', '#5b5fc7', '#c2417c', '#1f8a8a', '#7a6a53', '#b04a2f', '#4f7cac', '#6b8e23'];
+  const WORDS = { chair: 'Stuhl', sofa: 'Sofa', bench: 'Bank', table: 'Tisch', plant: 'Pflanze', shelf: 'Regal', printer: 'Drucker', coffee: 'Kaffeemaschine', car: 'Auto' };
+
+  /** Möbel von oben – schlichte eigene Zeichnungen (Feld 40×40). */
+  const ICONS = {
+    chair: '<rect x="9" y="13" width="22" height="19" rx="5" fill="#fff" stroke="#4d5670" stroke-width="2"/><rect x="9" y="7" width="22" height="9" rx="4" fill="#cfd8ea" stroke="#4d5670" stroke-width="2"/>',
+    sofa: '<rect x="3" y="12" width="34" height="20" rx="5" fill="#fff" stroke="#4d5670" stroke-width="2"/><rect x="3" y="6" width="34" height="10" rx="4" fill="#c7b6e6" stroke="#4d5670" stroke-width="2"/><path d="M20 16v16" stroke="#4d5670" stroke-width="1.5"/>',
+    bench: '<rect x="4" y="11" width="32" height="18" rx="3" fill="#c98f52" stroke="#5a3a1c" stroke-width="2"/><path d="M4 17h32M4 23h32" stroke="#5a3a1c" stroke-width="1.5"/>',
+    plant: '<circle cx="20" cy="20" r="13" fill="#3f9b57" stroke="#1f5a30" stroke-width="2"/><path d="M20 9v22M10 14l20 12M30 14L10 26" stroke="#1f5a30" stroke-width="1.6"/><circle cx="20" cy="20" r="4" fill="#a5562c"/>',
+    shelf: '<rect x="4" y="6" width="32" height="28" rx="2" fill="#8a6a45" stroke="#3f2c16" stroke-width="2"/><path d="M4 16h32M4 25h32" stroke="#3f2c16" stroke-width="2"/><path d="M9 8v6M13 8v6M19 9v5M26 18v5M30 18v5M10 27v5M22 27v5" stroke="#f0dcae" stroke-width="2.4"/>',
+    printer: '<rect x="5" y="13" width="30" height="18" rx="3" fill="#aab2c2" stroke="#3d4458" stroke-width="2"/><rect x="11" y="6" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><rect x="11" y="24" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><circle cx="30" cy="18" r="1.6" fill="#3fbf6a"/>',
+    coffee: '<rect x="8" y="5" width="24" height="30" rx="4" fill="#444b5e" stroke="#1d2230" stroke-width="2"/><rect x="13" y="9" width="14" height="6" rx="2" fill="#9fd3ff"/><path d="M15 22h10v6a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z" fill="#fff"/><path d="M25 23h2a2 2 0 0 1 0 4h-2" fill="none" stroke="#fff" stroke-width="1.6"/>',
+  };
+  const CAR = '<rect x="4" y="8" width="72" height="24" rx="9" fill="#d9dde6" stroke="#3d4458" stroke-width="2"/><rect x="22" y="11" width="34" height="18" rx="5" fill="#8fb8dc" stroke="#3d4458" stroke-width="1.6"/><path d="M39 11v18" stroke="#3d4458" stroke-width="1.4"/><rect x="70" y="12" width="5" height="5" rx="1.5" fill="#ffd866"/><rect x="70" y="23" width="5" height="5" rx="1.5" fill="#ffd866"/>';
+
+  let app = null;
+  let root = null;
+  let game = null;
+  /** Werkzeug: null = Kreuz, sonst die Person, die gesetzt wird. */
+  let tool = null;
+  let toolCase = 0;
+  let zoom = false;
+  let busy = false;
+  /** Fall, dessen Weglegen gerade bestätigt werden soll. */
+  let asking = 0;
+  let pick = { size: 6, level: 1 };
+
+  const $ = (id) => root.querySelector(`#${id}`);
+  const esc = (text) => app.esc(text);
+  const rich = (text) => esc(text).replace(/\*(.+?)\*/g, '<b>$1</b>');
+  const day = (at) => new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+  const token = (c, e, cls = '') => `<span class="ff-token ${cls} ${e === c.victim ? 'victim' : ''}" style="--t:${TOKENS[e % TOKENS.length]}" aria-hidden="true">${esc(c.people[e].short)}</span>`;
+  const article = (p) => (p.g === 'f' ? 'Die' : 'Der');
+
+  function renderDesk() {
+    const open = game.cases.filter((c) => !c.solved);
+    const done = game.cases.filter((c) => c.solved);
+    const item = (c) => `<li class="ff-case ${c.solved ? 'done' : ''}" data-case="${c.id}">
+        <div class="ff-case-text"><b>${esc(c.title)}</b>
+          <span>${c.n}×${c.n} · ${esc(game.levels[c.level - 1])} · ${c.solved ? 'gelöst' : `${c.placed} von ${c.n} gesetzt`} · begonnen am ${day(c.startedAt)}</span></div>
+        <button type="button" class="btn ${c.solved ? '' : 'primary'}" data-open="${c.id}">${c.solved ? 'Ansehen' : c.placed ? 'Weiter' : 'Anfangen'}</button>
+        <button type="button" class="btn ${asking === c.id ? 'danger' : 'ghost'} ff-drop" data-drop="${c.id}" aria-label="${esc(c.title)} weglegen">${asking === c.id ? 'Wirklich weg?' : '✕'}</button>
+      </li>`;
+    $('ff-top').innerHTML = `<div class="ff-desk">
+        <h2>Dein Schreibtisch</h2>
+        ${open.length ? `<ul class="ff-cases" id="ff-open">${open.map(item).join('')}</ul>`
+          : '<p class="ff-empty" id="ff-empty">Noch kein offener Fall. Leg unten einen an – du kannst jederzeit aufhören und später weitermachen.</p>'}
+        ${done.length ? `<h3>Gelöst (${game.solvedTotal})</h3><ul class="ff-cases" id="ff-done">${done.map(item).join('')}</ul>` : ''}
+      </div>`;
+    const full = open.length >= game.maxOpen;
+    $('ff-bottom').innerHTML = `<div class="ff-new">
+        <h2>Neuer Fall</h2>
+        <p class="ff-label">Größe</p>
+        <div class="ff-chips" role="group" aria-label="Größe">${game.sizes.map((n) => `<button type="button" class="ff-chip ${n === pick.size ? 'on' : ''}" data-size="${n}" aria-pressed="${n === pick.size}">${n}×${n}</button>`).join('')}</div>
+        <p class="ff-label">Schwierigkeit</p>
+        <div class="ff-chips" role="group" aria-label="Schwierigkeit">${game.levels.map((name, i) => `<button type="button" class="ff-chip ${i + 1 === pick.level ? 'on' : ''}" data-level="${i + 1}" aria-pressed="${i + 1 === pick.level}">${esc(name)}</button>`).join('')}</div>
+        <p class="ff-hint">${['Direkte Hinweise: Raum, Möbel, Ecke.', 'Dazu „nicht“, „entweder – oder“, Zeilen und Spalten.', 'Dazu Bezüge zwischen den Personen.', 'Dazu Aussagen über alle – hier muss man auch mal einen Fall durchdenken.'][pick.level - 1]}
+          Die Größe bestimmt vor allem, wie lange ein Fall dauert.</p>
+        <button type="button" class="btn primary big" id="ff-create" ${full || busy ? 'disabled' : ''}>${full ? 'Schreibtisch voll' : 'Fall anlegen'}</button>
+      </div>`;
+  }
+
+  /** Der Grundriss: Felder mit Wänden, Möbeln, Fenstern – und dem, was man eingetragen hat. */
+  function board(c) {
+    const n = c.n;
+    const thingAt = new Map();
+    for (const thing of c.things) thing.cells.forEach((cell, part) => thingAt.set(cell, { ...thing, part }));
+    const windows = new Map(c.windows.map((w) => [w.cell, w.side]));
+    const who = new Map(c.place.map((cell, e) => [cell, e]).filter(([cell]) => cell >= 0));
+    const rows = new Set([...who.keys()].map((cell) => Math.floor(cell / n)));
+    const cols = new Set([...who.keys()].map((cell) => cell % n));
+    const inside = c.rooms.map((room, id) => c.rooms.slice(0, id).filter((r) => r.outside === room.outside).length);
+    const floor = (id) => (c.rooms[id].outside ? YARDS[inside[id] % YARDS.length] : FLOORS[inside[id] % FLOORS.length]);
+    const roomAt = (r, col) => (r < 0 || col < 0 || r >= n || col >= n ? -1 : c.room[r * n + col]);
+    const labelled = new Set();
+    let html = '<span class="ff-axis corner" aria-hidden="true">N↑</span>';
+    for (let col = 0; col < n; col++) html += `<span class="ff-axis" aria-hidden="true">${col + 1}</span>`;
+    for (let r = 0; r < n; r++) {
+      html += `<span class="ff-axis" aria-hidden="true">${r + 1}</span>`;
+      for (let col = 0; col < n; col++) {
+        const cell = r * n + col;
+        const id = c.room[cell];
+        if (id < 0) {
+          html += '<span class="ff-void"></span>';
+          continue;
+        }
+        const thing = thingAt.get(cell);
+        const sit = thing && c.seats.includes(thing.type);
+        const blocked = thing && !sit;
+        const e = who.get(cell);
+        const walls = [[-1, 0, 'wn'], [0, 1, 'we'], [1, 0, 'ws'], [0, -1, 'ww']].filter(([dr, dc]) => roomAt(r + dr, col + dc) !== id).map(([, , cls]) => cls);
+        let art = '';
+        if (thing?.type === 'table') {
+          const joined = (dr, dc) => thing.cells.includes((r + dr) * n + col + dc) && col + dc >= 0 && col + dc < n;
+          art = `<i class="ff-table" style="inset:${joined(-1, 0) ? 0 : 14}% ${joined(0, 1) ? 0 : 14}% ${joined(1, 0) ? 0 : 14}% ${joined(0, -1) ? 0 : 14}%"></i>`;
+        } else if (thing?.type === 'car') art = `<svg class="ff-thing" viewBox="${thing.part * 40} 0 40 40" aria-hidden="true">${CAR}</svg>`;
+        else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
+        const label = labelled.has(id) ? '' : `<span class="ff-room" aria-hidden="true">${esc(c.rooms[id].name)}</span>`;
+        labelled.add(id);
+        const name = `Zeile ${r + 1}, Spalte ${col + 1}, ${c.rooms[id].name}${thing ? `, ${WORDS[thing.type]}` : ''}${e !== undefined ? `: ${c.people[e].name}` : c.cross.includes(cell) ? ': niemand' : ''}`;
+        const dim = e === undefined && !blocked && (rows.has(r) || cols.has(col));
+        html += `<button type="button" class="ff-cell ${walls.join(' ')} ${blocked ? 'blocked' : ''} ${dim ? 'dim' : ''} ${c.culprit === e && e !== undefined ? 'culprit' : ''}" data-cell="${cell}"
+          style="--f:${floor(id)}" ${blocked || c.solved ? 'disabled' : ''} aria-label="${esc(name)}">${art}${windows.has(cell) ? `<i class="ff-win ${windows.get(cell)}"></i>` : ''}${label}${
+          e !== undefined ? token(c, e, 'placed') : c.cross.includes(cell) ? '<span class="ff-x" aria-hidden="true">✕</span>' : ''}</button>`;
+      }
+    }
+    return `<div class="ff-scroll ${zoom ? 'zoomed' : ''}" id="ff-scroll"><div class="ff-board" id="ff-board" style="--n:${n}">${html}</div></div>`;
+  }
+
+  function renderCase(c) {
+    if (toolCase !== c.id) {
+      toolCase = c.id;
+      tool = c.place.findIndex((cell) => cell < 0);
+      if (tool < 0) tool = null;
+    }
+    const placed = c.place.filter((cell) => cell >= 0).length;
+    $('ff-top').innerHTML = `<div class="ff-head">
+        <button type="button" class="btn ghost" id="ff-desk" aria-label="Zurück zum Schreibtisch">‹ Schreibtisch</button>
+        <span class="ff-title"><b>${esc(c.title)}</b> · ${c.n}×${c.n} · ${esc(game.levels[c.level - 1])}</span>
+        <button type="button" class="btn ghost" id="ff-zoom" aria-pressed="${zoom}">${zoom ? 'Ganz zeigen' : 'Größer'}</button>
+      </div>${board(c)}`;
+
+    const victim = c.people[c.victim];
+    let status;
+    if (c.solved) {
+      const p = c.people[c.culprit];
+      status = `<p class="ff-status solved" id="ff-solved"><b>Gelöst!</b> ${article(p)} ${esc(p.name)} war's: ${p.g === 'f' ? 'Sie' : 'Er'} war allein mit ${victim.g === 'f' ? 'der' : 'dem'} ${esc(victim.name)} im Raum.
+        ${esc(c.tip)}${c.helps ? ` <span class="ff-helps">(${c.helps}× Hilfe)</span>` : ' <span class="ff-helps">(ohne Hilfe)</span>'}</p>`;
+    } else if (c.wrong !== null) {
+      status = `<p class="ff-status ${c.wrong ? 'bad' : 'good'}" id="ff-check">${c.wrong === 0 ? 'Alles, was steht, steht richtig.' : c.wrong === 1 ? '<b>Eine</b> Person steht falsch.' : `<b>${c.wrong}</b> Personen stehen falsch.`}</p>`;
+    } else status = `<p class="ff-status" id="ff-progress">${placed} von ${c.n} gesetzt${c.helps ? ` · ${c.helps}× Hilfe` : ''}</p>`;
+
+    const tray = c.solved ? '' : `<div class="ff-tray" role="group" aria-label="Werkzeug">
+        <button type="button" class="ff-tool ${tool === null ? 'on' : ''}" data-tool="x" aria-pressed="${tool === null}" aria-label="Kreuz: hier war niemand"><span class="ff-x">✕</span></button>
+        ${c.people.map((p, e) => `<button type="button" class="ff-tool ${tool === e ? 'on' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-tool="${e}" aria-pressed="${tool === e}" aria-label="${esc(p.name)} setzen">${token(c, e)}</button>`).join('')}
+      </div>`;
+    const clueLines = (who) => c.clues.map((clue, i) => (clue.who === who
+      ? `<button type="button" class="ff-clue ${c.ticks.includes(i) ? 'ticked' : ''}" data-clue="${i}" aria-pressed="${c.ticks.includes(i)}">${rich(clue.text)}</button>` : '')).join('');
+    const general = clueLines(null);
+    $('ff-bottom').innerHTML = `${tray}${status}
+      <div class="ff-actions">${c.solved ? '<button type="button" class="btn primary" id="ff-back">Zurück zum Schreibtisch</button>' : `
+        <button type="button" class="btn" id="ff-checkbtn" ${busy ? 'disabled' : ''}>Prüfen</button>
+        <button type="button" class="btn" id="ff-hintbtn" ${busy ? 'disabled' : ''}>Tipp</button>
+        <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !busy ? '' : 'disabled'}>Fall abschließen</button>`}
+      </div>
+      <div class="ff-file">
+        <p class="ff-story">${esc(c.story)}</p>
+        <ul class="ff-people">${c.people.map((p, e) => `<li class="ff-person ${e === c.victim ? 'victim' : ''}" data-person="${e}">
+            <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen">${token(c, e)}<b>${esc(p.name)}</b></button>
+            <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
+          </li>`).join('')}</ul>
+        ${general ? `<div class="ff-general"><b>Außerdem:</b>${general}</div>` : ''}
+        <p class="ff-legend">Sitzen kann man auf ${c.seats.map((t) => WORDS[t]).join(', ')}; alle anderen Möbel sperren ihr Feld. „Neben“ gilt waagerecht und senkrecht im selben Raum.</p>
+      </div>`;
+  }
+
+  function draw() {
+    const c = game.active;
+    $('ff-layout').classList.toggle('case', !!c);
+    if (c) renderCase(c);
+    else renderDesk();
+  }
+
+  async function send(type, payload = {}) {
+    if (busy) return;
+    busy = true;
+    await app.move(type, payload);
+    busy = false;
+    if (game && root.isConnected) draw();
+  }
+
+  function bind(el) {
+    el.addEventListener('click', (event) => {
+      const at = (selector) => event.target.closest(selector);
+      const c = game?.active;
+      if (!game) return;
+      if (!c) {
+        const drop = at('[data-drop]');
+        if (drop) {
+          const id = Number(drop.dataset.drop);
+          if (asking !== id) {
+            asking = id;
+            return draw();
+          }
+          asking = 0;
+          return void send('drop', { id });
+        }
+        if (asking) asking = 0;
+        if (at('[data-open]')) return void send('open', { id: Number(at('[data-open]').dataset.open) });
+        if (at('[data-size]')) pick.size = Number(at('[data-size]').dataset.size);
+        else if (at('[data-level]')) pick.level = Number(at('[data-level]').dataset.level);
+        else if (at('#ff-create:not(:disabled)')) return void send('new', { ...pick });
+        return draw();
+      }
+      if (at('#ff-desk') || at('#ff-back')) return void send('desk');
+      if (at('#ff-zoom')) {
+        zoom = !zoom;
+        return draw();
+      }
+      const picked = at('[data-tool]');
+      if (picked && !picked.disabled) {
+        tool = picked.dataset.tool === 'x' ? null : Number(picked.dataset.tool);
+        return draw();
+      }
+      const clue = at('[data-clue]');
+      if (clue) return void send('tick', { clue: Number(clue.dataset.clue) });
+      const field = at('[data-cell]');
+      if (field && !field.disabled) {
+        const cell = Number(field.dataset.cell);
+        const there = c.place.indexOf(cell);
+        // Mit dem Kreuz nimmt man auch eine Person wieder herunter
+        if (tool === null) return void send(there >= 0 ? 'place' : 'cross', there >= 0 ? { person: there, cell } : { cell });
+        const person = tool;
+        const fresh = c.place[person] !== cell;
+        return void send('place', { person, cell }).then(() => {
+          // Gesetzt: gleich mit der nächsten Person weiter, die noch fehlt
+          const now = game?.active;
+          if (!fresh || !now || now.place[person] !== cell) return;
+          const next = now.place.findIndex((x) => x < 0);
+          tool = next < 0 ? person : next;
+          draw();
+        });
+      }
+      if (at('#ff-checkbtn:not(:disabled)')) return void send('check');
+      if (at('#ff-hintbtn:not(:disabled)')) return void send('hint');
+      if (at('#ff-close:not(:disabled)')) return void send('close');
+    });
+  }
+
+  Sammlung.registerGame({
+    id: 'flurfunk',
+    title: 'Flurfunk',
+    // Titelbild: ein kleiner Grundriss mit drei Figuren, darüber eine Lupe mit Fragezeichen
+    art: `<span class="ff-art">
+      <svg aria-hidden="true" viewBox="0 0 96 72">
+      <rect width="96" height="72" fill="#24314a"/>
+      <g stroke="#101826" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M10 12h46v22H34v26H10z" fill="#f3e3c8"/><path d="M56 12h30v30H56z" fill="#dfe9f6"/><path d="M34 34h22v8h30v18H34z" fill="#e2efd9"/>
+      </g>
+      <path d="M10 28h24M22 12v48M45 12v22M70 12v30M56 50h30M48 42v18M66 42v18" stroke="#101826" stroke-width=".8" opacity=".35"/>
+      <circle cx="18" cy="20" r="5" fill="#e4572e"/><circle cx="64" cy="22" r="5" fill="#2e86ab"/><circle cx="42" cy="52" r="5" fill="#3a9d5d"/>
+      <rect x="24" y="40" width="8" height="12" rx="2" fill="#8a6a45"/><circle cx="78" cy="34" r="4" fill="#3f9b57"/>
+      <g transform="translate(58 34)"><circle cx="12" cy="12" r="11" fill="#ffc857" stroke="#101826" stroke-width="2.5"/><path d="M20 20l11 11" stroke="#101826" stroke-width="5" stroke-linecap="round"/>
+      <text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#101826" font-family="sans-serif">?</text></g>
+      </svg></span>`,
+    rules: RULES,
+    unit: '',
+    /** Angefangene Fälle sollen nie verloren gehen: Ein gespeicherter Stand wird ohne Rückfrage fortgesetzt. */
+    alwaysContinue: true,
+    modeTexts: {
+      alone: {
+        title: 'Fälle lösen',
+        text: 'Logikrätsel für dich allein – jederzeit unterbrechen und später weitermachen.',
+        lobbyLead: 'Du löst die Fälle allein. Angefangene Fälle bleiben auf deinem Schreibtisch liegen.',
+      },
+    },
+
+    mount(el, appRef) {
+      app = appRef;
+      root = el;
+      root.innerHTML = TEMPLATE;
+      bind(root);
+    },
+
+    render(state, appRef) {
+      app = appRef;
+      game = state.game;
+      draw();
+    },
+
+    reset() {
+      game = null;
+      busy = false;
+      asking = 0;
+      toolCase = 0;
+      tool = null;
+    },
+  });
+})();

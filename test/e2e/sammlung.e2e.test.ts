@@ -164,7 +164,7 @@ describe('Klappmodus', () => {
   const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
   /** Hochkant und groß, aber breiter als ein Faltgerät: Hier gibt es nur den Knopf */
   const TABLET = { ...DUO, viewport: { width: 760, height: 1000 } };
-  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher'];
+  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk'];
   /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
   const onCrease = (page: Page) => page.evaluate(() => {
     const mid = window.innerHeight / 2;
@@ -185,7 +185,7 @@ describe('Klappmodus', () => {
     test(`${game}: oben Spielfeld, unten Bedienung – nichts liegt auf dem Knick, nichts ragt seitlich heraus`, async () => {
       const page = await phone(DUO);
       await page.addInitScript(() => localStorage.setItem('fold', 'on'));
-      await createRoom(page, 'Anna', 'solo', game);
+      await createRoom(page, 'Anna', game === 'flurfunk' ? 'alone' : 'solo', game);
       await startGame(page);
       await page.locator('html.fold').waitFor();
       await page.waitForTimeout(700);

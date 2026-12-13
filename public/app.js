@@ -58,7 +58,7 @@ window.Sammlung = (() => {
     return id;
   }
 
-  const persons = (p) => (p.min === p.max ? `${p.min} Personen` : `${p.min}–${p.max} Personen`);
+  const persons = (p) => (p.max === 1 ? '1 Person' : p.min === p.max ? `${p.min} Personen` : `${p.min}–${p.max} Personen`);
   const games = {}; // angemeldete Spielmodule
   let catalog = []; // Spiele laut Server
   let socket;
@@ -362,6 +362,8 @@ window.Sammlung = (() => {
     return new Promise((resolve) => {
       socket.timeout(3000).emit('save:info', { game: gameId }, (error, response) => {
         const save = !error && response?.ok ? response.save : null;
+        // Manche Spiele (module.alwaysContinue) setzen ihren Stand ohne Rückfrage fort – dort geht nie etwas verloren
+        if (save && games[gameId]?.alwaysContinue) return resolve('continue');
         if (!save) {
           if (lost && !quiet) app.toast(ROOM_LOST, 'info', 5000);
           return resolve(lost ? null : 'new');

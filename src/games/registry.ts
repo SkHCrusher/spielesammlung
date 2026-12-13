@@ -4,6 +4,7 @@
 
 import type { Random, TableGame } from './table.js';
 import { FlunkerbecherGame } from './flunkerbecher/game.js';
+import { FlurfunkGame } from './flurfunk/game.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
@@ -124,6 +125,15 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: ['solo', 'online'],
     soloBots: 2,
     create: (random) => new FlunkerbecherGame(random),
+  },
+  flurfunk: {
+    id: 'flurfunk',
+    title: 'Flurfunk',
+    tagline: 'Wer hat den Joghurt aus dem Kühlschrank gegessen? Logikrätsel im Büro: eine Person je Zeile und Spalte, die Hinweise verraten den Rest – jederzeit unterbrechen und später weitermachen.',
+    players: { min: 1, max: 1 },
+    duration: '5–45 Min.',
+    modes: ['alone'],
+    create: (random) => new FlurfunkGame(random),
   },
 };
 
