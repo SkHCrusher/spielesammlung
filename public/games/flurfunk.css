@@ -74,7 +74,8 @@
 .ff-helps { color: var(--muted); font-size: .82rem; }
 .ff-actions { display: flex; gap: 8px; }
 .ff-actions .btn { flex: 1; padding: 10px 8px; }
-.ff-story { margin: 0 0 10px; font-weight: 600; line-height: 1.45; }
+.ff-story { margin: 0 0 10px; line-height: 1.45; }
+.ff-ask { display: block; margin-top: 6px; color: #ffd98a; font-size: 1.05rem; }
 .ff-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ff-person { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 8px; align-items: start; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .ff-who { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: .78rem; min-width: 0; border-radius: 10px; }
@@ -87,10 +88,14 @@
 .ff-general { display: grid; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: .9rem; }
 .ff-legend { margin: 10px 0 0; color: var(--muted); font-size: .76rem; line-height: 1.4; }
 
-@media (min-width: 900px) {
-  .ff-layout.case { max-width: 1120px; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: start; }
+/* Breiter Bildschirm (auch Tablet oder aufgeklapptes Handy quer): Grundriss links, Werkzeug und Hinweise rechts.
+   Der Grundriss wird höchstens so groß, dass er ganz ins Fenster passt, und bleibt beim Blättern stehen. */
+@media (min-width: 900px), (min-width: 700px) and (orientation: landscape) {
+  .ff-layout.case { max-width: 1180px; grid-template-columns: minmax(0, min(56%, calc(100dvh - 150px))) minmax(0, 1fr); align-items: start; }
   .ff-layout .fold-a, .ff-layout .fold-b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  html:not(.fold) .ff-layout.case .fold-a { position: sticky; top: 8px; }
   .ff-layout.case .sync-veil { grid-column: 1 / -1; }
+  .ff-layout.case .ff-person { grid-template-columns: 116px minmax(0, 1fr); }
 }
 
 /* Klappmodus: oben Grundriss (oder Schreibtisch), unten Werkzeug und Hinweise */
