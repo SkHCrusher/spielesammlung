@@ -101,9 +101,9 @@
     const roomAt = (r, col) => (r < 0 || col < 0 || r >= n || col >= n ? -1 : c.room[r * n + col]);
     const labelled = new Set();
     let html = '<span class="ff-axis corner" aria-hidden="true">N↑</span>';
-    for (let col = 0; col < n; col++) html += `<span class="ff-axis" aria-hidden="true">${col + 1}</span>`;
+    for (let col = 0; col < n; col++) html += `<span class="ff-axis top" aria-hidden="true">${col + 1}</span>`;
     for (let r = 0; r < n; r++) {
-      html += `<span class="ff-axis" aria-hidden="true">${r + 1}</span>`;
+      html += `<span class="ff-axis left" aria-hidden="true">${r + 1}</span>`;
       for (let col = 0; col < n; col++) {
         const cell = r * n + col;
         const id = c.room[cell];

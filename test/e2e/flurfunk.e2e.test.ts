@@ -168,6 +168,15 @@ describe('Flurfunk im Browser', () => {
     await page.click('#ff-zoom');
     const zoomed = await page.locator('#ff-scroll').evaluate((el) => [el.scrollWidth, el.clientWidth]);
     assert.ok(zoomed[0] > zoomed[1] + 100, JSON.stringify(zoomed));
+    // Mitten im Grundriss bleiben die Zeilen- und Spaltennummern am Rand sichtbar
+    const edge = await page.locator('#ff-scroll').evaluate((el) => {
+      el.scrollTo(100, 100);
+      const box = el.getBoundingClientRect();
+      const [top, left, corner] = ['.ff-axis.top', '.ff-axis.left', '.ff-axis.corner'].map((s) => el.querySelector(s)!.getBoundingClientRect());
+      return { scrolled: [el.scrollLeft, el.scrollTop], top: Math.round(top.top - box.top), left: Math.round(left.left - box.left),
+        corner: [Math.round(corner.top - box.top), Math.round(corner.left - box.left)] };
+    });
+    assert.deepEqual(edge, { scrolled: [100, 100], top: 0, left: 0, corner: [0, 0] });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'auch vergrößert läuft nur der Grundriss');
     assert.deepEqual(page.errors, []);
   });

@@ -36,6 +36,13 @@
 .ff-scroll.zoomed .ff-board { width: calc(18px + var(--n) * 50px); }
 .ff-axis { display: flex; align-items: center; justify-content: center; min-height: 16px; font-size: .62rem; color: #8e9bb5; font-weight: 700; }
 .ff-axis.corner { font-size: .5rem; }
+/* Vergrößert und verschoben bleiben die Zeilen- und Spaltennummern am Rand stehen */
+.ff-scroll.zoomed { max-height: 72dvh; }
+.ff-scroll.zoomed .ff-board { padding-top: 0; }
+.ff-scroll.zoomed .ff-axis { position: sticky; z-index: 5; background: #101826; }
+.ff-scroll.zoomed .ff-axis.top, .ff-scroll.zoomed .ff-axis.corner { top: 0; min-height: 20px; }
+.ff-scroll.zoomed .ff-axis.left, .ff-scroll.zoomed .ff-axis.corner { left: 0; }
+.ff-scroll.zoomed .ff-axis.corner { z-index: 6; }
 .ff-void { aspect-ratio: 1; }
 .ff-cell { all: unset; box-sizing: border-box; position: relative; aspect-ratio: 1; background: var(--f); border: 1px solid rgba(16, 24, 38, .22); cursor: pointer; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .ff-cell.wn { border-top: 3px solid #101826; }
@@ -105,6 +112,7 @@
   html:not(.fold) .ff-layout.case .ff-bottom { display: flex; flex-direction: column; max-height: calc(100dvh - var(--ff-head, 86px) - 12px); }
   html:not(.fold) .ff-layout.case .ff-bottom > * { flex: none; }
   html:not(.fold) .ff-layout.case .ff-file { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  html:not(.fold) .ff-layout.case .ff-scroll.zoomed { max-height: calc(100dvh - var(--ff-head, 86px) - 70px); }
   .ff-layout.case .sync-veil { grid-column: 1 / -1; }
   .ff-layout.case .ff-person { grid-template-columns: 116px minmax(0, 1fr); }
 }
@@ -115,3 +123,4 @@ html.fold .ff-layout .fold-a, html.fold .ff-layout .fold-b { overflow-y: auto; j
 html.fold .ff-layout .fold-b > * { zoom: 1; }
 html.fold .ff-layout .ff-top, html.fold .ff-layout .ff-bottom { max-width: 640px; }
 html.fold .ff-layout.case .ff-top { width: min(100%, calc(var(--fold-a-h) - 56px)); }
+html.fold .ff-layout.case .ff-scroll.zoomed { max-height: calc(var(--fold-a-h) - 60px); }
