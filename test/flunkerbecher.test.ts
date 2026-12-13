@@ -186,3 +186,67 @@ describe('Flunkerbecher: Computer', () => {
     assert.equal(v.bids[1].face, 6);
   });
 });
+
+describe('Flunkerbecher: Herauslegen und neu würfeln', () => {
+  test('herausgelegte Würfel liegen offen bei allen, der Rest wird neu gewürfelt – danach muss überboten werden', () => {
+    const { game, ids: [a, b, c] } = table(DICE);
+    assert.equal(view(game).setOut, true);
+    assert.match(game.move('reroll', { out: [] }) ?? '', /mindestens einen Würfel/);
+    assert.match(game.move('reroll', { out: [3] }) ?? '', /nicht unter dem Becher/);
+    assert.match(game.move('reroll', { out: [2, 2, 2] }) ?? '', /nicht unter dem Becher/);
+    assert.match(game.move('reroll', { out: [1, 2, 2, 5, 6] }) ?? '', /unter dem Becher bleiben/);
+    assert.equal(game.move('reroll', { out: [2, 1, 2] }), null);
+    // Die Würfelquelle im Test liefert immer 2
+    assert.deepEqual(view(game).dice, { [a]: [2, 2] });
+    assert.deepEqual(view(game, 'dev-b').open, { [a]: [1, 2, 2], [b]: [], [c]: [] });
+    assert.deepEqual(view(game, 'dev-b').dice, { [b]: [2, 3, 3, 4, 6] }, 'Annas Becher bleibt für Ben verdeckt');
+    assert.deepEqual(view(game).counts, { [a]: 5, [b]: 5, [c]: 5 });
+    assert.deepEqual([view(game).rolled, view(game).currentSeatId], [true, a]);
+    assert.match(game.move('reroll', { out: [2] }) ?? '', /schon neu gewürfelt/);
+    assert.equal(bid(game, 6, 2), null);
+    assert.deepEqual([view(game).rolled, view(game).currentSeatId], [false, b]);
+    // Ben legt heraus und darf danach nicht mehr anzweifeln
+    assert.equal(game.move('reroll', { out: [2] }), null);
+    assert.match(game.move('doubt', {}) ?? '', /musst du überbieten/);
+    assert.equal(bid(game, 7, 2), null);
+    // Carla zweifelt an: Herausgelegte zählen mit – Anna 5, Ben 5 (2 + vier neue Zweien), Carla zwei Einsen
+    assert.equal(game.move('doubt', {}), null);
+    const reveal = view(game).reveal!;
+    assert.deepEqual(reveal.dice, { [a]: [1, 2, 2, 2, 2], [b]: [2, 2, 2, 2, 2], [c]: [1, 1, 4, 5, 5] });
+    assert.deepEqual([reveal.actual, reveal.loserId], [12, c]);
+    // Neue Runde: nichts liegt mehr offen, alle Würfel sind wieder im Becher
+    assert.deepEqual(view(game).open, { [a]: [], [b]: [], [c]: [] });
+    assert.deepEqual(view(game).counts, { [a]: 5, [b]: 5, [c]: 4 });
+    assert.equal(view(game).dice[a].length, 5);
+  });
+
+  test('abschaltbar – und am Ende der Leiste gibt es nichts mehr herauszulegen', () => {
+    const off = table(DICE, { rauslegen: 0 });
+    assert.equal(view(off.game).setOut, false);
+    assert.match(off.game.move('reroll', { out: [2] }) ?? '', /ausgeschaltet/);
+    const { game } = table(DICE);
+    // Zehn Joker sind das letzte Feld der Leiste
+    assert.equal(bid(game, 10, 1), null);
+    assert.deepEqual(view(game).lowest, {});
+    assert.match(game.move('reroll', { out: [2] }) ?? '', /nur noch anzweifeln/);
+    assert.match(bid(game, 20, 6) ?? '', /überbieten/);
+    assert.equal(game.move('doubt', {}), null);
+  });
+
+  test('der Computer legt heraus, was seine Ansage stützt, würfelt den Rest neu und überbietet dann', () => {
+    const game = new FlunkerbecherGame(() => 2);
+    game.addSeat('dev-a', 'Anna');
+    game.addBot('dev-a');
+    assert.equal(game.start(), null);
+    game.setDice([[3, 3, 4, 5, 6], [6, 6, 6, 3, 4]]);
+    const bot = game.seats[1].id;
+    // Erwartet bei Sechsen: 3 eigene + 5/3 ≈ 4,7 – „fünf Sechsen“ wackelt also ein wenig
+    assert.equal(bid(game, 4, 6), null);
+    assert.equal(game.botStep(), null);
+    assert.deepEqual(view(game).open[bot], [6, 6, 6]);
+    assert.deepEqual([view(game).rolled, view(game).currentSeatId, view(game).bids.length], [true, bot, 1]);
+    assert.equal(game.botStep(), null);
+    assert.equal(view(game).bids.length, 2);
+    assert.equal(view(game).currentSeatId, game.seats[0].id);
+  });
+});
