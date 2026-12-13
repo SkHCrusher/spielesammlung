@@ -171,6 +171,20 @@ describe('Flurfunk im Browser', () => {
     assert.ok(board[3] <= 670, `Grundriss ganz sichtbar: ${JSON.stringify(board)}`);
     assert.ok(Math.abs(side[1] - board[1]) < 80, 'beide beginnen oben');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+    // Viele Hinweise: Die Seite blättert nicht, nur die Hinweise – Grundriss und Werkzeug bleiben stehen
+    await page.click('#ff-desk');
+    await newCase(page, 4);
+    const scroll = await page.evaluate(() => {
+      const side = document.querySelector('.ff-file')!;
+      const before = Math.round(document.querySelector('#ff-board')!.getBoundingClientRect().top);
+      side.scrollTop = 300;
+      window.scrollTo(0, 500);
+      return { page: [document.documentElement.scrollHeight, window.innerHeight, window.scrollY], side: [side.scrollHeight, side.clientHeight, side.scrollTop],
+        board: [before, Math.round(document.querySelector('#ff-board')!.getBoundingClientRect().top), Math.round(document.querySelector('#ff-board')!.getBoundingClientRect().bottom)] };
+    });
+    assert.ok(scroll.page[0] <= scroll.page[1] && scroll.page[2] === 0, `Seite blättert nicht: ${JSON.stringify(scroll)}`);
+    assert.ok(scroll.side[0] > scroll.side[1] && scroll.side[2] === 300, `Hinweise blättern: ${JSON.stringify(scroll)}`);
+    assert.ok(scroll.board[0] === scroll.board[1] && scroll.board[2] <= 670, `Grundriss bleibt stehen: ${JSON.stringify(scroll)}`);
     assert.deepEqual(page.errors, []);
   });
 

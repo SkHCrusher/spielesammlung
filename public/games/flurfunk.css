@@ -91,9 +91,13 @@
 /* Breiter Bildschirm (auch Tablet oder aufgeklapptes Handy quer): Grundriss links, Werkzeug und Hinweise rechts.
    Der Grundriss wird höchstens so groß, dass er ganz ins Fenster passt, und bleibt beim Blättern stehen. */
 @media (min-width: 900px), (min-width: 700px) and (orientation: landscape) {
-  .ff-layout.case { max-width: 1180px; grid-template-columns: minmax(0, min(56%, calc(100dvh - 150px))) minmax(0, 1fr); align-items: start; }
+  .ff-layout.case { max-width: 1180px; grid-template-columns: minmax(0, min(56%, calc(100dvh - var(--ff-head, 86px) - 70px))) minmax(0, 1fr); align-items: start; }
   .ff-layout .fold-a, .ff-layout .fold-b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  html:not(.fold) .ff-layout.case .fold-a { position: sticky; top: 8px; }
+  /* Die Seite selbst blättert nicht: Der Grundriss bleibt stehen, Werkzeug und Knöpfe auch, nur die Hinweise laufen */
+  html:not(.fold) body:has(.ff-layout.case) main { padding-bottom: 12px; }
+  html:not(.fold) .ff-layout.case .ff-bottom { display: flex; flex-direction: column; max-height: calc(100dvh - var(--ff-head, 86px) - 12px); }
+  html:not(.fold) .ff-layout.case .ff-bottom > * { flex: none; }
+  html:not(.fold) .ff-layout.case .ff-file { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .ff-layout.case .sync-veil { grid-column: 1 / -1; }
   .ff-layout.case .ff-person { grid-template-columns: 116px minmax(0, 1fr); }
 }
