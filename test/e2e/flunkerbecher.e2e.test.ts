@@ -65,6 +65,10 @@ describe('Flunkerbecher im Browser', () => {
     assert.ok(await page.locator('#fb-doubt').isDisabled());
     await page.click('#fb-board [data-field="j2"]');
     assert.match(await page.locator('#fb-bid').textContent() ?? '', /2 × Joker/);
+    // Das gewählte Feld ist weiß gestrichelt umrandet – keine Spielerfarbe, so hebt es sich von der liegenden Ansage ab
+    const look = await page.locator('#fb-board .fb-field.sel').evaluate((el) => [getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineColor]);
+    assert.deepEqual(look, ['dashed', 'rgb(255, 255, 255)']);
+    assert.equal(await page.locator('#fb-board .fb-field.sel').count(), 1);
     await bid(page, 2, 5);
     await page.locator('.fb-player.me .fb-bubble', { hasText: '2 ×' }).waitFor();
     // Die Ansage liegt als Würfel auf ihrem Feld; was darunter liegt, ist verbraucht
