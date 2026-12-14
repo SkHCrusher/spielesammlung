@@ -248,6 +248,61 @@ describe('Flurfunk im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('langsame Verbindung: Setzen, Kreuzen und Abhaken erscheinen sofort, der Server bekommt alles der Reihe nach', async () => {
+    const page = await desk();
+    await newCase(page, 1);
+    const solution = await solutionOf(page);
+    // Jeder Zug braucht ab jetzt 700 ms bis zum Server
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move: (...args: unknown[]) => Promise<unknown> } }).Sammlung;
+      const move = app.move.bind(app);
+      app.move = (...args) => new Promise((resolve) => { setTimeout(() => resolve(move(...args)), 700); });
+    });
+    const started = Date.now();
+    for (const e of [0, 1, 2]) {
+      await page.click(`.ff-tray [data-tool="${e}"]`);
+      await page.click(`#ff-board [data-cell="${solution[e]}"]`);
+      assert.equal(await page.locator(`#ff-board [data-cell="${solution[e]}"] .ff-token`).count(), 1, 'steht sofort');
+    }
+    await page.click('.ff-tray [data-tool="x"]');
+    const free = await page.locator('#ff-board .ff-cell:not(.blocked):not(:has(.ff-token))').first().getAttribute('data-cell');
+    await page.click(`#ff-board [data-cell="${free}"]`);
+    await page.locator('.ff-clue').first().click();
+    assert.equal(await page.locator('#ff-board .ff-token').count(), 3);
+    assert.equal(await page.locator('#ff-board .ff-x').count(), 1);
+    assert.equal(await page.locator('.ff-clue.ticked').count(), 1);
+    assert.match(await page.locator('#ff-progress').textContent() ?? '', /3 von 6 gesetzt/);
+    assert.ok(Date.now() - started < 2500, 'alles steht, bevor auch nur vier Züge beim Server sein können');
+    const game = (await serverRoom(page)).game as FlurfunkGame;
+    const active = () => game.view(new Set<string>(), 'x').active!;
+    assert.ok(active().place.filter((at) => at >= 0).length < 3, 'der Server hat noch nicht alles');
+    // Der Server holt auf – in derselben Reihenfolge, und die Anzeige bleibt dabei stehen
+    await page.waitForTimeout(4200);
+    assert.deepEqual([active().place.slice(0, 3), active().cross, active().ticks], [solution.slice(0, 3), [Number(free)], [0]]);
+    assert.equal(await page.locator('#ff-board .ff-token').count(), 3);
+    assert.equal(await page.locator('#ff-board .ff-x').count(), 1);
+    assert.equal(await page.locator('.ff-clue.ticked').count(), 1);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('abgelehnter Zug: Die Anzeige kehrt zum Stand des Servers zurück', async () => {
+    const page = await desk();
+    await newCase(page, 1);
+    const solution = await solutionOf(page);
+    await place(page, 0, solution[0]);
+    // Der Server lehnt den nächsten Zug ab (als wäre die Verbindung weg)
+    await page.evaluate(() => {
+      const app = (window as unknown as { Sammlung: { move: (...args: unknown[]) => Promise<unknown> } }).Sammlung;
+      app.move = () => new Promise((resolve) => { setTimeout(() => resolve(false), 300); });
+    });
+    await page.click('.ff-tray [data-tool="1"]');
+    await page.click(`#ff-board [data-cell="${solution[1]}"]`);
+    assert.equal(await page.locator('#ff-board .ff-token').count(), 2, 'zunächst angezeigt');
+    await page.waitForFunction(() => document.querySelectorAll('#ff-board .ff-token').length === 1);
+    assert.equal(await page.locator(`#ff-board [data-cell="${solution[0]}"] .ff-token`).count(), 1);
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Klappmodus: Grundriss oben, Werkzeug und Hinweise unten', async () => {
     const page = await newPhone({ viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await page.addInitScript(() => localStorage.setItem('fold', 'on'));

@@ -272,7 +272,54 @@
   }
   window.addEventListener('resize', measure);
 
+  // ---- Sofort eintragen, im Hintergrund senden -----------------------------------------------------
+  // Setzen, Kreuzen und Abhaken erscheinen sofort; der Server bekommt die Züge der Reihe nach hinterher.
+  // Solange noch Züge unterwegs sind, gilt die eigene Anzeige – danach wieder der Stand des Servers.
+  /** Letzter Stand vom Server. */
+  let server = null;
+  /** Züge, die noch nicht bestätigt sind (der erste ist gerade unterwegs). */
+  const queue = [];
+  let pump = null;
+
+  const adopt = () => {
+    game = server ? structuredClone(server) : null;
+  };
+
+  /** Derselbe Zug wie auf dem Server – nur in der eigenen Anzeige. */
+  function apply(c, type, { person, cell, clue }) {
+    if (type === 'place') {
+      const was = c.place[person];
+      c.place = c.place.map((at) => (at === cell ? -1 : at));
+      c.place[person] = was === cell ? -1 : cell;
+      c.cross = c.cross.filter((x) => x !== cell);
+      c.wrong = null;
+    } else if (type === 'cross') c.cross = c.cross.includes(cell) ? c.cross.filter((x) => x !== cell) : [...c.cross, cell];
+    else if (type === 'tick') c.ticks = c.ticks.includes(clue) ? c.ticks.filter((x) => x !== clue) : [...c.ticks, clue];
+  }
+
+  async function drain() {
+    while (queue.length > 0) {
+      const ok = await app.move(queue[0].type, queue[0].payload);
+      queue.shift();
+      // Abgelehnt oder keine Antwort: Was danach kam, baute darauf auf – zurück zum Stand des Servers
+      if (!ok) queue.length = 0;
+    }
+    pump = null;
+    adopt();
+    if (game && root.isConnected) draw();
+  }
+
+  /** Zug sofort anzeigen und hinterherschicken. */
+  function quick(type, payload) {
+    apply(game.active, type, payload);
+    queue.push({ type, payload });
+    draw();
+    pump ??= drain();
+  }
+
   async function send(type, payload = {}) {
+    // Erst müssen die eigenen Eintragungen angekommen sein, sonst überholt z. B. „Abschließen“ das letzte Setzen
+    if (pump) await pump;
     await app.once(type, payload);
     if (game && root.isConnected) draw();
   }
@@ -310,23 +357,23 @@
         return draw();
       }
       const clue = at('[data-clue]');
-      if (clue) return void send('tick', { clue: Number(clue.dataset.clue) });
+      if (clue) return quick('tick', { clue: Number(clue.dataset.clue) });
       const field = at('[data-cell]');
       if (field && !field.disabled) {
         const cell = Number(field.dataset.cell);
         const there = c.place.indexOf(cell);
         // Mit dem Kreuz nimmt man auch eine Person wieder herunter
-        if (tool === null) return void send(there >= 0 ? 'place' : 'cross', there >= 0 ? { person: there, cell } : { cell });
+        if (tool === null) return quick(there >= 0 ? 'place' : 'cross', there >= 0 ? { person: there, cell } : { cell });
         const person = tool;
         const fresh = c.place[person] !== cell;
-        return void send('place', { person, cell }).then(() => {
-          // Gesetzt: gleich mit der nächsten Person weiter, die noch fehlt
-          const now = game?.active;
-          if (!fresh || !now || now.place[person] !== cell) return;
-          const next = now.place.findIndex((x) => x < 0);
+        quick('place', { person, cell });
+        // Gesetzt: gleich mit der nächsten Person weiter, die noch fehlt
+        if (fresh) {
+          const next = c.place.findIndex((x) => x < 0);
           tool = next < 0 ? person : next;
           draw();
-        });
+        }
+        return;
       }
       if (at('#ff-checkbtn:not(:disabled)')) return void send('check');
       if (at('#ff-hintbtn:not(:disabled)')) return void send('hint');
@@ -371,12 +418,18 @@
 
     render(state, appRef) {
       app = appRef;
-      game = state.game;
+      server = state.game;
+      // Sind noch eigene Züge unterwegs, bleibt die eigene Anzeige stehen – der Stand kommt nach dem letzten wieder
+      if (queue.length > 0 && game?.active && server.active?.id === game.active.id) return;
+      queue.length = 0;
+      adopt();
       draw();
     },
 
     reset() {
       game = null;
+      server = null;
+      queue.length = 0;
       asking = 0;
       toolCase = 0;
       tool = null;
