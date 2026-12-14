@@ -55,8 +55,8 @@
 .fb-pick.on { transform: translateY(-7px); }
 .fb-pick.on .fb-die { box-shadow: 0 0 0 3px #ffc857, 0 8px 10px -4px rgba(0, 0, 0, .7); }
 .fb-hint { margin: 0; color: var(--muted); font-size: .82rem; }
-.fb-setout { display: flex; }
-.fb-setout .btn { flex: 1; }
+.fb-setout { color: #ffc857; }
+.fb-setout.bad { color: #ff8a9c; }
 .fb-bid { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .fb-bid b { font-size: 1.1em; }
 /* Die eigenen Würfel sind größer */

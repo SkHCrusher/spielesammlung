@@ -249,9 +249,9 @@ Bluff-Würfelspiel für 2–6 (`src/games/flunkerbecher/game.ts`, `public/games/
   einreihig, lässt sich zur Seite schieben und läuft auf jedem Gerät zur aktuellen Ansage mit.
 - Statt zu überbieten, kann man anzweifeln: Alle decken auf. Stimmt die Ansage, gibt die zweifelnde Person einen
   Würfel ab, sonst die ansagende. Wer abgibt, beginnt die nächste Runde.
-- Herauslegen (`reroll`, abschaltbar): Wer dran ist, darf vor dem Überbieten eigene Würfel offen herauslegen und den Rest
-  neu würfeln. Die herausgelegten sehen alle (`open`), sie zählen bis zum Aufdecken mit; mindestens ein Würfel bleibt im
-  Becher. Danach muss überboten werden – anzweifeln geht in diesem Zug nicht mehr.
+- Herauslegen (abschaltbar) gehört zur Ansage und ist ein Zug: `bid` nimmt mit `out` die Würfel mit, die offen
+  herausgelegt werden; erst nach der Ansage würfelt der Server den Rest neu. Die herausgelegten sehen alle (`open`), sie
+  zählen bis zum Aufdecken mit; mindestens ein Würfel bleibt im Becher. Das geht in jedem eigenen Zug wieder.
 - Einsen sind Joker (abschaltbar; dann hat die Leiste nur Zahlenfelder und die Eins ist eine Augenzahl wie jede andere).
 - Wer keinen Würfel mehr hat, scheidet aus; der letzte Becher gewinnt.
 - Der Computer rechnet mit der Erwartung (eigene Würfel plus Anteil der anderen) und zweifelt an, wenn die Ansage
