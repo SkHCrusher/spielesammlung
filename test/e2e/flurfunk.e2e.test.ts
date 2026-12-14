@@ -47,10 +47,10 @@ describe('Flurfunk im Browser', () => {
     assert.deepEqual(await page.$$eval('#modes [data-mode]', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['alone']);
     // Allein am Tisch: keine Namensfrage
     await page.click('#modes [data-mode="alone"]');
-    await page.locator('#seat-list .seat', { hasText: 'Du' }).waitFor();
-    assert.equal(await page.locator('#name-dialog[open]').count(), 0);
-    await startGame(page);
+    // … und keine Einrichtung: Es geht gleich an den Schreibtisch
     await page.locator('#ff-empty').waitFor();
+    assert.equal(await page.locator('#name-dialog[open]').count(), 0);
+    assert.equal(await page.locator('#lobby:not([hidden])').count(), 0);
     assert.equal(await page.locator('[data-size]').count(), 0, 'die Größe wählt man nicht mehr selbst');
     assert.deepEqual(await page.locator('[data-level]').allTextContents(), ['Leicht', 'Mittel', 'Schwer', 'Profi']);
     assert.match(await page.locator('#ff-size').textContent() ?? '', /6×6 bis 7×7/);

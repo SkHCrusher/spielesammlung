@@ -82,8 +82,8 @@ export async function createRoom(page: Page, name: string, mode: Mode = 'online'
     await addSeat(page, name);
     return;
   }
-  // Spiele für genau eine Person fragen nicht nach dem Namen
-  await page.locator('#name-dialog[open], #lobby:not([hidden])').first().waitFor();
+  // Spiele für genau eine Person fragen nicht nach dem Namen und beginnen sofort
+  await page.locator('#name-dialog[open], #lobby:not([hidden]), #play:not([hidden]) > *').first().waitFor();
   if (!await page.locator('#name-dialog[open]').count()) return;
   await page.fill('#name-input', name);
   await page.press('#name-input', 'Enter');
@@ -105,7 +105,8 @@ export async function addSeat(page: Page, name: string) {
 }
 
 export async function startGame(page: Page) {
-  await page.click('#start');
+  // Spiele für genau eine Person laufen schon
+  if (!await page.locator('#play:not([hidden]) > *').count()) await page.click('#start');
   // Spielansicht ist da (gleich welches Spiel)
   await page.locator('#play:not([hidden]) > *').first().waitFor();
 }

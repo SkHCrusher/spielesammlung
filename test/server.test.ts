@@ -148,6 +148,18 @@ describe('Spieleregal', () => {
     assert.deepEqual(games[0].players, { min: 1, max: 6 });
   });
 
+  test('Spiele für genau eine Person beginnen ohne Einrichtung, alle anderen warten auf den Start', async () => {
+    const d = await device('allein');
+    assert.equal((await d.emit('room:create', { name: 'Anna', game: 'flurfunk', mode: 'alone' })).ok, true);
+    await d.waitFor((s) => s.game.phase === 'playing', 'Flurfunk läuft');
+    const w = await device('allein');
+    assert.equal((await w.emit('room:create', { name: 'Anna', game: 'wuerfel', mode: 'alone' })).ok, true);
+    await w.waitFor((s) => s.game.seats.length === 1, 'Würfelglück wartet');
+    assert.equal(w.state!.game.phase, 'setup');
+    d.socket.disconnect();
+    w.socket.disconnect();
+  });
+
   test('Spielseiten und Einladungslinks liefern die App, Unbekanntes nicht', async () => {
     for (const path of ['/wuerfel', '/wuerfel?raum=ABCD']) {
       const res = await fetch(url + path);

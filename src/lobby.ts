@@ -255,6 +255,8 @@ export class Lobby {
         if (save && room.game.restore(save.data)) room.saved = JSON.stringify(save.data);
         // Gegen den Computer: so viele Computer-Mitspieler, wie das Spiel vorsieht. „Alleine“ bleibt allein.
         if (mode === 'solo') for (let i = 0; i < (definition.soloBots ?? 1); i++) room.game.addBot(clientId);
+        // Spiele für genau eine Person haben nichts einzurichten – es geht gleich los
+        if (definition.players.max === 1 && room.game.phase === 'setup') room.game.start(this.seatOrder);
         ack({ ok: true, code: room.code, game: room.type });
         this.broadcast(room);
       },
