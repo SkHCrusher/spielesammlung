@@ -250,6 +250,7 @@ describe('Rostland im Browser', () => {
     assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet aufs Zählen');
     // Die Figur steht beim Zählen noch da und leuchtet – erst danach ist sie fort
     assert.equal(await page.locator('.fl-cell.scoring .pawn.scoring').count(), 1);
+    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '8', 'der Streifen zählt mit');
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 1);
     await page.locator('#finish-dialog[open]').waitFor();
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
@@ -257,7 +258,15 @@ describe('Rostland im Browser', () => {
     assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
     // Aufteilung: woher die Punkte kommen
-    assert.match(await page.textContent('#podium .pdetail') ?? '', /Ödland 4/);
+    assert.equal((await page.textContent('#podium .fl-chip.land:not([hidden])'))?.trim(), 'Ödland 4');
+    assert.equal(await page.locator('#podium .fl-chip:not([hidden])').count(), 2, 'nur die Arten mit Punkten');
+    // … als Streifen auf gemeinsamer Skala: 8 Punkte → Skala bis 10, Ödland und Stadt je 40 %
+    const widths = await page.$$eval('#podium .fl-seg', (els) => els.map((el) => (el as HTMLElement).style.width));
+    assert.deepEqual(widths, ['40%', '40%', '0%', '0%']);
+    // Dieselben Streifen stehen unter der Landschaft – dort sind sie beim Zählen mitgewachsen
+    assert.deepEqual(await page.$$eval('#fl-tally .fl-seg', (els) => els.map((el) => (el as HTMLElement).style.width)), ['40%', '40%', '0%', '0%']);
+    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '8');
+    assert.deepEqual(await page.$$eval('#fl-tally .fl-ticks span', (els) => els.map((el) => el.textContent)), ['0', '2', '4', '6', '8', '10']);
     // Ergebnis ansehen – und von dort wieder zurück zur Siegerehrung
     await page.click('#view-result');
     await page.locator('#finish-back').click();

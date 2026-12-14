@@ -826,6 +826,8 @@ window.Sammlung = (() => {
     const medals = ['🥇', '🥈', '🥉'];
     let place = 0;
     const detail = games[app.room.type]?.rankingDetail;
+    // Eigene Zeile unter dem Namen (fertiges HTML des Spiels), z. B. ein Punktestreifen
+    const extra = games[app.room.type]?.rankingExtra;
     $('podium').innerHTML = ranking.map((r, i) => {
       if (i === 0 || r.total !== ranking[i - 1].total) place = i;
       const seat = app.seat(r.seatId);
@@ -836,7 +838,7 @@ window.Sammlung = (() => {
         : '<span class="rain" aria-hidden="true"><span class="cloud">☁️</span><i></i><i></i><i></i></span>';
       return `<li class="${won ? 'winner' : 'loser'}" style="--i:${i}"><span class="place">${medals[place] ?? `${place + 1}.`}</span>
         <span class="podium-avatar">${app.avatar(seat)}${solo ? '' : badge}</span><span class="pname">${esc(seat.name)}</span>
-        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b data-total="${r.total}">${format ? format(r.total) : r.total}</b></li>`;
+        <span class="pdetail">${detail ? esc(detail(r.seatId, app.room) ?? '') : ''}</span><b data-total="${r.total}">${format ? format(r.total) : r.total}</b>${extra ? `<span class="pextra">${extra(r.seatId, app.room) ?? ''}</span>` : ''}</li>`;
     }).join('');
     const dialog = $('finish-dialog');
     dialog.showModal();

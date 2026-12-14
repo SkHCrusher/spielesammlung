@@ -528,6 +528,10 @@ body.syncing[data-view="lobby"] .sync-veil {
 .podium .place { width: 1.8em; font-size: 1.2rem; text-align: center; }
 .podium .pname { flex: 1; font-weight: 700; }
 .podium .pdetail { color: var(--muted); font-size: .8rem; }
+/* Eigene Zeile des Spiels unter dem Namen (z. B. Punktestreifen) */
+.podium li:has(.pextra) { flex-wrap: wrap; }
+.podium .pextra { flex: 0 0 100%; min-width: 0; }
+.podium .pextra:empty { display: none; }
 .podium b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .finish .dialog-actions { justify-content: center; }
 .finish-back { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; box-shadow: 0 12px 30px -10px #000; }
