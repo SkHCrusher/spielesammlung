@@ -417,6 +417,17 @@ describe('Rostland im Browser', () => {
     const chip = page.locator('#fl-stack');
     assert.equal(await chip.locator('b').textContent(), '5');
     assert.match(await chip.getAttribute('aria-label') ?? '', /^Stapel: noch 5 Plättchen – \d mit Stadt, \d mit Pfad, \d mit Ruine$/);
+    // Ein Tipp auf den Stapel zeigt, welche Sorten noch kommen und wie oft – noch ein Tipp klappt die Liste wieder zu
+    assert.equal(await page.locator('#fl-rest').isVisible(), false);
+    await chip.click();
+    await page.locator('#fl-rest .fl-rest-item').first().waitFor();
+    assert.equal(await page.locator('#fl-stack').getAttribute('aria-expanded'), 'true');
+    const kinds = await page.$$eval('#fl-rest .fl-rest-item', (els) => els.map((el) => [(el as HTMLElement).dataset.kind, Number(el.querySelector('b')!.textContent!.slice(1))] as const));
+    assert.equal(kinds.reduce((sum, [, n]) => sum + n, 0), 5);
+    assert.equal(new Set(kinds.map(([kind]) => kind)).size, kinds.length, 'jede Sorte nur einmal');
+    assert.match(await page.locator('#fl-rest .fl-rest-title').textContent() ?? '', /Noch im Stapel: 5/);
+    await page.locator('#fl-stack').click();
+    await page.locator('#fl-rest').waitFor({ state: 'hidden' });
     const game = (await serverRoom(page)).game as FlickenlandGame;
     const left = () => game.view(new Set()).turnsLeft[game.seats[0].id];
     for (let turn = 0; turn < 5 && left() > 3; turn++) {
