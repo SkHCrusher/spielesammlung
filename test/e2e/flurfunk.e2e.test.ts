@@ -74,7 +74,12 @@ describe('Flurfunk im Browser', () => {
     assert.ok(await page.locator('#ff-board .ff-cell').count() >= 30);
     assert.ok(await page.locator('#ff-close').isDisabled());
     const solution = await solutionOf(page);
-    for (let e = 0; e < 6; e++) await place(page, e, solution[e]);
+    // Wer steht, ist in Leiste und Hinweisliste abgehakt – die anderen nicht
+    await place(page, 0, solution[0]);
+    assert.deepEqual(await page.$$eval('.ff-tray .ff-tool.set', (els) => els.map((el) => (el as HTMLElement).dataset.tool)), ['0']);
+    assert.deepEqual(await page.$$eval('.ff-person.set', (els) => els.map((el) => (el as HTMLElement).dataset.person)), ['0']);
+    assert.equal(await page.locator('.ff-tray .ff-tool.set').evaluate((el) => getComputedStyle(el, '::after').content), '"✓"');
+    for (let e = 1; e < 6; e++) await place(page, e, solution[e]);
     assert.match(await page.locator('#ff-progress').textContent() ?? '', /6 von 6 gesetzt/);
     await page.click('#ff-close');
     await page.locator('#ff-solved').waitFor();

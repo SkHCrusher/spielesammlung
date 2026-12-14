@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FlurfunkGame, MAX_OPEN } from '../src/games/flurfunk/game.js';
-import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, THINGS, VERSION } from '../src/games/flurfunk/puzzle.js';
+import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, THINGS, VERSION, type Puzzle } from '../src/games/flurfunk/puzzle.js';
 
 const DEVICES = new Set(['dev-a']);
 
@@ -66,6 +66,23 @@ describe('Flurfunk: Rätsel-Generator', () => {
       });
     }
     assert.ok(notched >= 6 && long >= 6 && outside === 8, JSON.stringify({ notched, long, outside }));
+  });
+});
+
+/** Fenster an Feldern, auf denen etwas steht, das das Feld sperrt. */
+const blockedWindows = (p: Puzzle) => p.windows.filter((w) => p.things.some((t) => t.cells.includes(w.cell) && !THINGS[t.type].sit)).length;
+
+describe('Flurfunk: Raumplanung', () => {
+  test('vor einem Fenster steht nichts, was das Feld sperrt – kein Regal, keine Pflanze', () => {
+    let windows = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const [n, level] of [[6, 1], [8, 2], [10, 4]]) {
+        const p = generate(seed * 31, n, level);
+        assert.equal(blockedWindows(p), 0, `Startzahl ${seed * 31}, ${n}×${n}`);
+        windows += p.windows.length;
+      }
+    }
+    assert.ok(windows > 100, 'Fenster gibt es weiterhin');
   });
 });
 
@@ -255,6 +272,8 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.deepEqual(old.solution(), generate(4711, 6, 1, 1).solution);
     assert.deepEqual(old.view(DEVICES, 'dev-a').active!.clues.map((c) => c.text), generate(4711, 6, 1, 1).clues.map((c) => c.text));
     assert.notDeepEqual(generate(4711, 6, 1, 1).clues, generate(4711, 6, 1).clues, 'der neue Stand baut „Leicht“ anders');
-    for (const level of [2, 3, 4]) assert.deepEqual(generate(4711, 9, level, 1), generate(4711, 9, level), 'die anderen Stufen sind unverändert');
+    for (const level of [2, 3, 4]) assert.deepEqual(generate(4711, 9, level, 1), generate(4711, 9, level, 2), 'Stand 2 änderte nur „Leicht“');
+    // Stand 2 hatte noch Fenster hinter Möbeln – solche Fälle bleiben, wie sie waren
+    assert.ok(blockedWindows(generate(31, 6, 1, 2)) > 0);
   });
 });

@@ -7,12 +7,12 @@
 //   4 Profi   – dazu Verschränkungen (genau eine Person …, allein mit …); braucht auch mal eine Fallunterscheidung
 // Alles hier ist deterministisch: dieselbe Startzahl ergibt dasselbe Rätsel (so genügt sie als Spielstand).
 
-/** Ändert sich der Generator so, dass alte Startzahlen andere Rätsel ergäben, muss die Version steigen. */
 /**
  * Stand des Generators. Jeder Fall merkt sich, mit welchem Stand er gebaut wurde, und wird genauso wieder gebaut.
  * 2: „Leicht“ geht Schritt für Schritt auf – immer hat eine Person nur noch genau ein mögliches Feld.
+ * 3: Fenster nur dort, wo nichts davorsteht (kein Regal, keine Pflanze …).
  */
-export const VERSION = 2;
+export const VERSION = 3;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -160,7 +160,7 @@ interface Layout {
 
 const STEPS = [[-1, 0, 'n'], [0, 1, 'e'], [1, 0, 's'], [0, -1, 'w']] as const;
 
-function layout(rnd: Rnd, n: number): Layout | null {
+function layout(rnd: Rnd, n: number, v: number): Layout | null {
   const at = (r: number, c: number) => r * n + c;
   const room = new Array<number>(n * n).fill(0);
 
@@ -309,6 +309,8 @@ function layout(rnd: Rnd, n: number): Layout | null {
   const windows: Layout['windows'] = [];
   room.forEach((id, cell) => {
     if (id < 0 || outside.has(id)) return;
+    // Vor einem Fenster steht nichts, was das Feld sperrt
+    if (v >= 3 && thingAt[cell] && !THINGS[thingAt[cell]!].sit) return;
     const sides = STEPS.filter(([dr, dc]) => {
       const r = Math.floor(cell / n) + dr;
       const c = (cell % n) + dc;
@@ -772,7 +774,7 @@ export const stats: Record<string, number> = {};
 const fail = (why: string): null => { stats[why] = (stats[why] ?? 0) + 1; return null; };
 
 function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): Generated | null {
-  const lay = layout(rnd, n);
+  const lay = layout(rnd, n, v);
   if (!lay) return fail('layout');
   const C = n * n;
   const free = Uint8Array.from({ length: C }, (_, cell) => (lay.room[cell] >= 0 && (!lay.thingAt[cell] || THINGS[lay.thingAt[cell]!].sit) ? 1 : 0));

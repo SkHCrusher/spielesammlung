@@ -73,7 +73,15 @@
   border: 2px solid transparent; cursor: pointer; }
 .ff-tool .ff-x { color: var(--text, #fff); opacity: 1; font-size: 1.1rem; }
 .ff-tool.on { border-color: #ffc857; background: rgba(255, 200, 87, .2); }
-.ff-tool.set .ff-token { opacity: .45; }
+/* Wer schon steht, ist abgehakt und tritt zurück – wer noch fehlt, bleibt kräftig */
+.ff-tray .ff-tool, .ff-person .ff-who { position: relative; }
+.ff-tool.set .ff-token, .ff-person.set .ff-who .ff-token { opacity: .4; }
+.ff-tool.set { background: rgba(127, 220, 154, .1); }
+.ff-tool.set::after, .ff-person.set .ff-who::after { content: '✓'; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #2f9e5b; color: #fff;
+  font-size: .72rem; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px #141a26; }
+.ff-tool.set::after { right: -3px; top: -3px; }
+.ff-person.set .ff-who::after { left: 18px; top: -4px; }
+.ff-person.set .ff-who b { color: var(--muted); }
 .ff-status { margin: 0; font-size: .92rem; line-height: 1.45; }
 .ff-status.good { color: #7fdc9a; }
 .ff-status.bad { color: #ff9aa8; }
