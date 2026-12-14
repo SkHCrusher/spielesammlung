@@ -9,6 +9,7 @@ import { generate, LEVEL_SIZES, LEVELS, SIZES, storyTitle, THINGS, VERSION, type
 
 /** So viele offene Fälle passen auf den Schreibtisch – und so viele gelöste bleiben liegen. */
 export const MAX_OPEN = 12;
+/** So viele gelöste Fälle konnten ältere Spielstände noch enthalten (heute bleibt keiner liegen). */
 export const MAX_DONE = 8;
 
 interface Case {
@@ -118,6 +119,18 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
   }
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
+    const result = this.act(type, payload);
+    this.tidy();
+    return result;
+  }
+
+  /** Gelöste Fälle bleiben nur liegen, solange man sie noch offen vor sich hat – danach zählt nur noch die Zahl. */
+  private tidy(): void {
+    for (const done of this.cases.filter((c) => c.solved && c.id !== this.active)) delete this.built[done.id];
+    this.cases = this.cases.filter((c) => !c.solved || c.id === this.active);
+  }
+
+  private act(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type === 'new') return this.create(payload.level);
     if (type === 'open') return this.open(payload.id);
@@ -240,12 +253,6 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
     c.solved = true;
     this.solvedTotal++;
     this.wrong = null;
-    // Nur die letzten gelösten Fälle bleiben liegen
-    const done = this.cases.filter((x) => x.solved);
-    for (const old of done.slice(0, Math.max(0, done.length - MAX_DONE))) {
-      delete this.built[old.id];
-      this.cases.splice(this.cases.indexOf(old), 1);
-    }
     return null;
   }
 
@@ -293,6 +300,7 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
     this.active = cases.some((c) => c.id === d.active) ? (d.active as number) : null;
     this.wrong = null;
     this.built = {};
+    this.tidy();
     this.current = 0;
     this.phase = 'playing';
     return true;

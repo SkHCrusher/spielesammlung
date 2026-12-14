@@ -65,18 +65,17 @@
 
   function renderDesk() {
     const open = game.cases.filter((c) => !c.solved);
-    const done = game.cases.filter((c) => c.solved);
-    const item = (c) => `<li class="ff-case ${c.solved ? 'done' : ''}" data-case="${c.id}">
+    const item = (c) => `<li class="ff-case" data-case="${c.id}">
         <div class="ff-case-text"><b>${esc(c.title)}</b>
-          <span>${c.n}×${c.n} · ${esc(game.levels[c.level - 1])} · ${c.solved ? 'gelöst' : `${c.placed} von ${c.n} gesetzt`} · begonnen am ${day(c.startedAt)}</span></div>
-        <button type="button" class="btn ${c.solved ? '' : 'primary'}" data-open="${c.id}">${c.solved ? 'Ansehen' : c.placed ? 'Weiter' : 'Anfangen'}</button>
+          <span>${c.n}×${c.n} · ${esc(game.levels[c.level - 1])} · ${c.placed} von ${c.n} gesetzt · begonnen am ${day(c.startedAt)}</span></div>
+        <button type="button" class="btn primary" data-open="${c.id}">${c.placed ? 'Weiter' : 'Anfangen'}</button>
         <button type="button" class="btn ${asking === c.id ? 'danger' : 'ghost'} ff-drop" data-drop="${c.id}" aria-label="${esc(c.title)} weglegen">${asking === c.id ? 'Wirklich weg?' : '✕'}</button>
       </li>`;
     $('ff-top').innerHTML = `<div class="ff-desk">
         <h2>Dein Schreibtisch</h2>
         ${open.length ? `<ul class="ff-cases" id="ff-open">${open.map(item).join('')}</ul>`
           : '<p class="ff-empty" id="ff-empty">Noch kein offener Fall. Leg unten einen an – du kannst jederzeit aufhören und später weitermachen.</p>'}
-        ${done.length ? `<h3>Gelöst (${game.solvedTotal})</h3><ul class="ff-cases" id="ff-done">${done.map(item).join('')}</ul>` : ''}
+        ${game.solvedTotal ? `<p class="ff-solved-total" id="ff-done">${game.solvedTotal === 1 ? 'Ein Fall' : `${game.solvedTotal} Fälle`} gelöst.</p>` : ''}
       </div>`;
     const full = open.length >= game.maxOpen;
     $('ff-bottom').innerHTML = `<div class="ff-new">

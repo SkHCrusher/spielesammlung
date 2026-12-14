@@ -200,6 +200,22 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.equal(done.people[done.culprit!] !== undefined && done.culprit !== done.victim, true);
     assert.equal(done.room[solution[done.culprit!]], done.room[solution[done.victim]]);
     assert.match(game.move('place', { person: 0, cell: solution[1] }) ?? '', /schon gelöst/);
+    // Zurück am Schreibtisch ist der gelöste Fall weg – nur die Zahl bleibt, auch im Spielstand
+    assert.equal(game.move('desk', {}), null);
+    assert.deepEqual([view(game).cases, view(game).solvedTotal], [[], 1]);
+    assert.match(game.move('open', { id: 1 }) ?? '', /gibt es nicht/);
+    const saved = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    assert.deepEqual([saved.cases, saved.solved], [[], 1]);
+    // Ältere Spielstände mit liegengebliebenen gelösten Fällen werden beim Laden aufgeräumt
+    game.move('new', { level: 1 });
+    const old = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    old.cases.push({ ...old.cases[0], id: 7, solved: true });
+    old.active = null;
+    old.nextId = 8;
+    const later = new FlurfunkGame();
+    later.addSeat('dev-a', 'Anna');
+    assert.equal(later.restore(old), true);
+    assert.deepEqual(later.view(DEVICES, 'dev-a').cases.map((c) => c.id), [2]);
   });
 
   test('mehrere Fälle liegen nebeneinander: zurück zum Schreibtisch, anderen Fall öffnen, weglegen', () => {

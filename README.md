@@ -356,7 +356,8 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   Entweder-oder, Zeile/Spalte, 3 dazu Bezüge zwischen Personen (westlich von …, allein im Raum, einzige Person neben …),
   4 dazu Aussagen über alle („genau eine Person …“, „allein mit …“, „weder beide drinnen noch beide draußen“).
   Ein Löser mit den Schlüssen der Stufe prüft, dass das Rätsel aufgeht; Überflüssiges wird gestrichen.
-- Schreibtisch: bis zu 12 offene Fälle nebeneinander. Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die
+- Schreibtisch: bis zu 12 offene Fälle nebeneinander; gelöste bleiben nicht liegen, es zählt nur ihre Zahl.
+  Setzen, Kreuzen und Abhaken zeigt der Client sofort an und sendet sie der Reihe nach hinterher. Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die
   eigenen Eintragungen (`snapshot`/`restore`); der Stand wird ohne Rückfrage fortgesetzt (`alwaysContinue`).
   Ändert sich der Generator, steigt `VERSION`; jeder Fall merkt sich seinen Stand und wird damit wieder gebaut
   (Änderungen im Generator also an `v` binden, damit ältere Fälle bleiben, wie sie waren).

@@ -86,8 +86,10 @@ describe('Flurfunk im Browser', () => {
     assert.match(await page.locator('#ff-solved').textContent() ?? '', /Gelöst! (Der|Die) \S+ war's: (Er|Sie) war allein mit (der|dem) \S+ im Raum\..*ohne Hilfe/s);
     assert.equal(await page.locator('#ff-board .ff-cell.culprit').count(), 1);
     await page.click('#ff-back');
-    await page.locator('#ff-done .ff-case.done').waitFor();
-    assert.match(await page.locator('.ff-desk').textContent() ?? '', /Gelöst \(1\)/);
+    // Gelöste Fälle bleiben nicht liegen – es zählt nur noch die Zahl
+    await page.locator('#ff-empty').waitFor();
+    assert.equal(await page.locator('.ff-case').count(), 0);
+    assert.match(await page.locator('#ff-done').textContent() ?? '', /Ein Fall gelöst/);
     assert.deepEqual(page.errors, []);
   });
 
