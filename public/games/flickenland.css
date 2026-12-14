@@ -269,11 +269,20 @@ html.fold .fl-layout .fold-b { flex-direction: row; align-items: stretch; gap: 1
 html.fold .fl-layout .fold-b > * { zoom: 1; margin: 0; }
 html.fold .fl-layout .fold-b > .fl-frame { flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
 html.fold .fl-layout .fl-board { height: 100%; }
-html.fold .fl-layout .fold-b > .fl-hand { flex: none; width: 290px; zoom: .82; align-content: center; }
-html.fold .fl-layout .fl-tiles { gap: 8px; }
-html.fold .fl-layout .fl-buttons { flex-wrap: wrap; }
+/* Die Spalte neben der Landschaft ist schmal: feste Breite und kleinere Teile statt `zoom` – das rechnet Safari anders,
+   dort ragte die Spalte rechts aus dem Bild */
+html.fold .fl-layout .fold-b > .fl-hand { flex: none; width: min(240px, 36%); min-width: 0; align-content: center; gap: 8px; font-size: .86rem; }
+html.fold .fl-layout .fl-hand > * { max-width: 100%; min-width: 0; }
+html.fold .fl-layout .fl-tiles { gap: 8px; width: 100%; }
+html.fold .fl-layout .fl-pick { flex: 0 1 64px; width: auto; height: auto; aspect-ratio: 1; min-width: 0; }
+html.fold .fl-layout .fl-buttons { flex-wrap: wrap; gap: 8px; }
+html.fold .fl-layout .fl-buttons .btn { padding: 9px 8px; font-size: .9rem; }
+html.fold .fl-layout .fl-res.own { flex-wrap: wrap; justify-content: center; gap: 4px 8px; padding: 6px 10px; border-radius: 16px; }
+html.fold .fl-layout .fl-res.own .fl-pawn { width: 15px; height: 19px; }
+html.fold .fl-layout .fl-res-text { white-space: normal; text-align: center; font-size: .8rem; }
 @media (max-width: 559px) {
   html.fold .fl-layout .fold-b { flex-direction: column; }
   html.fold .fl-layout .fold-b > .fl-frame { flex: 1 1 0; min-height: 0; }
   html.fold .fl-layout .fold-b > .fl-hand { width: 100%; }
+  html.fold .fl-layout .fl-pick { flex-basis: 76px; }
 }

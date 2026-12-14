@@ -192,6 +192,16 @@ describe('Klappmodus', () => {
         return { top: seen.some((el) => el.getBoundingClientRect().bottom <= mid), bottom: seen.some((el) => el.getBoundingClientRect().top >= mid) };
       });
       assert.deepEqual(halves, { top: true, bottom: true });
+      if (game === 'flickenland') {
+        // Die Spalte mit Plättchen, Knöpfen und Figuren bleibt ganz im Bild – ohne `zoom`, das Safari anders rechnet
+        const hand = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>('#fl-hand')!;
+          const inner = [...el.querySelectorAll<HTMLElement>('*')].filter((x) => x.checkVisibility());
+          return { zoom: getComputedStyle(el).zoom, right: Math.round(el.getBoundingClientRect().right), width: window.innerWidth,
+            out: inner.filter((x) => x.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((x) => x.className), picks: el.querySelectorAll('.fl-pick').length };
+        });
+        assert.ok(hand.right <= hand.width && hand.out.length === 0 && hand.picks === 3 && Number(hand.zoom) === 1, JSON.stringify(hand));
+      }
       if (game === 'schiffe') {
         // Auch in der Schlacht: eigenes Meer oben, Zielfeld unten
         await page.getByRole('button', { name: 'Bereit' }).click();
