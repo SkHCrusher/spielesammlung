@@ -111,7 +111,7 @@
     countFrom = Date.now() + delay + (all ? countStep : 0);
     finishAt = countFrom + all * countStep + (all ? 500 : 0);
     for (let i = 0; i <= all; i++) countTimers.push(setTimeout(() => { if (game) draw(); }, countFrom + i * countStep - Date.now() + 20));
-    countTimers.push(setTimeout(() => app.finishReady(), finishAt - Date.now() + 50));
+    countTimers.push(setTimeout(() => { if (game) draw(); app.finishReady(); }, finishAt - Date.now() + 50));
   }
 
   const $ = (id) => document.getElementById(id);
@@ -432,13 +432,25 @@
     const whirl = act && spun.index === selected && spinFor < SPIN_MS ? `--spin:${-90 * spun.steps}deg;animation-delay:${-spinFor}ms` : '';
     const spinClass = whirl ? 'spin' : '';
     const lying = new Map(game.board.map(([x, y, code]) => [`${x},${y}`, code]));
-    const figureAt = new Map(game.figures.map(([x, y, seatId, kind, at]) => [`${x},${y}`, pawn(stand(kind, at, lying.get(`${x},${y}`)), app.seatColor(seatId))]));
     const hand = handSeat();
     const move = game.lastMove;
     const fresh = move && Date.now() < freshUntil ? move.cell : null;
 
     // Schlusswertung: Die Punkte kommen Posten für Posten dazu
     const done = counted();
+    // Solange gezählt wird, stehen die Figuren noch: Die des laufenden Postens leuchten, mit dem nächsten sind sie fort
+    const tallying = over && countStep && Date.now() < finishAt;
+    const waiting = tallying ? game.finaleFigures.slice(Math.max(0, done - 1)).flatMap((list, i) => list.map((f) => [f, i === 0 && done > 0])) : [];
+    const figureAt = new Map();
+    const scoring = new Set();
+    for (const [[x, y, seatId, kind, at], lit] of [...waiting].reverse().concat(game.figures.map((f) => [f, false]))) {
+      const key = `${x},${y}`;
+      figureAt.set(key, pawn(stand(kind, at, lying.get(key)), app.seatColor(seatId), lit ? 'scoring' : ''));
+      if (lit) scoring.add(key); else scoring.delete(key);
+    }
+    // Wer hat zuletzt wo gelegt? Ein Rand in der Farbe der Person, der jüngste Zug kräftiger
+    const lastBy = new Map();
+    if (!over) for (const seat of game.seats) if (game.lastCells[seat.id]) lastBy.set(game.lastCells[seat.id], seat.id);
     const shown = { ...game.scores };
     for (const gain of game.finale.slice(done)) shown[gain.seatId] -= gain.points;
     const counting = over && done < game.finale.length;
@@ -458,7 +470,7 @@
         : move.gains.length ? `Gewertet: ${gainsText(move.gains)} · `
         : `${who} legt${move.figure ? ' und setzt eine Figur' : ''}. `;
     }
-    if (counting || (over && countStep && Date.now() < finishAt)) {
+    if (counting || tallying) {
       status = done ? `Schlusswertung ${done}/${game.finale.length}: <b class="fl-count">${gainsText([game.finale[done - 1]])}</b>` : 'Schlusswertung …';
     } else if (over) status = game.finale.length ? `Schlusswertung: ${gainsText(game.finale)}` : 'Die Landschaft ist fertig.';
     else if (act) status += app.sharedDevice() ? `${esc(app.seatName(game.currentSeatId))} ist dran.` : 'Du bist dran.';
@@ -488,7 +500,9 @@
       const cell = `${x},${y}`;
       const sum = cell === fresh ? move.gains.reduce((total, g) => total + g.points, 0) : 0;
       const plus = sum ? `<em class="fl-plus">+${sum}</em>` : '';
-      return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${plus}</div>`;
+      const by = lastBy.get(cell);
+      const mark = by ? `<i class="fl-last ${cell === move?.cell ? 'newest' : ''}" data-seat="${by}" style="--c:${app.seatColor(by)}" title="Zuletzt gelegt von ${esc(app.seatName(by))}"></i>` : '';
+      return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''} ${scoring.has(cell) ? 'scoring' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${mark}${plus}</div>`;
     }).join('') + reach.map((cell) => {
       const [x, y] = cell.split(',').map(Number);
       const ghost = cell === target ? tile(chosen, `ghost ${spinClass}`, '', whirl) : '';

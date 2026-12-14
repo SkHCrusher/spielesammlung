@@ -158,6 +158,13 @@ describe('Flickenland: Figuren und Wertung', () => {
     const [road, land] = v.finale.map((g) => g.points);
     assert.equal(road, 2);
     assert.deepEqual(v.parts[id], [land, 0, 2, 0]);
+    // Die Figuren sind gewertet und fort – die Ansicht nennt je Posten, welche dafür stand (für das Mitzählen)
+    assert.deepEqual(v.figures, []);
+    assert.deepEqual(v.finaleFigures.map((list) => list.map(([x, y, seat, kind]) => [x, y, seat, kind])), [[[1, 0, id, 2]], [[0, 1, id, 0]]]);
+    // … und wo jede Person zuletzt gelegt hat
+    assert.deepEqual(v.lastCells, { [id]: '1,0' });
+    game.restart();
+    assert.deepEqual([view(game).finaleFigures, view(game).lastCells], [[], { [id]: null }]);
     assert.equal(v.parts[id].reduce((sum, n) => sum + n, 0), v.scores[id]);
     // neue Partie: die Aufteilung beginnt wieder bei null
     assert.equal(game.restart(), null);
@@ -218,7 +225,9 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).options?.[0][0]['0,-1'], [], 'die Wiese oben gehört schon Anna');
     assert.equal(place(game, 0, 0, '0,1', 0), null);
     assert.equal(game.end(), null);
+    assert.deepEqual(view(game).lastCells, { [a]: '1,0', [b]: '0,1' });
     assert.deepEqual(view(game).finale, [{ seatId: a, points: 1, kind: 0 }, { seatId: b, points: 1, kind: 0 }], 'je zwei Plättchen');
+    assert.deepEqual(view(game).finaleFigures.map((list) => list.map(([x, y, seat]) => [x, y, seat])), [[[1, 0, a]], [[0, 1, b]]]);
   });
 
   test('vier Einwohner von Haus aus: sind alle gesetzt, geht keine Figur mehr', () => {
