@@ -53,7 +53,9 @@
 .ff-cell.blocked::after { content: ''; position: absolute; inset: 0; background: rgba(16, 24, 38, .12); }
 .ff-cell.dim::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(16, 24, 38, .2) 0 2px, transparent 2px 6px); }
 .ff-thing { position: absolute; inset: 6%; width: 88%; height: 88%; }
-.ff-table { position: absolute; background: #c98f52; box-shadow: inset 0 0 0 2px #5a3a1c; border-radius: 3px; }
+.ff-table { position: absolute; box-sizing: border-box; border: 0 solid #5a3a1c; background: repeating-linear-gradient(90deg, #d39a5c 0 9px, #c78c4e 9px 10px); }
+.ff-desk-top { z-index: 1; }
+.ff-key-pic .ff-table { inset: 8% !important; }
 .ff-win { position: absolute; background: #7fd0ff; box-shadow: 0 0 0 1px #101826; border-radius: 2px; z-index: 1; }
 .ff-win.n { top: -3px; left: 18%; right: 18%; height: 4px; }
 .ff-win.s { bottom: -3px; left: 18%; right: 18%; height: 4px; }

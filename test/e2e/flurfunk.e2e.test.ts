@@ -211,6 +211,26 @@ describe('Flurfunk im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Möbel: Tische, die aneinanderstoßen, sind eine Platte; die Pflanze ist ein Blätterkranz', async () => {
+    const page = await desk();
+    // Startzahl 2 (7×7, Mittel) hat in der Kantine drei Tischfelder über Eck
+    const game = (await serverRoom(page)).game as unknown as { random: (min: number, max: number) => number };
+    game.random = (_min, max) => (max > 100 ? 2 : 7);
+    await page.click('[data-level="2"]');
+    await page.click('#ff-create');
+    await page.locator('#ff-board').waitFor();
+    const tables = await page.$$eval('#ff-board .ff-table', (els) => els.map((el) => {
+      const style = (el as HTMLElement).style;
+      return [style.top, style.right, style.bottom, style.left].filter((side) => side === '-1px').length;
+    }));
+    assert.ok(tables.length >= 3, JSON.stringify(tables));
+    assert.ok(tables.some((open) => open === 2) && tables.filter((open) => open >= 1).length >= 3, `Platte über Eck: ${JSON.stringify(tables)}`);
+    assert.ok(tables.some((open) => open === 0), 'ein einzelner Tisch bleibt für sich');
+    assert.equal(await page.locator('#ff-board .ff-table + svg').count(), tables.length, 'auf jedem Tischfeld liegt etwas');
+    assert.ok(await page.locator('#ff-board svg.ff-thing ellipse').count() >= 8, 'Pflanze mit Blättern');
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Klappmodus: Grundriss oben, Werkzeug und Hinweise unten', async () => {
     const page = await newPhone({ viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await page.addInitScript(() => localStorage.setItem('fold', 'on'));

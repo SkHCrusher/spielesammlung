@@ -36,7 +36,8 @@
     chair: '<rect x="9" y="13" width="22" height="19" rx="5" fill="#fff" stroke="#4d5670" stroke-width="2"/><rect x="9" y="7" width="22" height="9" rx="4" fill="#cfd8ea" stroke="#4d5670" stroke-width="2"/>',
     sofa: '<rect x="3" y="12" width="34" height="20" rx="5" fill="#fff" stroke="#4d5670" stroke-width="2"/><rect x="3" y="6" width="34" height="10" rx="4" fill="#c7b6e6" stroke="#4d5670" stroke-width="2"/><path d="M20 16v16" stroke="#4d5670" stroke-width="1.5"/>',
     bench: '<rect x="4" y="11" width="32" height="18" rx="3" fill="#c98f52" stroke="#5a3a1c" stroke-width="2"/><path d="M4 17h32M4 23h32" stroke="#5a3a1c" stroke-width="1.5"/>',
-    plant: '<circle cx="20" cy="20" r="13" fill="#3f9b57" stroke="#1f5a30" stroke-width="2"/><path d="M20 9v22M10 14l20 12M30 14L10 26" stroke="#1f5a30" stroke-width="1.6"/><circle cx="20" cy="20" r="4" fill="#a5562c"/>',
+    // Topfpflanze von oben: Topfrand, darüber ein Blätterkranz
+    plant: '<circle cx="20" cy="20" r="11" fill="#b9683a" stroke="#6e3a1d" stroke-width="1.6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(0 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(0 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(45 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(45 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(90 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(90 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(135 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(135 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(180 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(180 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(225 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(225 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(270 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(270 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(315 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(315 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><circle cx="20" cy="20" r="3" fill="#2c7a41" stroke="#1f5a30" stroke-width="1"/>',
     shelf: '<rect x="4" y="6" width="32" height="28" rx="2" fill="#8a6a45" stroke="#3f2c16" stroke-width="2"/><path d="M4 16h32M4 25h32" stroke="#3f2c16" stroke-width="2"/><path d="M9 8v6M13 8v6M19 9v5M26 18v5M30 18v5M10 27v5M22 27v5" stroke="#f0dcae" stroke-width="2.4"/>',
     printer: '<rect x="5" y="13" width="30" height="18" rx="3" fill="#aab2c2" stroke="#3d4458" stroke-width="2"/><rect x="11" y="6" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><rect x="11" y="24" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><circle cx="30" cy="18" r="1.6" fill="#3fbf6a"/>',
     coffee: '<rect x="8" y="5" width="24" height="30" rx="4" fill="#444b5e" stroke="#1d2230" stroke-width="2"/><rect x="13" y="9" width="14" height="6" rx="2" fill="#9fd3ff"/><path d="M15 22h10v6a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z" fill="#fff"/><path d="M25 23h2a2 2 0 0 1 0 4h-2" fill="none" stroke="#fff" stroke-width="1.6"/>',
@@ -87,6 +88,21 @@
       </div>`;
   }
 
+  /** Was auf dem Tisch liegt – daran erkennt man ihn: Laptop oder Papier mit Tasse. */
+  const DESK = [
+    '<rect x="11" y="9" width="18" height="12" rx="1.5" fill="#2f3646" stroke="#1d2230" stroke-width="1"/><rect x="13" y="11" width="14" height="8" fill="#9fd3ff"/><path d="M9 23h22l2 8H7z" fill="#c9cfdb" stroke="#1d2230" stroke-width="1"/><path d="M11 26h18M10.5 28.5h19" stroke="#8791a6" stroke-width="1"/>',
+    '<rect x="9" y="12" width="14" height="18" fill="#fff" stroke="#8a7a5c" stroke-width="1" transform="rotate(-10 16 21)"/><path d="M12 18h8M12 21h8M12 24h5" stroke="#9aa3b5" stroke-width="1" transform="rotate(-10 16 21)"/><circle cx="28" cy="13" r="4.5" fill="#fff" stroke="#4d5670" stroke-width="1.4"/><circle cx="28" cy="13" r="2.4" fill="#6b4226"/>',
+  ];
+
+  /** Ein Feld Tischplatte; `joined` (oben, rechts, unten, links): dort geht die Platte ohne Kante weiter. */
+  function table(joined, look) {
+    const [up, right, down, left] = joined;
+    const inset = joined.map((j) => (j ? '-1px' : '12%')).join(' ');
+    const edge = joined.map((j) => (j ? 0 : '2px')).join(' ');
+    const round = [!up && !left, !up && !right, !down && !right, !down && !left].map((c) => (c ? '5px' : 0)).join(' ');
+    return `<i class="ff-table" style="inset:${inset};border-width:${edge};border-radius:${round}"></i><svg class="ff-thing ff-desk-top" viewBox="0 0 40 40" aria-hidden="true">${DESK[look]}</svg>`;
+  }
+
   /** Der Grundriss: Felder mit Wänden, Möbeln, Fenstern – und dem, was man eingetragen hat. */
   function board(c) {
     const n = c.n;
@@ -118,8 +134,9 @@
         const walls = [[-1, 0, 'wn'], [0, 1, 'we'], [1, 0, 'ws'], [0, -1, 'ww']].filter(([dr, dc]) => roomAt(r + dr, col + dc) !== id).map(([, , cls]) => cls);
         let art = '';
         if (thing?.type === 'table') {
-          const joined = (dr, dc) => thing.cells.includes((r + dr) * n + col + dc) && col + dc >= 0 && col + dc < n;
-          art = `<i class="ff-table" style="inset:${joined(-1, 0) ? 0 : 14}% ${joined(0, 1) ? 0 : 14}% ${joined(1, 0) ? 0 : 14}% ${joined(0, -1) ? 0 : 14}%"></i>`;
+          // Tische, die im selben Raum aneinanderstoßen, werden zu einer Platte
+          const joined = (dr, dc) => col + dc >= 0 && col + dc < n && roomAt(r + dr, col + dc) === id && thingAt.get((r + dr) * n + col + dc)?.type === 'table';
+          art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2);
         } else if (thing?.type === 'car') art = `<svg class="ff-thing" viewBox="${thing.part * 40} 0 40 40" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
         const label = labelled.has(id) ? '' : `<span class="ff-room" aria-hidden="true">${esc(c.rooms[id].name)}</span>`;
@@ -137,7 +154,7 @@
   /** Zeichenerklärung: jedes Möbel, das in diesem Fall vorkommt, mit Bild und Namen. */
   function legend(c) {
     const used = Object.keys(WORDS).filter((type) => c.things.some((thing) => thing.type === type));
-    const picture = (type) => (type === 'table' ? '<i class="ff-table" style="inset:14%"></i>'
+    const picture = (type) => (type === 'table' ? table([false, false, false, false], 0)
       : `<svg viewBox="0 0 ${type === 'car' ? 80 : 40} 40" aria-hidden="true">${type === 'car' ? CAR : ICONS[type]}</svg>`);
     const item = (type) => `<li class="ff-key ${type === 'car' ? 'wide' : ''}" data-key="${type}"><span class="ff-key-pic">${picture(type)}</span>${WORDS[type]}</li>`;
     const group = (title, types, id) => (types.length ? `<p class="ff-key-title">${title}</p><ul class="ff-keys" id="${id}">${types.map(item).join('')}</ul>` : '');
