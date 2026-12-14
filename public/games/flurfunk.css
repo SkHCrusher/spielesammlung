@@ -65,7 +65,7 @@
 .ff-win.s { bottom: -3px; left: 18%; right: 18%; height: 4px; }
 .ff-win.w { left: -3px; top: 18%; bottom: 18%; width: 4px; }
 .ff-win.e { right: -3px; top: 18%; bottom: 18%; width: 4px; }
-.ff-room { position: absolute; top: 1px; left: 2px; z-index: 2; pointer-events: none; width: max-content; box-sizing: border-box; white-space: normal; hyphens: manual; overflow-wrap: anywhere; font-size: .54rem; font-weight: 800; letter-spacing: .02em; text-transform: uppercase;
+.ff-room { position: absolute; top: 1px; left: 2px; z-index: 2; pointer-events: none; width: max-content; box-sizing: border-box; white-space: normal; hyphens: manual; overflow-wrap: normal; font-size: .54rem; font-weight: 800; letter-spacing: .02em; text-transform: uppercase;
   color: #101826; background: rgba(255, 255, 255, .82); padding: 1px 4px; border-radius: 6px; line-height: 1.25; }
 /* Nur ein Feld breit: kleiner, damit jede Silbe in ihre Zeile passt */
 .ff-room.slim { font-size: .42rem; letter-spacing: -.01em; padding: 1px 2px; left: 1px; max-width: none !important; white-space: pre; overflow-wrap: normal; }

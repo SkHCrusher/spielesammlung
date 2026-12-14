@@ -332,24 +332,19 @@ describe('Flurfunk im Browser', () => {
     await page.click('[data-level="4"]');
     await page.click('#ff-create');
     await page.locator('#ff-board').waitFor();
+    // Umbrechen darf der Browser nur an den vorgegebenen Stellen (weiches Trennzeichen bzw. feste Zeilen) – nie mitten im Wort
     const names = await page.$$eval('#ff-board .ff-room', (els) => els.map((el) => {
-      // Zeilen so, wie sie auf dem Bildschirm stehen
-      const range = document.createRange();
-      const lines = new Map<number, string>();
-      const node = el.firstChild!;
-      for (let i = 0; i < node.textContent!.length; i++) {
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
-        const rect = [...range.getClientRects()].filter((r) => r.width > 0).at(-1);
-        if (rect) lines.set(Math.round(rect.top), (lines.get(Math.round(rect.top)) ?? '') + node.textContent![i]);
-      }
-      return { slim: el.classList.contains('slim'), lines: [...lines.values()].map((line) => line.replace(/[\u00AD\n-]/g, '')) };
+      const style = getComputedStyle(el);
+      return { slim: el.classList.contains('slim'), lines: el.textContent!.split(/\u00AD|-\n/), wrap: `${style.overflowWrap} ${style.wordBreak} ${style.hyphens || style.getPropertyValue('-webkit-hyphens')}`,
+        fits: el.scrollWidth <= el.clientWidth + 1 };
     }));
     const PARTS = ['Groß', 'raum', 'büro', 'Tee', 'küche', 'Be', 'spre', 'chung', 'Emp', 'fang', 'Ko', 'pier', 'Chef', 'La', 'ger', 'Ar', 'chiv', 'Kan', 'ti', 'ne', 'Flur', 'Werk', 'statt', 'Park', 'platz',
       'Innen', 'hof', 'Ter', 'ras', 'se', 'Rau', 'cher', 'ecke'];
     const whole = new RegExp(`^(${PARTS.join('|')})+$`);
     assert.ok(names.some((name) => name.slim), 'der Fall hat einen Raum, der nur ein Feld breit ist');
     for (const name of names) for (const line of name.lines) assert.match(line, whole, JSON.stringify(names));
+    for (const name of names) assert.equal(name.wrap, 'normal normal manual', JSON.stringify(name));
+    assert.ok(names.every((name) => name.fits), `jede Silbe passt in ihre Zeile: ${JSON.stringify(names)}`);
     assert.deepEqual(page.errors, []);
   });
 
