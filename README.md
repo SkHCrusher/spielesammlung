@@ -361,7 +361,8 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   eigenen Eintragungen (`snapshot`/`restore`); der Stand wird ohne Rückfrage fortgesetzt (`alwaysContinue`).
   Ändert sich der Generator, steigt `VERSION`; jeder Fall merkt sich seinen Stand und wird damit wieder gebaut
   (Änderungen im Generator also an `v` binden, damit ältere Fälle bleiben, wie sie waren).
-- Ab Stand 3 stehen Fenster nur an Feldern, die nichts sperrt.
+- Ab Stand 3 stehen Fenster nur an Feldern, die nichts sperrt. Ab Stand 4 nennt „im Raum, aber nicht neben …“ nur Möbel,
+  die in diesem Raum stehen.
 - „Leicht“ (ab Stand 2) geht Schritt für Schritt auf: Immer hat eine Person nur noch genau ein mögliches Feld.
 - Spiele für genau eine Person fragen nicht nach dem Namen (gemerkter Name oder „Du“).
 - Hilfen: „Prüfen“ zählt falsch stehende Personen, „Tipp“ setzt eine Person; beides wird mitgezählt.

@@ -11,8 +11,9 @@
  * Stand des Generators. Jeder Fall merkt sich, mit welchem Stand er gebaut wurde, und wird genauso wieder gebaut.
  * 2: „Leicht“ geht Schritt für Schritt auf – immer hat eine Person nur noch genau ein mögliches Feld.
  * 3: Fenster nur dort, wo nichts davorsteht (kein Regal, keine Pflanze …).
+ * 4: „im Raum, aber nicht neben …“ nur mit Möbeln, die es in diesem Raum auch gibt.
  */
-export const VERSION = 3;
+export const VERSION = 4;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -604,7 +605,7 @@ const NUM = ['null', 'eine', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben',
 const von = (p: Person) => (p.g === 'f' ? `von ${p.dat}` : `vom ${p.name}`);
 
 /** Alles Wahre, was sich über die Aufstellung sagen lässt – sortiert nach Hinweis-Stufe. */
-function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: number, pos: number[]): Option[] {
+function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: number, pos: number[], v: number): Option[] {
   const n = w.n;
   const C = n * n;
   const E = people.length;
@@ -674,7 +675,10 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
     }
     for (const t of shuffle(rnd, [...far]).slice(0, 3)) {
       unary(e, 2, `notnext${t}`, `${P} war *nicht neben ${THINGS[t].dat}*.`, not(next.get(t)!));
-      unary(e, 2, `room${room}notnext${t}`, `${P} war *${R.in}*, aber *nicht neben ${THINGS[t].dat}*.`, both(inRoom[room], not(next.get(t)!)));
+      // „Im Raum, aber nicht neben …“ sagt nur etwas, wenn man in diesem Raum überhaupt neben so etwas stehen könnte
+      if (v < 4 || size(both(inRoom[room], next.get(t)!)) > 0) {
+        unary(e, 2, `room${room}notnext${t}`, `${P} war *${R.in}*, aber *nicht neben ${THINGS[t].dat}*.`, both(inRoom[room], not(next.get(t)!)));
+      }
       if (near.length > 0) {
         const [a, b] = [near[0], t].sort();
         unary(e, 2, `next${a}or${b}`, `${P} war entweder neben *${THINGS[a].dat}* oder neben *${THINGS[b].dat}*.`, either(next.get(a)!, next.get(b)!));
@@ -808,7 +812,7 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): G
   const culprit = pair[0] === victim ? pair[1] : pair[0];
   const people = shuffle(rnd, [...PEOPLE]).slice(0, n);
 
-  const everything = options(rnd, w, lay, people, victim, pos);
+  const everything = options(rnd, w, lay, people, victim, pos, v);
   const pool = everything.filter((o) => o.tier <= level);
   // Reichen die Hinweise der Stufe einmal nicht, hilft ausnahmsweise einer von der nächsten (z. B. eine Zeile)
   const rescue = everything.filter((o) => o.tier === level + 1 && o.tier <= 2);
