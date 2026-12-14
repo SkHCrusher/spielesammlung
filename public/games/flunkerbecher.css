@@ -84,7 +84,10 @@
 .fb-star { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.500px #c8283c; }
 .fb-field:disabled { cursor: default; }
 .fb-field.past { opacity: .32; }
-.fb-field.sel { outline: 3px solid #7fd4ff; outline-offset: 1px; transform: translateY(-2px); }
+/* Dein nächstes Gebot: weiß gestrichelt, angehoben, mit Zeiger – bewusst keine Spielerfarbe, damit es sich von der
+   liegenden Ansage (Rand in der Farbe der Person) abhebt */
+.fb-field.sel { outline: 3px dashed #fff; outline-offset: 2px; transform: translateY(-2px); z-index: 1; }
+.fb-field.sel::after { content: ""; position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); border: 5px solid transparent; border-bottom-color: #fff; border-top: 0; }
 .fb-field.now { opacity: 1; box-shadow: 0 0 0 3px var(--c, #ffc857), 0 0 12px var(--c, #ffc857); }
 .fb-field .mark { position: absolute; right: -7px; bottom: -7px; --s: 20px; box-shadow: 0 0 0 2px var(--c, #ffc857), 0 2px 5px rgba(0, 0, 0, .6); }
 .fb-picker { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
