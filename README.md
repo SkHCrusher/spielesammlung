@@ -364,6 +364,10 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   (Änderungen im Generator also an `v` binden, damit ältere Fälle bleiben, wie sie waren).
 - Ab Stand 3 stehen Fenster nur an Feldern, die nichts sperrt. Ab Stand 4 nennt „im Raum, aber nicht neben …“ nur Möbel,
   die in diesem Raum stehen.
+- Ansicht auf dem Handy (hochkant): Im offenen Fall blättert die Seite nicht. Die Kopfzeile der Sammlung macht Platz, oben
+  steht der Grundriss, darunter die Personen in einer Zeile, die Hinweise in einem eigenen Bereich, der allein blättert,
+  und ganz unten die Knöpfe. Die Geschichte klappt nach dem ersten Eintrag bis auf die Frage zu; die Hinweise der
+  ausgewählten Person stehen oben. Raumnamen brechen nur an Silben um.
 - Ab Stand 5 werden die Räume nach Regeln eingerichtet: Regal, Drucker, Kaffeemaschine, Sofa, Bank und drinnen die
   Pflanze stehen an der Wand, Stühle an einem Tisch, an jedem Tisch steht eine Sitzgelegenheit; vor jedem Möbelstück
   bleibt ein Feld frei, kein begehbares Feld wird abgeschnitten, und jeder Raum bekommt, was ihn ausmacht (Drucker im

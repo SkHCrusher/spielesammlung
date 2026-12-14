@@ -60,6 +60,9 @@
   let zoom = false;
   /** Fall, dessen Weglegen gerade bestätigt werden soll. */
   let asking = 0;
+  /** Geschichte von Hand auf- oder zugeklappt (je Fall) und was zuletzt gezeigt wurde (für die Blätterstellung). */
+  let story = { id: 0, open: false };
+  let shown = { id: 0, tool: null };
   let level = 1;
 
   const $ = (id) => root.querySelector(`#${id}`);
@@ -94,8 +97,10 @@
       </div>`;
   }
 
-  /** Trennstellen in Raumnamen: Wo ein Raum schmal ist, bricht der Name dort um, statt in den Nachbarraum zu ragen. */
-  const BREAKS = /(Groß|raum(?=b)|Tee|Bespre|Emp|Kopier|Chef|Kan|Werk|Park|Innen|Ter|Raucher|Ar(?=chiv))/g;
+  /** Trennstellen in Raumnamen: Wo ein Raum schmal ist, bricht der Name an einer Silbe um, statt in den Nachbarraum zu ragen. */
+  const SYLLABLES = { Großraumbüro: 'Groß|raum|büro', Teeküche: 'Tee|küche', Besprechung: 'Be|spre|chung', Empfang: 'Emp|fang', Kopierraum: 'Ko|pier|raum', Chefbüro: 'Chef|büro',
+    Lager: 'La|ger', Archiv: 'Ar|chiv', Kantine: 'Kan|ti|ne', Werkstatt: 'Werk|statt', Parkplatz: 'Park|platz', Innenhof: 'Innen|hof', Terrasse: 'Ter|ras|se', Raucherecke: 'Rau|cher|ecke' };
+  const broken = (name, slim) => esc(SYLLABLES[name] ?? name).replaceAll('|', slim ? '-\n' : '\u00AD');
 
   /** Was auf dem Tisch liegt – daran erkennt man ihn: Laptop oder Papier mit Tasse, draußen zwei Tassen. */
   const DESK = [
@@ -189,7 +194,7 @@
           art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], c.rooms[id].outside ? 2 : (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
         } else if (thing?.type === 'car') art = `<svg class="ff-wide" viewBox="${thing.part * 40} 0 40 40" preserveAspectRatio="none" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
-        const label = labels.get(id) === cell ? `<span class="ff-room" aria-hidden="true" style="max-width:calc(${widest.get(id)} * 100% - 5px)">${esc(c.rooms[id].name).replace(BREAKS, '$1\u00AD')}</span>` : '';
+        const label = labels.get(id) === cell ? `<span class="ff-room ${widest.get(id) === 1 ? 'slim' : ''}" aria-hidden="true" style="max-width:calc(${widest.get(id)} * 100% - 5px)">${broken(c.rooms[id].name, widest.get(id) === 1)}</span>` : '';
         const name = `Zeile ${r + 1}, Spalte ${col + 1}, ${c.rooms[id].name}${thing ? `, ${WORDS[thing.type]}` : ''}${e !== undefined ? `: ${c.people[e].name}` : c.cross.includes(cell) ? ': niemand' : ''}`;
         const dim = e === undefined && !blocked && (rows.has(r) || cols.has(col));
         html += `<button type="button" class="ff-cell ${walls.join(' ')} ${blocked ? 'blocked' : ''} ${dim ? 'dim' : ''} ${c.culprit === e && e !== undefined ? 'culprit' : ''}" data-cell="${cell}"
@@ -225,7 +230,8 @@
     const placed = c.place.filter((cell) => cell >= 0).length;
     $('ff-top').innerHTML = `<div class="ff-head">
         <button type="button" class="btn ghost" id="ff-desk" aria-label="Zurück zum Schreibtisch">‹ Schreibtisch</button>
-        <span class="ff-title"><b>${esc(c.title)}</b> · ${c.n}×${c.n} · ${esc(game.levels[c.level - 1])}</span>
+        <span class="ff-title"><span><b>${esc(c.title)}</b> · ${c.n}×${c.n} · ${esc(game.levels[c.level - 1])}</span>
+          <span class="ff-progress" id="ff-progress">${placed} von ${c.n} gesetzt${c.helps ? ` · ${c.helps}× Hilfe` : ''}</span></span>
         <button type="button" class="btn ghost" id="ff-zoom" aria-pressed="${zoom}">${zoom ? 'Ganz zeigen' : 'Größer'}</button>
       </div>${board(c)}`;
 
@@ -237,7 +243,7 @@
         ${esc(c.tip)}${c.helps ? ` <span class="ff-helps">(${c.helps}× Hilfe)</span>` : ' <span class="ff-helps">(ohne Hilfe)</span>'}</p>`;
     } else if (c.wrong !== null) {
       status = `<p class="ff-status ${c.wrong ? 'bad' : 'good'}" id="ff-check">${c.wrong === 0 ? 'Alles, was steht, steht richtig.' : c.wrong === 1 ? '<b>Eine</b> Person steht falsch.' : `<b>${c.wrong}</b> Personen stehen falsch.`}</p>`;
-    } else status = `<p class="ff-status" id="ff-progress">${placed} von ${c.n} gesetzt${c.helps ? ` · ${c.helps}× Hilfe` : ''}</p>`;
+    } else status = '';
 
     const tray = c.solved ? '' : `<div class="ff-tray" role="group" aria-label="Werkzeug">
         <button type="button" class="ff-tool ${tool === null ? 'on' : ''}" data-tool="x" aria-pressed="${tool === null}" aria-label="Kreuz: hier war niemand"><span class="ff-x">✕</span></button>
@@ -246,6 +252,15 @@
     const clueLines = (who) => c.clues.map((clue, i) => (clue.who === who
       ? `<button type="button" class="ff-clue ${c.ticks.includes(i) ? 'ticked' : ''}" data-clue="${i}" aria-pressed="${c.ticks.includes(i)}">${rich(clue.text)}</button>` : '')).join('');
     const general = clueLines(null);
+    // Die Geschichte steht nur am Anfang ausgeklappt da – danach genügt die Frage
+    const fresh = placed === 0 && c.cross.length === 0 && c.ticks.length === 0;
+    const open = c.solved || (story.id === c.id ? story.open : fresh);
+    const [, text, ask] = /^(.*?)\s*([^.!?]+\?)$/s.exec(c.story) ?? [null, c.story, ''];
+    // Wer gerade ausgewählt ist, steht mit seinen Hinweisen oben
+    const order = c.people.map((_, e) => e).sort((a, b) => (b === tool) - (a === tool));
+    const file = root.querySelector('.ff-file');
+    const keep = file && shown.id === c.id && shown.tool === tool ? file.scrollTop : 0;
+    shown = { id: c.id, tool };
     $('ff-bottom').innerHTML = `${tray}${status}
       <div class="ff-actions">${c.solved ? '<button type="button" class="btn primary" id="ff-back">Zurück zum Schreibtisch</button>' : `
         <button type="button" class="btn" id="ff-checkbtn" ${app.sending ? 'disabled' : ''}>Prüfen</button>
@@ -253,14 +268,20 @@
         <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !app.sending ? '' : 'disabled'}>Fall abschließen</button>`}
       </div>
       <div class="ff-file">
-        <p class="ff-story" id="ff-story">${esc(c.story).replace(/\s*([^.!?]+\?)$/, '<b class="ff-ask">$1</b>')}</p>
-        <ul class="ff-people">${c.people.map((p, e) => `<li class="ff-person ${e === c.victim ? 'victim' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-person="${e}">
+        <div class="ff-story ${open ? 'open' : ''}" id="ff-story">
+          <button type="button" class="ff-story-toggle" id="ff-story-toggle" aria-expanded="${open}" aria-controls="ff-story-text"><b class="ff-ask">${esc(ask)}</b><span class="ff-more" aria-hidden="true">${open ? 'Weniger' : 'Was war los?'}</span></button>
+          <p class="ff-story-text" id="ff-story-text" ${open ? '' : 'hidden'}>${esc(text)}</p>
+        </div>
+        <ul class="ff-people">${order.map((e) => [c.people[e], e]).map(([p, e]) => `<li class="ff-person ${e === c.victim ? 'victim' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-person="${e}">
             <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen${c.place[e] >= 0 ? ' (steht schon)' : ''}">${token(c, e)}<b>${esc(p.name)}</b></button>
             <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
           </li>`).join('')}</ul>
         ${general ? `<div class="ff-general"><b>Außerdem:</b>${general}</div>` : ''}
         ${legend(c)}
       </div>`;
+    root.querySelector('.ff-file').scrollTop = keep;
+    // In der Leiste bleibt die ausgewählte Person sichtbar
+    root.querySelector('.ff-tray .ff-tool.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function draw() {
@@ -353,6 +374,10 @@
         return draw();
       }
       if (at('#ff-desk') || at('#ff-back')) return void send('desk');
+      if (at('#ff-story-toggle')) {
+        story = { id: c.id, open: !root.querySelector('#ff-story').classList.contains('open') };
+        return draw();
+      }
       if (at('#ff-zoom')) {
         zoom = !zoom;
         return draw();
@@ -439,6 +464,8 @@
       asking = 0;
       toolCase = 0;
       tool = null;
+      story = { id: 0, open: false };
+      shown = { id: 0, tool: null };
     },
   });
 })();

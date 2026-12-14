@@ -128,7 +128,8 @@ describe('Flurfunk im Browser', () => {
   });
 
   test('später weiterspielen: Angefangene Fälle liegen nach dem Verlassen wieder auf dem Schreibtisch – ohne Rückfrage', async () => {
-    const page = await desk();
+    // Breiter Bildschirm: Dort bleibt die Kopfzeile der Sammlung auch im offenen Fall stehen
+    const page = await desk({ viewport: { width: 1000, height: 800 } });
     await newCase(page, 1);
     const solution = await solutionOf(page);
     await place(page, 0, solution[0]);
@@ -247,6 +248,83 @@ describe('Flurfunk im Browser', () => {
     assert.equal(names.length, new Set(names.map((x) => x.text)).size);
     assert.ok(names.every((x) => x.inside), `Namen bleiben im eigenen Raum: ${JSON.stringify(names)}`);
     for (const a of names) for (const b of names) if (a !== b) assert.ok(a.box[2] <= b.box[0] || b.box[2] <= a.box[0] || a.box[3] <= b.box[1] || b.box[3] <= a.box[1], `überlappen: ${a.text} / ${b.text}`);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Handy hochkant: Die Seite blättert nicht – Grundriss, Personen-Leiste, Hinweise im eigenen Bereich, Knöpfe ganz unten', async () => {
+    const page = await desk();
+    assert.equal(await page.locator('.topbar').isVisible(), true, 'am Schreibtisch bleibt die Kopfzeile');
+    await newCase(page, 2, 8);
+    // Im offenen Fall macht die Kopfzeile dem Grundriss Platz – zurück geht es über den Schreibtisch
+    assert.equal(await page.locator('.topbar').isVisible(), false);
+    const boxes = await page.evaluate(() => {
+      const [head, board, tray, side, actions] = ['.ff-head', '#ff-board', '.ff-tray', '.ff-file', '.ff-actions'].map((selector) => document.querySelector(selector)!.getBoundingClientRect())
+        .map((r) => [Math.round(r.top), Math.round(r.bottom), Math.round(r.left), Math.round(r.right)]);
+      const file = document.querySelector('.ff-file')!;
+      const tools = [...document.querySelectorAll('.ff-tray .ff-tool')].map((el) => Math.round(el.getBoundingClientRect().top));
+      file.scrollTop = 120;
+      window.scrollTo(0, 300);
+      return { page: [document.documentElement.scrollHeight, window.innerHeight, window.scrollY], head, board, tray, file: side, actions,
+        fileScroll: [file.scrollHeight, file.clientHeight, file.scrollTop], rows: new Set(tools).size };
+    });
+    const text = JSON.stringify(boxes);
+    assert.ok(boxes.page[0] <= boxes.page[1] && boxes.page[2] === 0, `Seite blättert nicht: ${text}`);
+    assert.ok(boxes.head[0] >= 0 && boxes.head[1] <= boxes.board[0] && boxes.board[1] <= boxes.tray[0] && boxes.tray[1] <= boxes.file[0] && boxes.file[1] <= boxes.actions[0], `Reihenfolge: ${text}`);
+    assert.ok(boxes.actions[1] <= boxes.page[1], `Knöpfe im Bild: ${text}`);
+    assert.ok(boxes.board[3] - boxes.board[2] >= 300, `Grundriss groß genug: ${text}`);
+    assert.ok(boxes.file[1] - boxes.file[0] >= 120, `Platz für Hinweise: ${text}`);
+    assert.ok(boxes.fileScroll[0] > boxes.fileScroll[1] && boxes.fileScroll[2] === 120, `Hinweise blättern für sich: ${text}`);
+    assert.equal(boxes.rows, 1, 'Personen in einer Zeile');
+    assert.match(await page.locator('.ff-head #ff-progress').textContent() ?? '', /0 von 8 gesetzt/);
+    // Ein Kurztext: Die Frage bleibt, die Geschichte klappt nach dem ersten Eintrag zu und lässt sich wieder öffnen
+    assert.equal(await page.locator('#ff-story-text').isVisible(), true);
+    const solution = await solutionOf(page);
+    await place(page, 0, solution[0]);
+    assert.equal(await page.locator('#ff-story-text').isVisible(), false);
+    assert.match(await page.locator('#ff-story .ff-ask').textContent() ?? '', /^Wer .+\?$/);
+    await page.click('#ff-story-toggle');
+    assert.equal(await page.locator('#ff-story-text').isVisible(), true);
+    assert.equal(await page.locator('#ff-story-toggle').getAttribute('aria-expanded'), 'true');
+    await page.click('#ff-story-toggle');
+    assert.equal(await page.locator('#ff-story-text').isVisible(), false);
+    // Wer ausgewählt ist, steht mit seinen Hinweisen oben; nach dem Setzen ist das die nächste Person
+    assert.equal(await page.locator('.ff-person').first().getAttribute('data-person'), '1');
+    await page.click('.ff-tray [data-tool="5"]');
+    assert.equal(await page.locator('.ff-person').first().getAttribute('data-person'), '5');
+    assert.equal(await page.locator('.ff-person').count(), 8);
+    // Abhaken lässt die Liste stehen, wo sie ist
+    await page.locator('.ff-file').evaluate((el) => { el.scrollTop = 90; });
+    await page.locator('.ff-person[data-person="5"] .ff-clue').first().evaluate((el) => (el as HTMLElement).click());
+    await page.locator('.ff-clue.ticked').first().waitFor();
+    assert.equal(await page.locator('.ff-file').evaluate((el) => el.scrollTop), 90);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Raumnamen in schmalen Räumen brechen an Silben um, nie mitten darin', async () => {
+    const page = await desk();
+    const game = (await serverRoom(page)).game as unknown as { random: (min: number, max: number) => number };
+    game.random = (_min, max) => (max > 100 ? 34 : 12);
+    await page.click('[data-level="4"]');
+    await page.click('#ff-create');
+    await page.locator('#ff-board').waitFor();
+    const names = await page.$$eval('#ff-board .ff-room', (els) => els.map((el) => {
+      // Zeilen so, wie sie auf dem Bildschirm stehen
+      const range = document.createRange();
+      const lines = new Map<number, string>();
+      const node = el.firstChild!;
+      for (let i = 0; i < node.textContent!.length; i++) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const rect = [...range.getClientRects()].filter((r) => r.width > 0).at(-1);
+        if (rect) lines.set(Math.round(rect.top), (lines.get(Math.round(rect.top)) ?? '') + node.textContent![i]);
+      }
+      return { slim: el.classList.contains('slim'), lines: [...lines.values()].map((line) => line.replace(/[\u00AD\n-]/g, '')) };
+    }));
+    const PARTS = ['Groß', 'raum', 'büro', 'Tee', 'küche', 'Be', 'spre', 'chung', 'Emp', 'fang', 'Ko', 'pier', 'Chef', 'La', 'ger', 'Ar', 'chiv', 'Kan', 'ti', 'ne', 'Flur', 'Werk', 'statt', 'Park', 'platz',
+      'Innen', 'hof', 'Ter', 'ras', 'se', 'Rau', 'cher', 'ecke'];
+    const whole = new RegExp(`^(${PARTS.join('|')})+$`);
+    assert.ok(names.some((name) => name.slim), 'der Fall hat einen Raum, der nur ein Feld breit ist');
+    for (const name of names) for (const line of name.lines) assert.match(line, whole, JSON.stringify(names));
     assert.deepEqual(page.errors, []);
   });
 
