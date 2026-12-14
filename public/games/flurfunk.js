@@ -41,9 +41,15 @@
     plant: '<circle cx="20" cy="20" r="11" fill="#b9683a" stroke="#6e3a1d" stroke-width="1.6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(0 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(0 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(45 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(45 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(90 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(90 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(135 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(135 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(180 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(180 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(225 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(225 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="5.2" ry="8.5" transform="rotate(270 20 20)" fill="#3f9b57" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(270 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><ellipse cx="20" cy="10.5" rx="4.4" ry="7.5" transform="rotate(315 20 20)" fill="#58b56c" stroke="#1f5a30" stroke-width="1.3"/><path d="M20 18V6" transform="rotate(315 20 20)" stroke="#1f5a30" stroke-width=".9" opacity=".6"/><circle cx="20" cy="20" r="3" fill="#2c7a41" stroke="#1f5a30" stroke-width="1"/>',
     shelf: '<rect x="4" y="6" width="32" height="28" rx="2" fill="#8a6a45" stroke="#3f2c16" stroke-width="2"/><path d="M4 16h32M4 25h32" stroke="#3f2c16" stroke-width="2"/><path d="M9 8v6M13 8v6M19 9v5M26 18v5M30 18v5M10 27v5M22 27v5" stroke="#f0dcae" stroke-width="2.4"/>',
     printer: '<rect x="5" y="13" width="30" height="18" rx="3" fill="#aab2c2" stroke="#3d4458" stroke-width="2"/><rect x="11" y="6" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><rect x="11" y="24" width="18" height="10" fill="#fff" stroke="#3d4458" stroke-width="1.6"/><circle cx="30" cy="18" r="1.6" fill="#3fbf6a"/>',
-    coffee: '<rect x="8" y="5" width="24" height="30" rx="4" fill="#444b5e" stroke="#1d2230" stroke-width="2"/><rect x="13" y="9" width="14" height="6" rx="2" fill="#9fd3ff"/><path d="M15 22h10v6a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z" fill="#fff"/><path d="M25 23h2a2 2 0 0 1 0 4h-2" fill="none" stroke="#fff" stroke-width="1.6"/>',
+    // Kaffeemaschine von vorn: Gehäuse mit Tasten, darunter die Glaskanne mit Kaffee
+    coffee: '<rect x="6" y="4" width="28" height="32" rx="3" fill="#596178" stroke="#1d2230" stroke-width="2"/><rect x="7" y="5" width="26" height="8" rx="2" fill="#3a4154"/><circle cx="12.5" cy="9" r="1.8" fill="#ff6b5e"/><circle cx="18" cy="9" r="1.8" fill="#5fd68a"/><rect x="22.5" y="7" width="8" height="4" rx="1" fill="#9fd3ff"/><rect x="10" y="15" width="20" height="18" rx="2" fill="#262b38"/><path d="M19 15v3" stroke="#6b4226" stroke-width="2"/><path d="M14.5 19h11l1.5 11a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2z" fill="#e6f3fc" stroke="#8fa3b8" stroke-width="1"/><path d="M13.6 25h12.8l.6 5a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2z" fill="#6b4226"/><path d="M26 21h2.5a2.5 2.5 0 0 1 0 6H27" fill="none" stroke="#e6f3fc" stroke-width="1.6"/>',
   };
-  const CAR = '<rect x="4" y="8" width="72" height="24" rx="9" fill="#d9dde6" stroke="#3d4458" stroke-width="2"/><rect x="22" y="11" width="34" height="18" rx="5" fill="#8fb8dc" stroke="#3d4458" stroke-width="1.6"/><path d="M39 11v18" stroke="#3d4458" stroke-width="1.4"/><rect x="70" y="12" width="5" height="5" rx="1.5" fill="#ffd866"/><rect x="70" y="23" width="5" height="5" rx="1.5" fill="#ffd866"/>';
+  /** Auto von oben, über zwei Felder (80×40): Räder, Karosserie, Scheiben, Dach, Lichter – die Front zeigt nach rechts. */
+  const CAR = '<g fill="#1d2230"><rect x="15" y="4" width="12" height="6" rx="2"/><rect x="53" y="4" width="12" height="6" rx="2"/><rect x="15" y="30" width="12" height="6" rx="2"/><rect x="53" y="30" width="12" height="6" rx="2"/></g>'
+    + '<rect x="5" y="7" width="70" height="26" rx="10" fill="#d1493f" stroke="#6e1f1a" stroke-width="2"/>'
+    + '<path d="M50 11h6q5 9 0 18h-6z" fill="#a9d4f2" stroke="#6e1f1a" stroke-width="1.4"/><path d="M26 11h-5q-4 9 0 18h5z" fill="#a9d4f2" stroke="#6e1f1a" stroke-width="1.4"/>'
+    + '<rect x="27" y="10.5" width="22" height="19" rx="3" fill="#e2675d" stroke="#6e1f1a" stroke-width="1.4"/>'
+    + '<rect x="70" y="11" width="4" height="5" rx="1.5" fill="#ffe08a"/><rect x="70" y="24" width="4" height="5" rx="1.5" fill="#ffe08a"/><rect x="6" y="11" width="3" height="5" rx="1.5" fill="#8f1d18"/><rect x="6" y="24" width="3" height="5" rx="1.5" fill="#8f1d18"/>';
 
   let app = null;
   let root = null;
@@ -65,18 +71,17 @@
 
   function renderDesk() {
     const open = game.cases.filter((c) => !c.solved);
-    const done = game.cases.filter((c) => c.solved);
-    const item = (c) => `<li class="ff-case ${c.solved ? 'done' : ''}" data-case="${c.id}">
+    const item = (c) => `<li class="ff-case" data-case="${c.id}">
         <div class="ff-case-text"><b>${esc(c.title)}</b>
-          <span>${c.n}×${c.n} · ${esc(game.levels[c.level - 1])} · ${c.solved ? 'gelöst' : `${c.placed} von ${c.n} gesetzt`} · begonnen am ${day(c.startedAt)}</span></div>
-        <button type="button" class="btn ${c.solved ? '' : 'primary'}" data-open="${c.id}">${c.solved ? 'Ansehen' : c.placed ? 'Weiter' : 'Anfangen'}</button>
+          <span>${c.n}×${c.n} · ${esc(game.levels[c.level - 1])} · ${c.placed} von ${c.n} gesetzt · begonnen am ${day(c.startedAt)}</span></div>
+        <button type="button" class="btn primary" data-open="${c.id}">${c.placed ? 'Weiter' : 'Anfangen'}</button>
         <button type="button" class="btn ${asking === c.id ? 'danger' : 'ghost'} ff-drop" data-drop="${c.id}" aria-label="${esc(c.title)} weglegen">${asking === c.id ? 'Wirklich weg?' : '✕'}</button>
       </li>`;
     $('ff-top').innerHTML = `<div class="ff-desk">
         <h2>Dein Schreibtisch</h2>
         ${open.length ? `<ul class="ff-cases" id="ff-open">${open.map(item).join('')}</ul>`
           : '<p class="ff-empty" id="ff-empty">Noch kein offener Fall. Leg unten einen an – du kannst jederzeit aufhören und später weitermachen.</p>'}
-        ${done.length ? `<h3>Gelöst (${game.solvedTotal})</h3><ul class="ff-cases" id="ff-done">${done.map(item).join('')}</ul>` : ''}
+        ${game.solvedTotal ? `<p class="ff-solved-total" id="ff-done">${game.solvedTotal === 1 ? 'Ein Fall' : `${game.solvedTotal} Fälle`} gelöst.</p>` : ''}
       </div>`;
     const full = open.length >= game.maxOpen;
     $('ff-bottom').innerHTML = `<div class="ff-new">
@@ -181,7 +186,7 @@
           // Tische, die im selben Raum aneinanderstoßen, werden zu einer Platte
           const joined = (dr, dc) => col + dc >= 0 && col + dc < n && roomAt(r + dr, col + dc) === id && thingAt.get((r + dr) * n + col + dc)?.type === 'table';
           art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
-        } else if (thing?.type === 'car') art = `<svg class="ff-thing" viewBox="${thing.part * 40} 0 40 40" aria-hidden="true">${CAR}</svg>`;
+        } else if (thing?.type === 'car') art = `<svg class="ff-wide" viewBox="${thing.part * 40} 0 40 40" preserveAspectRatio="none" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
         const label = labels.get(id) === cell ? `<span class="ff-room" aria-hidden="true" style="max-width:calc(${widest.get(id)} * 100% - 5px)">${esc(c.rooms[id].name).replace(BREAKS, '$1\u00AD')}</span>` : '';
         const name = `Zeile ${r + 1}, Spalte ${col + 1}, ${c.rooms[id].name}${thing ? `, ${WORDS[thing.type]}` : ''}${e !== undefined ? `: ${c.people[e].name}` : c.cross.includes(cell) ? ': niemand' : ''}`;
@@ -272,7 +277,54 @@
   }
   window.addEventListener('resize', measure);
 
+  // ---- Sofort eintragen, im Hintergrund senden -----------------------------------------------------
+  // Setzen, Kreuzen und Abhaken erscheinen sofort; der Server bekommt die Züge der Reihe nach hinterher.
+  // Solange noch Züge unterwegs sind, gilt die eigene Anzeige – danach wieder der Stand des Servers.
+  /** Letzter Stand vom Server. */
+  let server = null;
+  /** Züge, die noch nicht bestätigt sind (der erste ist gerade unterwegs). */
+  const queue = [];
+  let pump = null;
+
+  const adopt = () => {
+    game = server ? structuredClone(server) : null;
+  };
+
+  /** Derselbe Zug wie auf dem Server – nur in der eigenen Anzeige. */
+  function apply(c, type, { person, cell, clue }) {
+    if (type === 'place') {
+      const was = c.place[person];
+      c.place = c.place.map((at) => (at === cell ? -1 : at));
+      c.place[person] = was === cell ? -1 : cell;
+      c.cross = c.cross.filter((x) => x !== cell);
+      c.wrong = null;
+    } else if (type === 'cross') c.cross = c.cross.includes(cell) ? c.cross.filter((x) => x !== cell) : [...c.cross, cell];
+    else if (type === 'tick') c.ticks = c.ticks.includes(clue) ? c.ticks.filter((x) => x !== clue) : [...c.ticks, clue];
+  }
+
+  async function drain() {
+    while (queue.length > 0) {
+      const ok = await app.move(queue[0].type, queue[0].payload);
+      queue.shift();
+      // Abgelehnt oder keine Antwort: Was danach kam, baute darauf auf – zurück zum Stand des Servers
+      if (!ok) queue.length = 0;
+    }
+    pump = null;
+    adopt();
+    if (game && root.isConnected) draw();
+  }
+
+  /** Zug sofort anzeigen und hinterherschicken. */
+  function quick(type, payload) {
+    apply(game.active, type, payload);
+    queue.push({ type, payload });
+    draw();
+    pump ??= drain();
+  }
+
   async function send(type, payload = {}) {
+    // Erst müssen die eigenen Eintragungen angekommen sein, sonst überholt z. B. „Abschließen“ das letzte Setzen
+    if (pump) await pump;
     await app.once(type, payload);
     if (game && root.isConnected) draw();
   }
@@ -310,23 +362,23 @@
         return draw();
       }
       const clue = at('[data-clue]');
-      if (clue) return void send('tick', { clue: Number(clue.dataset.clue) });
+      if (clue) return quick('tick', { clue: Number(clue.dataset.clue) });
       const field = at('[data-cell]');
       if (field && !field.disabled) {
         const cell = Number(field.dataset.cell);
         const there = c.place.indexOf(cell);
         // Mit dem Kreuz nimmt man auch eine Person wieder herunter
-        if (tool === null) return void send(there >= 0 ? 'place' : 'cross', there >= 0 ? { person: there, cell } : { cell });
+        if (tool === null) return quick(there >= 0 ? 'place' : 'cross', there >= 0 ? { person: there, cell } : { cell });
         const person = tool;
         const fresh = c.place[person] !== cell;
-        return void send('place', { person, cell }).then(() => {
-          // Gesetzt: gleich mit der nächsten Person weiter, die noch fehlt
-          const now = game?.active;
-          if (!fresh || !now || now.place[person] !== cell) return;
-          const next = now.place.findIndex((x) => x < 0);
+        quick('place', { person, cell });
+        // Gesetzt: gleich mit der nächsten Person weiter, die noch fehlt
+        if (fresh) {
+          const next = c.place.findIndex((x) => x < 0);
           tool = next < 0 ? person : next;
           draw();
-        });
+        }
+        return;
       }
       if (at('#ff-checkbtn:not(:disabled)')) return void send('check');
       if (at('#ff-hintbtn:not(:disabled)')) return void send('hint');
@@ -371,12 +423,18 @@
 
     render(state, appRef) {
       app = appRef;
-      game = state.game;
+      server = state.game;
+      // Sind noch eigene Züge unterwegs, bleibt die eigene Anzeige stehen – der Stand kommt nach dem letzten wieder
+      if (queue.length > 0 && game?.active && server.active?.id === game.active.id) return;
+      queue.length = 0;
+      adopt();
       draw();
     },
 
     reset() {
       game = null;
+      server = null;
+      queue.length = 0;
       asking = 0;
       toolCase = 0;
       tool = null;

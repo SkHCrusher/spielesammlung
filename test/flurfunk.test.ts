@@ -86,6 +86,38 @@ describe('Flurfunk: Raumplanung', () => {
   });
 });
 
+describe('Flurfunk: Hinweise ergeben Sinn', () => {
+  /** Hinweise „im Raum X, aber nicht neben einem Y“, bei denen es im Raum X gar kein Y gibt. */
+  const hollow = (p: Puzzle) => p.clues.filter((clue) => {
+    const m = /\*(.+?)\*, aber \*nicht neben (.+?)\*/.exec(clue.text);
+    if (!m) return false;
+    const room = p.rooms.findIndex((_, id) => m[1] === ROOM_IN[p.rooms[id].name]);
+    const type = (Object.keys(THINGS) as (keyof typeof THINGS)[]).find((t) => THINGS[t].dat === m[2])!;
+    assert.ok(room >= 0 && type, clue.text);
+    return !p.things.some((t) => t.type === type && t.cells.some((cell) => p.room[cell] === room));
+  });
+  const ROOM_IN: Record<string, string> = {
+    Großraumbüro: 'im Großraumbüro', Teeküche: 'in der Teeküche', Besprechung: 'im Besprechungsraum', Empfang: 'am Empfang', Kopierraum: 'im Kopierraum', Chefbüro: 'im Chefbüro',
+    Lager: 'im Lager', Archiv: 'im Archiv', Kantine: 'in der Kantine', Flur: 'im Flur', Werkstatt: 'in der Werkstatt', Parkplatz: 'auf dem Parkplatz', Innenhof: 'im Innenhof',
+    Terrasse: 'auf der Terrasse', Raucherecke: 'in der Raucherecke',
+  };
+
+  test('„im Raum, aber nicht neben …“ nennt nur Möbel, die in diesem Raum stehen', () => {
+    let seen = 0;
+    let before = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const [n, level] of [[8, 2], [9, 3]]) {
+        const p = generate(seed * 13, n, level);
+        assert.deepEqual(hollow(p).map((c) => c.text), [], `Startzahl ${seed * 13}, ${n}×${n}`);
+        seen += p.clues.filter((c) => c.text.includes('aber *nicht neben')).length;
+        before += hollow(generate(seed * 13, n, level, 3)).length;
+      }
+    }
+    assert.ok(seen > 5, `solche Hinweise gibt es weiterhin (${seen})`);
+    assert.ok(before > 0, 'bis Stand 3 kam das vor – diese Fälle bleiben, wie sie waren');
+  });
+});
+
 describe('Flurfunk: „Leicht“ geht Schritt für Schritt auf', () => {
   test('immer hat eine Person nur noch genau ein mögliches Feld – ohne Zeilen-Schlüsse und ohne Ausprobieren', () => {
     for (const n of [6, 7]) {
@@ -200,6 +232,22 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     assert.equal(done.people[done.culprit!] !== undefined && done.culprit !== done.victim, true);
     assert.equal(done.room[solution[done.culprit!]], done.room[solution[done.victim]]);
     assert.match(game.move('place', { person: 0, cell: solution[1] }) ?? '', /schon gelöst/);
+    // Zurück am Schreibtisch ist der gelöste Fall weg – nur die Zahl bleibt, auch im Spielstand
+    assert.equal(game.move('desk', {}), null);
+    assert.deepEqual([view(game).cases, view(game).solvedTotal], [[], 1]);
+    assert.match(game.move('open', { id: 1 }) ?? '', /gibt es nicht/);
+    const saved = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    assert.deepEqual([saved.cases, saved.solved], [[], 1]);
+    // Ältere Spielstände mit liegengebliebenen gelösten Fällen werden beim Laden aufgeräumt
+    game.move('new', { level: 1 });
+    const old = JSON.parse(JSON.stringify(game.snapshot()!.data));
+    old.cases.push({ ...old.cases[0], id: 7, solved: true });
+    old.active = null;
+    old.nextId = 8;
+    const later = new FlurfunkGame();
+    later.addSeat('dev-a', 'Anna');
+    assert.equal(later.restore(old), true);
+    assert.deepEqual(later.view(DEVICES, 'dev-a').cases.map((c) => c.id), [2]);
   });
 
   test('mehrere Fälle liegen nebeneinander: zurück zum Schreibtisch, anderen Fall öffnen, weglegen', () => {
