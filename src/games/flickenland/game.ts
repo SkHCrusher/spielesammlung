@@ -24,17 +24,19 @@ export const REACH = 30;
 
 /**
  * Der feste Satz Plättchen (eigene Zusammenstellung): Kanten oben, rechts, unten, links, dazu T = Uhrturm,
- * K = Ruine – und wie oft es jedes gibt. Zusammen 72 Stück.
+ * K = Ruine, S = zwei getrennte Städte – und wie oft es jedes gibt. Zusammen 72 Stück.
  */
 export const DECK: readonly (readonly [code: string, count: number])[] = [
   // Ödland und Ruinen
   ['0000', 2], ['0000K', 4], ['2000K', 2],
   // Pfade: Ende, gerade, Bogen, Kreuzungen
-  ['2000', 1], ['0202', 8], ['2200', 8], ['2220', 4], ['2222', 1],
+  ['2000', 1], ['0202', 7], ['2200', 7], ['2220', 4], ['2222', 1],
   // Stadt an einer Kante – allein, am Pfad, am Bogen, an der Kreuzung
-  ['1000', 7], ['1020', 3], ['1202', 4], ['1220', 3], ['1022', 3], ['1222', 3],
+  ['1000', 6], ['1020', 3], ['1202', 4], ['1220', 3], ['1022', 3], ['1222', 3],
   // Stadt über zwei Kanten: quer durch, über Eck (auch mit Pfad)
-  ['1010', 3], ['1100', 4], ['1100T', 1], ['1122', 4],
+  ['1010', 2], ['1100', 4], ['1100T', 1], ['1122', 4],
+  // Zwei getrennte Städte auf einem Plättchen: gegenüber oder über Eck – dazwischen Ödland, sie gehören nicht zusammen
+  ['1010S', 2], ['1100S', 2],
   // Große Stadtstücke – eher selten
   ['1110', 3], ['1110T', 1], ['1112', 1], ['1112T', 1], ['1111T', 1],
 ];
@@ -46,8 +48,8 @@ export interface Tile {
   edges: readonly [Terrain, Terrain, Terrain, Terrain];
   /** Gelände in der Mitte: verbindet alle Kanten dieses Geländes. */
   center: Terrain;
-  /** T = Turm in der Burg (zählt extra), K = Kloster in der Mitte. */
-  extra: '' | 'T' | 'K';
+  /** T = Turm in der Burg (zählt extra), K = Kloster in der Mitte, S = die Burgkanten sind getrennte Burgen. */
+  extra: '' | 'T' | 'K' | 'S';
 }
 
 /** Die Landschaft: Plättchen nach Ort („x,y“; das Startplättchen liegt auf 0,0, y wächst nach unten). */
@@ -73,9 +75,9 @@ const CENTER_ORDER: readonly Terrain[] = [2, 1, 0];
  */
 export function tileOf(code: string): Tile {
   const edges = [...code.slice(0, 4)].map(Number) as unknown as Tile['edges'];
-  const extra = (code[4] === 'T' || code[4] === 'K' ? code[4] : '') as Tile['extra'];
+  const extra = (code[4] === 'T' || code[4] === 'K' || code[4] === 'S' ? code[4] : '') as Tile['extra'];
   const count = (t: Terrain) => edges.filter((e) => e === t).length;
-  const center = extra === 'K' ? 0 : CENTER_ORDER.reduce((best, t) => (count(t) > count(best) ? t : best));
+  const center = extra === 'K' || extra === 'S' ? 0 : CENTER_ORDER.reduce((best, t) => (count(t) > count(best) ? t : best));
   return { edges, center, extra };
 }
 
@@ -126,12 +128,13 @@ export function features(tile: Tile): Feature[] {
   else {
     const parts: number[][] = [];
     for (const i of castles) {
-      const before = parts.find((part) => part.includes((i + 3) % 4));
+      // getrennte Burgen (S) hängen auch über Eck nicht zusammen
+      const before = tile.extra === 'S' ? undefined : parts.find((part) => part.includes((i + 3) % 4));
       if (before) before.push(i);
       else parts.push([i]);
     }
     // links und oben liegen auch über Eck
-    if (parts.length > 1 && parts[0].includes(0) && parts[parts.length - 1].includes(3)) parts[0].push(...parts.pop()!);
+    if (tile.extra !== 'S' && parts.length > 1 && parts[0].includes(0) && parts[parts.length - 1].includes(3)) parts[0].push(...parts.pop()!);
     for (const part of parts) list.push({ kind: 1, where: part, central: false });
   }
 

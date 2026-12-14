@@ -153,7 +153,8 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 - Die Schlusswertung wird Posten für Posten gezählt (Pfade, Städte, Ruinen, zuletzt Ödland); die Siegerehrung
   zeigt je Person, woher die Punkte kommen (`parts`).
 - Fester Stapel: Es gibt einen Satz von 72 Plättchen (`DECK`) – Pfade auf knapp zwei Dritteln der Plättchen,
-  viele kleine Stadtstücke, große Stadtstücke eher selten. Für die Partie wird daraus ein Stapel
+  viele kleine Stadtstücke, große Stadtstücke eher selten, dazu vier Plättchen mit zwei getrennten Städten
+  (Zusatz `S`: gegenüber oder über Eck, sie hängen nicht zusammen). Für die Partie wird daraus ein Stapel
   gemischt – eines für den Start und je Person 8, 12, 16, 20 oder 24 (Vorgabe 16); reicht ein Satz nicht,
   kommt ein weiterer dazu. Die Anzeige nennt, wie viele Plättchen noch kommen und wie viele davon
   Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.

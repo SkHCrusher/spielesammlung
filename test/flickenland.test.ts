@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { around, at, codeOf, DECK, deckCodes, fitsAt, FlickenlandGame, features, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
+import { around, at, codeOf, DECK, deckCodes, fitsAt, FlickenlandGame, features, freeSpots, region, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b']);
 const first = () => 0;
@@ -34,6 +34,24 @@ describe('Flickenland: Plättchen', () => {
 
   const parts = (code: string) => features(tileOf(code)).map((f) => `${'WBS'[f.kind]}${f.where.join('')}`);
 
+  test('getrennte Städte: Die eine ist fertig, die andere auf demselben Plättchen bleibt offen', () => {
+    // Mitte: Stadt oben und Stadt unten, getrennt. Darüber schließt ein Stadtstück die obere ab, unten liegt nichts.
+    const board: Board = new Map([[at(0, 0), tileOf('1010S')], [at(0, -1), tileOf('0010')]]);
+    const figures = new Map();
+    const tile = features(board.get(at(0, 0))!);
+    const upper = region(board, figures, at(0, 0), tile.findIndex((f) => f.kind === 1 && f.where.includes(0)));
+    const lower = region(board, figures, at(0, 0), tile.findIndex((f) => f.kind === 1 && f.where.includes(2)));
+    assert.deepEqual([upper.open, upper.cells.size], [false, 2], 'oben abgeschlossen: zwei Plättchen');
+    assert.deepEqual([lower.open, lower.cells.size], [true, 1], 'unten noch offen, gehört nicht dazu');
+    // Zum Vergleich das durchgehende Stadtstück: beide Kanten sind eine Stadt
+    board.set(at(0, 0), tileOf('1010'));
+    const through = region(board, figures, at(0, 0), features(board.get(at(0, 0))!).findIndex((f) => f.kind === 1));
+    assert.deepEqual([through.open, through.cells.size], [true, 2]);
+    // Auf jede der beiden Städte passt eine eigene Figur
+    board.set(at(0, 0), tileOf('1100S'));
+    assert.equal(freeSpots(board, figures, at(0, 0)).filter(([, kind]) => kind === 1).length, 2);
+  });
+
   test('Gelände: zwei Wegkanten sind ein Weg, an einer Kreuzung endet jeder Weg', () => {
     assert.deepEqual(parts('0000'), ['W01234567']);
     assert.deepEqual(parts('0202'), ['S13', 'W0127', 'W3456'], 'der Weg läuft durch und trennt die Wiesen');
@@ -49,6 +67,12 @@ describe('Flickenland: Plättchen', () => {
     assert.deepEqual(parts('1000'), ['B0', 'W234567']);
     assert.deepEqual(parts('1212'), ['S13', 'B0', 'B2', 'W27', 'W36'], 'zwei einzelne Burgen, der Weg trennt die Wiesen');
     assert.deepEqual(parts('2112'), ['S03', 'B12', 'W07', 'W16'], 'Wiese innen im Bogen und zwischen Weg und Burg');
+    // Getrennte Burgen (S): gegenüber oder über Eck – zwei Burgen, die Wiese dazwischen hängt zusammen
+    assert.deepEqual(parts('1010S'), ['B0', 'B2', 'W2367'], 'gegenüber: zwei Burgen, eine Wiese quer durch');
+    assert.deepEqual(parts('1100S'), ['B0', 'B1', 'W4567'], 'über Eck: zwei Burgen');
+    assert.deepEqual(parts('0011S'), ['B2', 'B3', 'W0123']);
+    assert.equal(codeOf(tileOf('1010S')), '10100S');
+    assert.equal(codeOf(rotate(tileOf('1100S'), 1)), '01100S');
   });
 
   test('anlegen: frei, mit Nachbar, alle berührenden Kanten passen – in alle Richtungen', () => {
@@ -355,7 +379,7 @@ describe('Flickenland: fester Stapel', () => {
   /** Ein Plättchen unabhängig von seiner Drehung: kleinste Drehung der Kanten plus Zusatz. */
   const kind = (code: string) => {
     const edges = code.slice(0, 4);
-    const extra = /[TK]/.exec(code.slice(4))?.[0] ?? '';
+    const extra = /[TKS]/.exec(code.slice(4))?.[0] ?? '';
     return [0, 1, 2, 3].map((n) => edges.slice(n) + edges.slice(0, n)).sort()[0] + extra;
   };
   const real = (names: string[], plaettchen: number) => {
@@ -383,7 +407,8 @@ describe('Flickenland: fester Stapel', () => {
     assert.ok(count((code) => town(code) >= 3) <= 7, 'große Stadtstücke');
     assert.equal(new Set(DECK.map(([code]) => kind(code))).size, DECK.length, 'keine Sorte doppelt aufgeführt');
     for (const [code, count] of DECK) {
-      assert.match(code, /^[012]{4}[TK]?$/);
+      assert.match(code, /^[012]{4}[TKS]?$/);
+      if (code.endsWith('S')) assert.equal(features(tileOf(code)).filter((f) => f.kind === 1).length, 2, `${code}: zwei getrennte Städte`);
       assert.ok(count > 0);
       if (code.endsWith('T')) assert.equal(tileOf(code).center, 1, `${code}: ein Uhrturm steht mitten in der Stadt`);
     }

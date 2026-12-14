@@ -16,7 +16,8 @@
         deshalb die Landschaft verlassen: Hast du mehr Figuren gesetzt, als dir noch zustehen, bleiben alle stehen – erst die nächste, die zurückkommt, zieht fort.</li>
       <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
       <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
-      <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.</li>
+      <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.
+        Manche Plättchen zeigen <b>zwei getrennte Städte</b> (gegenüber oder über Eck, dazwischen Ödland): Sie gehören nicht zusammen – jede wird für sich fertig, und auf jede passt eine eigene Figur.</li>
       <li><b>Ruine:</b> Ist sie rundum von acht Plättchen umgeben, bringt sie <b>9 Punkte</b>.</li>
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
@@ -273,8 +274,9 @@
       if (castle.length === 4) shapes = '<rect x="-6" y="-6" width="112" height="112"/>';
       else {
         for (const i of castle) {
-          shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L100,-6 L100,0 Q50,${deep ? 108 : 66} 0,0Z"/>`;
-          if (edges[(i + 1) % 4] === 1) shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L106,-6 L106,100 L100,100 Q${deep ? '38,62' : '58,42'} 0,0Z"/>`;
+          shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L100,-6 L100,0 Q50,${deep ? 108 : code[5] === 'S' ? 52 : 66} 0,0Z"/>`;
+          // getrennte Städte (S) bleiben auch über Eck zwei Bögen
+          if (edges[(i + 1) % 4] === 1 && code[5] !== 'S') shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L106,-6 L106,100 L100,100 Q${deep ? '38,62' : '58,42'} 0,0Z"/>`;
         }
         if (deep) shapes += '<circle cx="50" cy="50" r="24"/>';
       }
