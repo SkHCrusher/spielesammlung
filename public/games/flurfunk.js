@@ -175,7 +175,7 @@
 
     const tray = c.solved ? '' : `<div class="ff-tray" role="group" aria-label="Werkzeug">
         <button type="button" class="ff-tool ${tool === null ? 'on' : ''}" data-tool="x" aria-pressed="${tool === null}" aria-label="Kreuz: hier war niemand"><span class="ff-x">✕</span></button>
-        ${c.people.map((p, e) => `<button type="button" class="ff-tool ${tool === e ? 'on' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-tool="${e}" aria-pressed="${tool === e}" aria-label="${esc(p.name)} setzen">${token(c, e)}</button>`).join('')}
+        ${c.people.map((p, e) => `<button type="button" class="ff-tool ${tool === e ? 'on' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-tool="${e}" aria-pressed="${tool === e}" aria-label="${esc(p.name)} ${c.place[e] >= 0 ? 'umsetzen (steht schon)' : 'setzen'}">${token(c, e)}</button>`).join('')}
       </div>`;
     const clueLines = (who) => c.clues.map((clue, i) => (clue.who === who
       ? `<button type="button" class="ff-clue ${c.ticks.includes(i) ? 'ticked' : ''}" data-clue="${i}" aria-pressed="${c.ticks.includes(i)}">${rich(clue.text)}</button>` : '')).join('');
@@ -188,8 +188,8 @@
       </div>
       <div class="ff-file">
         <p class="ff-story" id="ff-story">${esc(c.story).replace(/\s*([^.!?]+\?)$/, '<b class="ff-ask">$1</b>')}</p>
-        <ul class="ff-people">${c.people.map((p, e) => `<li class="ff-person ${e === c.victim ? 'victim' : ''}" data-person="${e}">
-            <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen">${token(c, e)}<b>${esc(p.name)}</b></button>
+        <ul class="ff-people">${c.people.map((p, e) => `<li class="ff-person ${e === c.victim ? 'victim' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-person="${e}">
+            <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen${c.place[e] >= 0 ? ' (steht schon)' : ''}">${token(c, e)}<b>${esc(p.name)}</b></button>
             <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
           </li>`).join('')}</ul>
         ${general ? `<div class="ff-general"><b>Außerdem:</b>${general}</div>` : ''}
