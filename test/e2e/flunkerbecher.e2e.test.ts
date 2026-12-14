@@ -182,36 +182,55 @@ describe('Flunkerbecher im Browser', () => {
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
-  test('herauslegen: angetippte Würfel liegen offen bei allen, der Rest wird neu gewürfelt – dann muss überboten werden', async () => {
+  test('herauslegen gehört zur Ansage: angetippte Würfel gehen mit ihr offen hinaus, der Rest wird danach neu gewürfelt – auch ein zweites Mal', async () => {
     const [anna, ben] = await duo([[2, 2, 3, 5, 6], [2, 3, 3, 4, 6]]);
     await bid(anna, 3, 2);
     await ben.locator('#fb-hint').waitFor();
-    // Alle fünf antippen geht nicht: Ein Würfel muss im Becher bleiben
+    assert.equal(await ben.locator('#fb-reroll').count(), 0, 'kein eigener Schritt zum Herauslegen');
+    // Alle fünf antippen geht nicht: Ein Würfel muss im Becher bleiben – so lässt sich nicht ansagen
     for (let at = 0; at < 5; at++) await ben.click(`.fb-pick[data-own="${at}"]`);
-    assert.match(await ben.locator('#fb-reroll').textContent() ?? '', /muss im Becher bleiben/);
-    assert.ok(await ben.locator('#fb-reroll').isDisabled());
+    assert.match(await ben.locator('#fb-setout').textContent() ?? '', /muss im Becher bleiben/);
+    assert.ok(await ben.locator('#fb-bid').isDisabled());
     for (let at = 1; at < 5; at++) await ben.click(`.fb-pick[data-own="${at}"]`);
-    assert.match(await ben.locator('#fb-reroll').textContent() ?? '', /1 herauslegen, 4 neu würfeln/);
+    assert.match(await ben.locator('#fb-setout').textContent() ?? '', /legst du 1 heraus und würfelst 4 neu/);
+    // Noch ist nichts passiert: Anzweifeln geht weiter, bei Anna liegt nichts offen
+    assert.ok(await ben.locator('#fb-doubt').isEnabled());
+    assert.equal(await anna.locator('.fb-open').count(), 0);
     dice.push(2, 2, 2, 2);
-    await ben.click('#fb-reroll');
-    // Bei beiden liegt die Zwei offen; Anna sieht daneben nur noch vier verdeckte Würfel
+    // Ansagen mit markiertem Würfel: Feld und Augenzahl wählen, dann ein Tipp – Ansage, Herauslegen und Neuwürfeln sind ein Zug
+    await ben.click('#fb-board [data-field="n6"]');
+    await ben.click('#fb-panel [data-face="2"]');
+    assert.equal(await ben.locator('.fb-pick.on').count(), 1, 'die Markierung bleibt beim Wählen der Ansage');
+    assert.match(await ben.locator('#fb-bid').textContent() ?? '', /6 × Zweien · herauslegen/);
+    await ben.click('#fb-bid');
+    // Bei beiden liegt die Zwei offen; Anna sieht daneben nur noch vier verdeckte Würfel und ist gleich dran
     await anna.locator('.fb-player:not(.me) .fb-open .fb-die[data-value="2"]').waitFor();
     assert.equal(await anna.locator('.fb-player:not(.me) .fb-open .fb-die').count(), 1);
     assert.equal(await anna.locator('.fb-player:not(.me) .fb-die.hidden').count(), 4);
-    assert.match(await panel(anna).textContent() ?? '', /Ben hat herausgelegt und neu gewürfelt/);
+    await anna.locator('#fb-bid').waitFor();
     await ben.locator('.fb-player.me .fb-open .fb-die[data-value="2"]').waitFor();
     assert.deepEqual(await ben.$$eval('.fb-player.me .fb-dice > .fb-die', (els) => els.map((el) => (el as HTMLElement).dataset.value)), ['2', '2', '2', '2']);
-    // Kein zweites Herauslegen, kein Anzweifeln: Ben muss überbieten
-    assert.equal(await ben.locator('.fb-pick').count(), 0);
-    assert.ok(await ben.locator('#fb-doubt').isDisabled());
-    assert.match(await panel(ben).textContent() ?? '', /neu gewürfelt – jetzt musst du überbieten/);
-    await bid(ben, 6, 2);
-    await anna.locator('#fb-doubt:not(:disabled)').click();
-    // Herausgelegte zählen mit: Annas zwei Zweien plus Bens fünf
+    await panel(ben).filter({ hasText: 'Anna ist dran' }).waitFor();
+    // Anna überbietet ohne Herauslegen; Ben sieht das und legt ein zweites Mal heraus
+    await bid(anna, 7, 2);
+    await ben.locator('#fb-hint').waitFor();
+    assert.equal(await ben.locator('.fb-pick').count(), 4);
+    await ben.click('.fb-pick[data-own="0"]');
+    await ben.click('.fb-pick[data-own="1"]');
+    assert.match(await ben.locator('#fb-setout').textContent() ?? '', /legst du 2 heraus und würfelst 2 neu/);
+    dice.push(2, 2);
+    await ben.click('#fb-board [data-field="n8"]');
+    await ben.click('#fb-bid');
+    await anna.locator('#fb-doubt:not(:disabled)').waitFor();
+    assert.equal(await anna.locator('.fb-player:not(.me) .fb-open .fb-die').count(), 3);
+    assert.equal(await anna.locator('.fb-player:not(.me) .fb-die.hidden').count(), 2);
+    await panel(ben).filter({ hasText: 'Anna ist dran' }).waitFor();
+    await anna.click('#fb-doubt');
+    // Herausgelegte zählen mit: Annas zwei Zweien plus Bens fünf – acht waren angesagt
     await anna.locator('#fb-reveal').waitFor();
-    assert.match(await anna.locator('#fb-reveal').textContent() ?? '', /liegen 7.*die Ansage stimmt.*Du gibst einen Würfel ab/s);
+    assert.match(await anna.locator('#fb-reveal').textContent() ?? '', /liegen 7.*war geflunkert.*Ben gibt einen Würfel ab/s);
     await anna.click('#fb-next');
-    await anna.locator('#fb-bid').waitFor();
+    await anna.locator('.fb-player').first().waitFor();
     assert.equal(await anna.locator('.fb-open').count(), 0);
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });

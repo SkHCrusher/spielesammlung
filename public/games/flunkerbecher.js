@@ -1,6 +1,6 @@
 /* global Sammlung */
 // Spielmodul „Flunkerbecher“: zeigt die Becher am Tisch, die eigenen Würfel, die Ansagen und – nach dem
-// Anzweifeln – alle aufgedeckten Würfel. Schickt nur „ansagen“, „anzweifeln“ und „herauslegen“ an den Server; Würfel,
+// Anzweifeln – alle aufgedeckten Würfel. Schickt nur „ansagen“ (auf Wunsch mit herauszulegenden Würfeln) und „anzweifeln“ an den Server; Würfel,
 // Regeln und Computer laufen dort, und dieses Gerät bekommt nur die eigenen Würfel.
 
 (() => {
@@ -14,9 +14,9 @@
         Die Leiste reicht bis 20, lässt sich zur Seite schieben und läuft mit der Ansage mit.</li>
       <li><b>Anzweifeln:</b> Statt zu überbieten, zweifelst du die letzte Ansage an. Dann decken alle auf.
         Stimmt die Ansage (oder liegen sogar mehr), gibst <i>du</i> einen Würfel ab – sonst die Person, die angesagt hat.</li>
-      <li><b>Herauslegen:</b> Bevor du überbietest, darfst du eigene Würfel antippen und offen herauslegen – den Rest würfelst du neu.
-        Die herausgelegten sehen alle, und sie zählen bis zum Aufdecken weiter mit. Mindestens ein Würfel bleibt unter dem Becher.
-        Danach musst du überbieten; anzweifeln geht in diesem Zug nicht mehr (in der Lobby abschaltbar).</li>
+      <li><b>Herauslegen:</b> Tippe eigene Würfel an, bevor du ansagst: Mit deiner Ansage legst du sie offen heraus, den Rest
+        würfelst du danach neu – das ist ein Zug. Die herausgelegten sehen alle, und sie zählen bis zum Aufdecken weiter mit.
+        Mindestens ein Würfel bleibt unter dem Becher. Das geht in jedem deiner Züge wieder (in der Lobby abschaltbar).</li>
       <li><b>Joker:</b> Einsen zählen für jede Augenzahl mit (in der Lobby abschaltbar). Zwischen den Zahlenfeldern liegen Joker-Felder:
         Dort sagst du an, wie viele <i>Einsen</i> es mindestens sind – dann zählen nur die Einsen. Ein Joker-Feld ist so viel wert wie
         doppelt so viele Zahlen: „zwei Joker“ überbietet „vier Sechsen“, danach geht es mit „fünf“ weiter.</li>
@@ -80,7 +80,7 @@
   const lowJoker = () => (game.jokers ? game.lowest[1] ?? Infinity : Infinity);
 
   /** Darf die Person am Zug jetzt herauslegen? Mindestens ein Würfel muss im Becher bleiben. */
-  const canSetOut = () => game.phase === 'playing' && !showing && app.canAct() && game.setOut && !game.rolled
+  const canSetOut = () => game.phase === 'playing' && !showing && app.canAct() && game.setOut
     && Object.keys(game.lowest).length > 0 && (game.dice[game.currentSeatId]?.length ?? 0) >= 2;
 
   /** Die Leiste: Zahlenfelder, nach je zweien ein Joker-Feld. Die letzte Ansage liegt als Würfel auf ihrem Feld. */
@@ -174,7 +174,7 @@
     const round = `<span class="fb-round">Runde ${game.round} · ${total()} Würfel am Tisch${game.jokers ? ' · Einsen sind Joker' : ''}</span>`;
     const said = last ? `Ansage: ${bidText(last)} von ${last.seatId === mine ? '<b>dir</b>' : name(last.seatId)}.` : 'Noch keine Ansage.';
     if (!app.canAct()) {
-      panel.innerHTML = `${round}<p class="fb-status">${said}<br>${name(game.currentSeatId)} ${game.rolled ? 'hat herausgelegt und neu gewürfelt' : 'ist dran'} …${mine && game.counts[mine] === 0 ? '<br>Du bist ausgeschieden und schaust zu.' : ''}</p>`;
+      panel.innerHTML = `${round}<p class="fb-status">${said}<br>${last?.setOut ? `${name(last.seatId)} hat ${last.setOut === 1 ? 'einen Würfel' : `${last.setOut} Würfel`} herausgelegt und neu gewürfelt. ` : ''}${name(game.currentSeatId)} ist dran …${mine && game.counts[mine] === 0 ? '<br>Du bist ausgeschieden und schaust zu.' : ''}</p>`;
       return;
     }
     const faces = numberFaces();
@@ -189,28 +189,28 @@
     const joker = isJoker(pick);
     const setOut = canSetOut();
     const cup = game.dice[game.currentSeatId]?.length ?? 0;
-    const lead = game.rolled ? `${said} Du hast neu gewürfelt – jetzt musst du <b>überbieten</b>.`
-      : last ? `${said} <b>Überbiete</b> – oder zweifle an.` : '<b>Du beginnst:</b> Tippe ein Feld auf der Leiste an und wähle die Augenzahl.';
+    const tooMany = setOut && chosen.size >= cup;
+    const lead = last ? `${said} <b>Überbiete</b> – oder zweifle an.` : '<b>Du beginnst:</b> Tippe ein Feld auf der Leiste an und wähle die Augenzahl.';
     panel.innerHTML = `${round}
       <p class="fb-status">${lead}</p>
-      ${!setOut ? '' : chosen.size === 0 ? '<p class="fb-hint" id="fb-hint">Tipp: Tippe eigene Würfel an, um sie herauszulegen und den Rest neu zu würfeln.</p>'
-        : `<div class="fb-setout"><button type="button" class="btn" id="fb-reroll" ${chosen.size < cup && !app.sending ? '' : 'disabled'}>${
-          chosen.size < cup ? `${chosen.size} herauslegen, ${cup - chosen.size} neu würfeln` : 'Ein Würfel muss im Becher bleiben'}</button></div>`}
+      ${!setOut || !any ? '' : chosen.size === 0 ? '<p class="fb-hint" id="fb-hint">Tipp: Tippe eigene Würfel an – mit deiner Ansage legst du sie heraus und würfelst den Rest neu.</p>'
+        : `<p class="fb-hint fb-setout ${tooMany ? 'bad' : ''}" id="fb-setout">${tooMany ? 'Ein Würfel muss im Becher bleiben – nimm einen zurück.'
+          : `Mit der Ansage legst du <b>${chosen.size}</b> heraus und würfelst <b>${cup - chosen.size}</b> neu.`}</p>`}
       ${any ? `<div class="fb-picker">
         <output id="fb-count" aria-label="Anzahl">${pick.count}</output><span class="fb-times">×</span>
         ${joker ? `<span class="fb-jokerpick">${die(1)} Joker</span>` : `<div class="fb-faces">${faces.map((face) => `<button type="button" class="fb-face ${face === pick.face ? 'on' : ''}" data-face="${face}"
           ${game.lowest[face] > pick.count ? 'disabled' : ''} aria-pressed="${face === pick.face}" aria-label="${NAMES[face]}">${die(face)}</button>`).join('')}</div>`}
       </div>` : '<p class="fb-status">Höher geht es nicht mehr – du kannst nur noch anzweifeln.</p>'}
       <div class="fb-actions">
-        <button type="button" class="btn danger" id="fb-doubt" ${last && !app.sending && !game.rolled ? '' : 'disabled'}>Geflunkert!</button>
-        <button type="button" class="btn primary" id="fb-bid" ${any && !app.sending ? '' : 'disabled'}>Ansagen: ${any ? bidWords(pick) : '–'}</button>
+        <button type="button" class="btn danger" id="fb-doubt" ${last && !app.sending ? '' : 'disabled'}>Geflunkert!</button>
+        <button type="button" class="btn primary" id="fb-bid" ${any && !app.sending && !tooMany ? '' : 'disabled'}>Ansagen: ${any ? bidWords(pick) : '–'}${setOut && chosen.size && !tooMany ? ' · herauslegen' : ''}</button>
       </div>`;
   }
 
   function draw() {
     $('fb-layout').classList.toggle('revealing', !!showing);
-    // Neuer Zug oder neu gewürfelt: Die Auswahl zum Herauslegen gilt nicht mehr
-    const key = `${game.match}:${game.round}:${game.bids.length}:${game.currentSeatId}:${game.rolled}`;
+    // Neuer Zug: Die Auswahl zum Herauslegen gilt nicht mehr
+    const key = `${game.match}:${game.round}:${game.bids.length}:${game.currentSeatId}`;
     if (key !== outKey) {
       outKey = key;
       chosen = new Set();
@@ -263,11 +263,11 @@
         else chosen.add(at);
         return draw();
       }
-      if (event.target.closest('#fb-reroll:not(:disabled)')) {
+      if (event.target.closest('#fb-bid:not(:disabled)')) {
+        // Angetippte Würfel gehen mit der Ansage hinaus – der Server würfelt danach den Rest neu
         const cup = game.dice[game.currentSeatId] ?? [];
-        return void send('reroll', { out: [...chosen].map((at) => cup[at]) });
+        return void send('bid', { ...pick, out: canSetOut() ? [...chosen].map((at) => cup[at]) : [] });
       }
-      if (event.target.closest('#fb-bid:not(:disabled)')) return void send('bid', { ...pick });
       if (event.target.closest('#fb-doubt:not(:disabled)')) return void send('doubt');
     });
   }
