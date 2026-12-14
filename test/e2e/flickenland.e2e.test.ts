@@ -236,12 +236,24 @@ describe('Rostland im Browser', () => {
       await page.click('#fl-place');
       assert.equal(await zoomed(page).count(), 0);
       await page.waitForFunction((n) => document.querySelectorAll('.fl-cell.full').length === n, i + 4);
+      // Das zuletzt gelegte Plättchen trägt einen Rand in Annas Farbe – immer nur das eine
+      if (i < 5) {
+        assert.equal(await page.locator('.fl-last').count(), 1);
+        const last = game.view(new Set()).lastMove!.cell;
+        assert.equal(await page.locator(`.fl-cell.full[data-cell="${last}"] .fl-last.newest`).count(), 1);
+        assert.match(await page.locator('.fl-last').getAttribute('title') ?? '', /Zuletzt gelegt von Anna/);
+      }
     }
     // Schlusswertung: Ödland aus neun Plättchen → 4 Punkte, zusammen 8
     // … gezählt wird Posten für Posten: erst danach steht der Endstand da und die Siegerehrung erscheint
     await page.waitForFunction(() => /Schlusswertung 1\/1: .*\+4 \(Ödland\)/.test(document.querySelector('#fl-status')?.textContent ?? ''));
     assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet aufs Zählen');
+    // Die Figur steht beim Zählen noch da und leuchtet – erst danach ist sie fort
+    assert.equal(await page.locator('.fl-cell.scoring .pawn.scoring').count(), 1);
+    assert.equal(await page.locator('.fl-cell.full .pawn').count(), 1);
     await page.locator('#finish-dialog[open]').waitFor();
+    assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
+    assert.equal(await page.locator('.fl-cell.scoring, .fl-last').count(), 0);
     assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
     assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
     // Aufteilung: woher die Punkte kommen

@@ -80,6 +80,15 @@ button.fl-stack:focus-visible { outline: 2px solid var(--theme-accent); outline-
   padding: 1px 7px; border-radius: 999px; background: #11151c; color: var(--theme-accent); font-style: normal; font-weight: 800; font-size: .9rem;
   white-space: nowrap; animation: fl-rise 1.3s ease-out forwards;
 }
+/* Zuletzt gelegt: Rand in der Farbe der Person, der jüngste Zug kräftiger */
+.fl-last { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2px var(--c), inset 0 0 0 3px rgba(0, 0, 0, .45); opacity: .7; }
+.fl-last.newest { opacity: 1; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 0 0 3px var(--c), inset 0 0 0 4px rgba(0, 0, 0, .5), 0 0 10px 1px var(--c); }
+/* Schlusswertung: Die Figur, die gerade gezählt wird, leuchtet auf */
+.fl-cell.scoring { z-index: 3; box-shadow: 0 0 0 3px var(--theme-accent), 0 0 14px 2px var(--theme-accent); }
+.fl-svg .pawn.scoring { transform-box: fill-box; transform-origin: 50% 100%; animation: fl-score .5s ease-in-out infinite alternate; }
+.fl-svg .pawn.scoring path { stroke: #fff; stroke-width: 3; }
+@keyframes fl-score { from { transform: scale(1); } to { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .fl-svg .pawn.scoring { animation: none; } }
 @keyframes fl-drop { from { transform: scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fl-rise { 0% { opacity: 0; transform: translate(-50%, 0); } 20%, 70% { opacity: 1; transform: translate(-50%, -70%); } 100% { opacity: 0; transform: translate(-50%, -120%); } }
 @media (prefers-reduced-motion: reduce) { .fl-cell.fresh .fl-tile { animation: none; } }
