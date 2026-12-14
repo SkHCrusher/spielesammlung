@@ -219,10 +219,7 @@ describe('Flurfunk im Browser', () => {
     await page.click('[data-level="2"]');
     await page.click('#ff-create');
     await page.locator('#ff-board').waitFor();
-    const tables = await page.$$eval('#ff-board .ff-table', (els) => els.map((el) => {
-      const style = (el as HTMLElement).style;
-      return [style.top, style.right, style.bottom, style.left].filter((side) => side === '-1px').length;
-    }));
+    const tables = await page.$$eval('#ff-board .ff-table', (els) => els.map((el) => Number((el as HTMLElement).dataset.joined)));
     assert.ok(tables.length >= 3, JSON.stringify(tables));
     assert.ok(tables.some((open) => open === 2) && tables.filter((open) => open >= 1).length >= 3, `Platte über Eck: ${JSON.stringify(tables)}`);
     assert.ok(tables.some((open) => open === 0), 'ein einzelner Tisch bleibt für sich');

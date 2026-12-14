@@ -94,13 +94,32 @@
     '<rect x="9" y="12" width="14" height="18" fill="#fff" stroke="#8a7a5c" stroke-width="1" transform="rotate(-10 16 21)"/><path d="M12 18h8M12 21h8M12 24h5" stroke="#9aa3b5" stroke-width="1" transform="rotate(-10 16 21)"/><circle cx="28" cy="13" r="4.5" fill="#fff" stroke="#4d5670" stroke-width="1.4"/><circle cx="28" cy="13" r="2.4" fill="#6b4226"/>',
   ];
 
-  /** Ein Feld Tischplatte; `joined` (oben, rechts, unten, links): dort geht die Platte ohne Kante weiter. */
-  function table(joined, look) {
+  /**
+   * Ein Feld Tischplatte. `joined` (oben, rechts, unten, links): dort geht die Platte weiter; `corners` (oben links,
+   * oben rechts, unten rechts, unten links): dort ist auch das Feld über Eck Tisch – die Platte füllt die Ecke.
+   * Gezeichnet wird ein Mittelstück mit gleich breiten Armen zu den Nachbarn, damit Ecken und Enden zusammenpassen.
+   */
+  function table(joined, look, corners = [false, false, false, false]) {
     const [up, right, down, left] = joined;
-    const inset = joined.map((j) => (j ? '-1px' : '12%')).join(' ');
-    const edge = joined.map((j) => (j ? 0 : '2px')).join(' ');
-    const round = [!up && !left, !up && !right, !down && !right, !down && !left].map((c) => (c ? '5px' : 0)).join(' ');
-    return `<i class="ff-table" style="inset:${inset};border-width:${edge};border-radius:${round}"></i><svg class="ff-thing ff-desk-top" viewBox="0 0 40 40" aria-hidden="true">${DESK[look]}</svg>`;
+    const [A, B, O] = [12, 88, 2.6]; // Rand der Platte im Feld (von 100) und Breite der Kante
+    // Rechtecke [x1, y1, x2, y2]: außen die dunkle Kante, innen das Holz
+    const dark = [[A, A, B, B]];
+    const wood = [[A + O, A + O, B - O, B - O]];
+    const arm = (on, d, w) => { if (on) { dark.push(d); wood.push(w); } };
+    arm(up, [A, -2, B, A + O + 4], [A + O, -2, B - O, A + O + 4]);
+    arm(down, [A, B - O - 4, B, 102], [A + O, B - O - 4, B - O, 102]);
+    arm(left, [-2, A, A + O + 4, B], [-2, A + O, A + O + 4, B - O]);
+    arm(right, [B - O - 4, A, 102, B], [B - O - 4, A + O, 102, B - O]);
+    const fill = (on, x, y) => { if (on) { dark.push([x, y, x + A + O + 2, y + A + O + 2]); wood.push([x, y, x + A + O + 2, y + A + O + 2]); } };
+    fill(up && left && corners[0], -2, -2);
+    fill(up && right && corners[1], B - O, -2);
+    fill(down && right && corners[2], B - O, B - O);
+    fill(down && left && corners[3], -2, B - O);
+    const rect = ([x1, y1, x2, y2], color, rx = 0) => `<rect x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" rx="${rx}" fill="${color}"/>`;
+    // Maserung: senkrechte Linien an festen Stellen, damit sie über Feldgrenzen durchlaufen
+    const grain = wood.map(([x1, y1, x2, y2]) => [26, 50, 74].filter((x) => x > x1 + 1 && x < x2 - 1).map((x) => `M${x} ${y1}V${y2}`).join('')).join('');
+    return `<svg class="ff-table" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-joined="${joined.filter(Boolean).length}">${
+      dark.map((r, i) => rect(r, '#5a3a1c', i || dark.length > 1 ? 0 : 6)).join('')}${wood.map((r, i) => rect(r, '#d39a5c', i || dark.length > 1 ? 0 : 4)).join('')}<path d="${grain}" stroke="#c0864a" stroke-width="1.2"/></svg><svg class="ff-thing ff-desk-top" viewBox="0 0 40 40" aria-hidden="true">${DESK[look]}</svg>`;
   }
 
   /** Der Grundriss: Felder mit Wänden, Möbeln, Fenstern – und dem, was man eingetragen hat. */
@@ -136,7 +155,7 @@
         if (thing?.type === 'table') {
           // Tische, die im selben Raum aneinanderstoßen, werden zu einer Platte
           const joined = (dr, dc) => col + dc >= 0 && col + dc < n && roomAt(r + dr, col + dc) === id && thingAt.get((r + dr) * n + col + dc)?.type === 'table';
-          art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2);
+          art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
         } else if (thing?.type === 'car') art = `<svg class="ff-thing" viewBox="${thing.part * 40} 0 40 40" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
         const label = labelled.has(id) ? '' : `<span class="ff-room" aria-hidden="true">${esc(c.rooms[id].name)}</span>`;
