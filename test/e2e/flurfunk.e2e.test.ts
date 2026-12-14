@@ -18,7 +18,7 @@ async function desk(options?: Parameters<typeof newPhone>[0]) {
   return page;
 }
 
-/** Fall der Stufe anlegen. Die Größe lost der Server aus (im Test: die kleinste der Stufe) – `size` gibt sie vor. */
+/** Fall der Stufe anlegen und die Fallbeschreibung schließen. Die Größe lost der Server aus (im Test: die kleinste der Stufe) – `size` gibt sie vor. */
 async function newCase(page: Page, level: number, size?: number) {
   const game = (await serverRoom(page)).game as unknown as { random: (min: number, max: number) => number };
   const random = game.random;
@@ -27,6 +27,9 @@ async function newCase(page: Page, level: number, size?: number) {
   await page.click('#ff-create');
   await page.locator('#ff-board').waitFor();
   game.random = random;
+  // Die Fallbeschreibung zum Einstieg wegklicken
+  await page.click('#ff-intro-go');
+  await page.locator('#ff-intro').waitFor({ state: 'hidden' });
 }
 
 /** Person auswählen und auf ein Feld setzen. */
@@ -149,6 +152,8 @@ describe('Flurfunk im Browser', () => {
     await page.locator('#ff-board').waitFor();
     assert.equal(await page.locator('#save-dialog[open]').count(), 0);
     assert.equal(await page.locator('.ff-tray [data-tool]').count(), 10);
+    // In diesem Fall steht noch nichts: Die Fallbeschreibung begrüßt einen wieder
+    await page.click('#ff-intro-go');
     await page.click('#ff-desk');
     await page.locator('#ff-open .ff-case').first().waitFor();
     assert.equal(await page.locator('#ff-open .ff-case').count(), 2);
@@ -276,17 +281,8 @@ describe('Flurfunk im Browser', () => {
     assert.ok(boxes.fileScroll[0] > boxes.fileScroll[1] && boxes.fileScroll[2] === 120, `Hinweise blättern für sich: ${text}`);
     assert.equal(boxes.rows, 1, 'Personen in einer Zeile');
     assert.match(await page.locator('.ff-head #ff-progress').textContent() ?? '', /0 von 8 gesetzt/);
-    // Ein Kurztext: Die Frage bleibt, die Geschichte klappt nach dem ersten Eintrag zu und lässt sich wieder öffnen
-    assert.equal(await page.locator('#ff-story-text').isVisible(), true);
     const solution = await solutionOf(page);
     await place(page, 0, solution[0]);
-    assert.equal(await page.locator('#ff-story-text').isVisible(), false);
-    assert.match(await page.locator('#ff-story .ff-ask').textContent() ?? '', /^Wer .+\?$/);
-    await page.click('#ff-story-toggle');
-    assert.equal(await page.locator('#ff-story-text').isVisible(), true);
-    assert.equal(await page.locator('#ff-story-toggle').getAttribute('aria-expanded'), 'true');
-    await page.click('#ff-story-toggle');
-    assert.equal(await page.locator('#ff-story-text').isVisible(), false);
     // Wer ausgewählt ist, steht mit seinen Hinweisen oben; nach dem Setzen ist das die nächste Person
     assert.equal(await page.locator('.ff-person').first().getAttribute('data-person'), '1');
     await page.click('.ff-tray [data-tool="5"]');
@@ -297,6 +293,35 @@ describe('Flurfunk im Browser', () => {
     await page.locator('.ff-person[data-person="5"] .ff-clue').first().evaluate((el) => (el as HTMLElement).click());
     await page.locator('.ff-clue.ticked').first().waitFor();
     assert.equal(await page.locator('.ff-file').evaluate((el) => el.scrollTop), 90);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Fallbeschreibung: zum Einstieg groß eingeblendet, danach unten bei den Hinweisen', async () => {
+    const page = await desk();
+    await page.click('[data-level="1"]');
+    await page.click('#ff-create');
+    await page.locator('#ff-intro-go').waitFor();
+    assert.match(await page.locator('#ff-intro h2').textContent() ?? '', /^Der .+-Fall$/);
+    assert.match(await page.locator('#ff-intro .ff-ask').textContent() ?? '', /^Wer .+\?$/);
+    assert.ok((await page.locator('#ff-intro .ff-story-text').textContent() ?? '').length > 60);
+    // Solange sie offen ist, lässt sich dahinter nichts eintragen
+    const solution = await solutionOf(page);
+    assert.equal(await page.evaluate((cell) => document.elementFromPoint(...(((r) => [r.left + r.width / 2, r.top + r.height / 2] as [number, number])(document.querySelector(`#ff-board [data-cell="${cell}"]`)!.getBoundingClientRect())))!.closest('#ff-intro') !== null, solution[0]), true);
+    await page.click('#ff-intro-go');
+    await page.locator('#ff-intro').waitFor({ state: 'hidden' });
+    // Jetzt steht sie unten: nach allen Personen, vor der Zeichenerklärung
+    const order = await page.$$eval('.ff-file > *', (els) => els.map((el) => el.id || el.className));
+    assert.ok(order.indexOf('ff-people') < order.indexOf('ff-story') && order.indexOf('ff-story') < order.indexOf('ff-legend'), JSON.stringify(order));
+    assert.match(await page.locator('#ff-story .ff-ask').textContent() ?? '', /^Wer .+\?$/);
+    // Schreibtisch und zurück: Einmal weggeklickt, kommt sie nicht wieder
+    await page.click('#ff-desk');
+    await page.locator('#ff-open [data-open]').first().click();
+    await page.locator('#ff-board').waitFor();
+    assert.equal(await page.locator('#ff-intro').isVisible(), false);
+    await place(page, 0, solution[0]);
+    await page.reload();
+    await page.locator('#ff-board').waitFor();
+    assert.equal(await page.locator('#ff-intro').isVisible(), false, 'ein begonnener Fall zeigt sie nicht noch einmal');
     assert.deepEqual(page.errors, []);
   });
 

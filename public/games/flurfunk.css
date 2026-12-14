@@ -99,12 +99,19 @@
 .ff-helps { color: var(--muted); font-size: .82rem; }
 .ff-actions { display: flex; gap: 8px; }
 .ff-actions .btn { flex: 1; padding: 8px 6px; font-size: .9rem; }
-.ff-story { margin: 0 0 8px; line-height: 1.45; }
-.ff-story-toggle { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 10px; align-items: baseline; justify-content: space-between; cursor: pointer; border-radius: 8px; }
-.ff-story-toggle:focus-visible { outline: 2px solid #ffc857; outline-offset: 2px; }
-.ff-ask { color: #ffd98a; font-size: 1rem; }
-.ff-more { flex: none; color: var(--muted); font-size: .76rem; text-decoration: underline; }
-.ff-story-text { margin: 6px 0 0; font-size: .92rem; }
+.ff-story { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: .9rem; line-height: 1.45; }
+.ff-story-text { margin: 6px 0 0; }
+.ff-ask { margin: 6px 0 0; color: #ffd98a; font-weight: 700; }
+/* Fallbeschreibung zum Einstieg: liegt über dem Fall, bis man loslegt */
+.ff-intro { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(8, 11, 18, .72); }
+.ff-intro[hidden] { display: none; }
+.ff-intro-card { width: min(440px, 100%); max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 18px; background: #1a1f2b; border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .55); line-height: 1.5; }
+.ff-intro-card h2 { margin: 2px 0 8px; font-size: 1.25rem; }
+.ff-intro-kind { margin: 0; color: var(--muted); font-size: .8rem; }
+.ff-intro-card .ff-ask { font-size: 1.1rem; margin-top: 10px; }
+.ff-intro-card .btn { width: 100%; margin-top: 16px; }
+html.fold .ff-intro { top: calc(var(--fold-b-start) + var(--fold-gap)); }
 .ff-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ff-person { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; align-items: start; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .ff-who { all: unset; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: .78rem; min-width: 0; border-radius: 10px; }

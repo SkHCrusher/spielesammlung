@@ -22,6 +22,7 @@
     <div class="ff-layout" id="ff-layout">
       <div class="fold-a"><div class="ff-top" id="ff-top"></div></div>
       <div class="fold-b"><div class="ff-bottom" id="ff-bottom"></div></div>
+      <div class="ff-intro" id="ff-intro" hidden></div>
       <div class="sync-veil" role="status">Verbinde …</div>
     </div>`;
 
@@ -61,7 +62,8 @@
   /** Fall, dessen Weglegen gerade bestätigt werden soll. */
   let asking = 0;
   /** Geschichte von Hand auf- oder zugeklappt (je Fall) und was zuletzt gezeigt wurde (für die Blätterstellung). */
-  let story = { id: 0, open: false };
+  /** Fall, dessen Beschreibung zum Einstieg schon weggeklickt wurde. */
+  let introSeen = 0;
   let shown = { id: 0, tool: null };
   let level = 1;
 
@@ -254,7 +256,6 @@
     const general = clueLines(null);
     // Die Geschichte steht nur am Anfang ausgeklappt da – danach genügt die Frage
     const fresh = placed === 0 && c.cross.length === 0 && c.ticks.length === 0;
-    const open = c.solved || (story.id === c.id ? story.open : fresh);
     const [, text, ask] = /^(.*?)\s*([^.!?]+\?)$/s.exec(c.story) ?? [null, c.story, ''];
     // Wer gerade ausgewählt ist, steht mit seinen Hinweisen oben
     const order = c.people.map((_, e) => e).sort((a, b) => (b === tool) - (a === tool));
@@ -268,17 +269,25 @@
         <button type="button" class="btn primary" id="ff-close" ${placed === c.n && !app.sending ? '' : 'disabled'}>Fall abschließen</button>`}
       </div>
       <div class="ff-file">
-        <div class="ff-story ${open ? 'open' : ''}" id="ff-story">
-          <button type="button" class="ff-story-toggle" id="ff-story-toggle" aria-expanded="${open}" aria-controls="ff-story-text"><b class="ff-ask">${esc(ask)}</b><span class="ff-more" aria-hidden="true">${open ? 'Weniger' : 'Was war los?'}</span></button>
-          <p class="ff-story-text" id="ff-story-text" ${open ? '' : 'hidden'}>${esc(text)}</p>
-        </div>
         <ul class="ff-people">${order.map((e) => [c.people[e], e]).map(([p, e]) => `<li class="ff-person ${e === c.victim ? 'victim' : ''} ${c.place[e] >= 0 ? 'set' : ''}" data-person="${e}">
             <button type="button" class="ff-who" data-tool="${e}" ${c.solved ? 'disabled' : ''} aria-label="${esc(p.name)} auswählen${c.place[e] >= 0 ? ' (steht schon)' : ''}">${token(c, e)}<b>${esc(p.name)}</b></button>
             <div class="ff-clues">${e === c.victim ? `<p class="ff-rule"><b>Betroffen.</b> ${p.g === 'f' ? 'Sie' : 'Er'} war mit genau <b>einer</b> Person allein im Raum – die war's.</p>` : ''}${clueLines(e)}</div>
           </li>`).join('')}</ul>
         ${general ? `<div class="ff-general"><b>Außerdem:</b>${general}</div>` : ''}
+        <div class="ff-story" id="ff-story"><b>Worum es geht</b><p class="ff-story-text">${esc(text)}</p><p class="ff-ask">${esc(ask)}</p></div>
         ${legend(c)}
       </div>`;
+    // Zum Einstieg steht die Fallbeschreibung groß da – danach liegt sie unten bei den Hinweisen
+    const intro = fresh && !c.solved && introSeen !== c.id;
+    $('ff-intro').hidden = !intro;
+    $('ff-intro').innerHTML = intro ? `<div class="ff-intro-card" role="dialog" aria-modal="true" aria-labelledby="ff-intro-title">
+        <p class="ff-intro-kind">${c.n}×${c.n} · ${esc(game.levels[c.level - 1])}</p>
+        <h2 id="ff-intro-title">${esc(c.title)}</h2>
+        <p class="ff-story-text">${esc(text)}</p>
+        <p class="ff-ask">${esc(ask)}</p>
+        <button type="button" class="btn primary" id="ff-intro-go">Los geht's</button>
+      </div>` : '';
+    if (intro) $('ff-intro-go').focus({ preventScroll: true });
     root.querySelector('.ff-file').scrollTop = keep;
     // In der Leiste bleibt die ausgewählte Person sichtbar
     root.querySelector('.ff-tray .ff-tool.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -288,7 +297,10 @@
     const c = game.active;
     $('ff-layout').classList.toggle('case', !!c);
     if (c) renderCase(c);
-    else renderDesk();
+    else {
+      $('ff-intro').hidden = true;
+      renderDesk();
+    }
     measure();
   }
 
@@ -374,10 +386,12 @@
         return draw();
       }
       if (at('#ff-desk') || at('#ff-back')) return void send('desk');
-      if (at('#ff-story-toggle')) {
-        story = { id: c.id, open: !root.querySelector('#ff-story').classList.contains('open') };
+      if (at('#ff-intro-go')) {
+        introSeen = c.id;
         return draw();
       }
+      // Solange die Fallbeschreibung offen ist, geht nichts anderes
+      if (at('#ff-intro')) return;
       if (at('#ff-zoom')) {
         zoom = !zoom;
         return draw();
@@ -464,7 +478,7 @@
       asking = 0;
       toolCase = 0;
       tool = null;
-      story = { id: 0, open: false };
+      introSeen = 0;
       shown = { id: 0, tool: null };
     },
   });
