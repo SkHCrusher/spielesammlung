@@ -206,7 +206,7 @@ describe('Flunkerbecher im Browser', () => {
     await anna.locator('#fb-bid').waitFor();
     await ben.locator('.fb-player.me .fb-open .fb-die[data-value="2"]').waitFor();
     assert.deepEqual(await ben.$$eval('.fb-player.me .fb-dice > .fb-die', (els) => els.map((el) => (el as HTMLElement).dataset.value)), ['2', '2', '2', '2']);
-    assert.match(await panel(ben).textContent() ?? '', /Anna ist dran/);
+    await panel(ben).filter({ hasText: 'Anna ist dran' }).waitFor();
     // Anna überbietet ohne Herauslegen; Ben sieht das und legt ein zweites Mal heraus
     await bid(anna, 7, 2);
     await ben.locator('#fb-hint').waitFor();
@@ -220,7 +220,7 @@ describe('Flunkerbecher im Browser', () => {
     await anna.locator('#fb-doubt:not(:disabled)').waitFor();
     assert.equal(await anna.locator('.fb-player:not(.me) .fb-open .fb-die').count(), 3);
     assert.equal(await anna.locator('.fb-player:not(.me) .fb-die.hidden').count(), 2);
-    assert.match(await panel(ben).textContent() ?? '', /Anna ist dran/);
+    await panel(ben).filter({ hasText: 'Anna ist dran' }).waitFor();
     await anna.click('#fb-doubt');
     // Herausgelegte zählen mit: Annas zwei Zweien plus Bens fünf – acht waren angesagt
     await anna.locator('#fb-reveal').waitFor();
