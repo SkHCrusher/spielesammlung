@@ -8,6 +8,7 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
   Clients schicken nur Aktionen (so kann niemand schummeln).
 - Ablauf: Spieleregal → Spielseite → Spielart wählen (gegen den Computer, zusammen an einem Gerät,
   online mit Freunden) → gemeinsame Einrichtung → Spieltisch.
+  Spiele für genau eine Person (Flurfunk) fragen weder nach dem Namen noch nach der Einrichtung – sie beginnen sofort.
 - Räume: 4-stelliger Code, Einladung per Link `/<spiel>?raum=CODE`, max. 8 Geräte. Räume „gegen den
   Computer“ und „an einem Gerät“ nehmen keine fremden Geräte auf.
 - Computer-Gegner zieht der Server Schritt für Schritt (sichtbar für alle); er pausiert, solange niemand verbunden ist.
