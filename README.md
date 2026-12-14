@@ -160,6 +160,9 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.
   Das zuletzt gelegte Plättchen jeder Person trägt einen Rand in ihrer Farbe (`lastCells`). In der Schlusswertung
   bleiben die Figuren stehen; die des laufenden Postens leuchtet auf und verschwindet danach (`finaleFigures`).
+  Am Ende zeigt ein Streifen je Person auf gemeinsamer Skala, woher die Punkte kommen (Ödland, Stadt, Pfad, Ruine):
+  unter der Landschaft wächst er mit jedem Posten der Schlusswertung, in der Siegerehrung baut er sich Art für Art auf
+  (`rankingExtra` – eigene Zeile eines Spiels unter dem Namen).
   Ein Tipp auf „Stapel“ klappt die Liste der Sorten mit ihrer Anzahl auf (`stack.kinds`, in der Reihenfolge des
   Satzes, nicht des Stapels); im Klappmodus steht diese Liste dauerhaft in der oberen Hälfte.
 - Passt kein Handplättchen, geht die Hand zurück in den Stapel und wird neu gezogen.

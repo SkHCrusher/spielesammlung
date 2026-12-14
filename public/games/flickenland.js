@@ -575,10 +575,13 @@
       zoom.dataset.key = '';
     }
 
-    if (!hand || over) {
+    if (over) return tally(done);
+    if (!hand) {
+      delete $('fl-hand').dataset.tally;
       $('fl-hand').innerHTML = '';
       return;
     }
+    delete $('fl-hand').dataset.tally;
     const codes = game.hands[hand.id];
     const hint = !act ? 'Deine Plättchen für den nächsten Zug.'
       : oneWay ? oneWay
@@ -620,6 +623,51 @@
         </span>
         ${others}
       </div>`;
+  }
+
+  /** Reihenfolge der Streifen: Ödland, Stadt, Pfad, Ruine (wie `parts`). */
+  const KINDS = ['land', 'town', 'path', 'ruin'];
+  /** Obere Grenze der gemeinsamen Skala: die beste Punktzahl, auf volle Zehner aufgerundet. */
+  const scaleOf = (state) => Math.max(10, Math.ceil(Math.max(...state.seats.map((seat) => state.scores[seat.id])) / 10) * 10);
+
+  /**
+   * Ein Punktestreifen: Abschnitte je Wertungsart auf der gemeinsamen Skala, darunter die genauen Werte.
+   * `grow` lässt die Abschnitte nacheinander aufbauen (Siegerehrung).
+   */
+  function strip(parts, scale, grow = false) {
+    const segs = parts.map((points, kind) => `<i class="fl-seg ${KINDS[kind]} ${grow ? 'grow' : ''}" data-kind="${kind}" style="width:${points / scale * 100}%;--n:${kind}"></i>`).join('');
+    const chips = parts.map((points, kind) => `<span class="fl-chip ${KINDS[kind]}" data-kind="${kind}" ${points ? '' : 'hidden'}>${NAMES[kind]} <b>${points}</b></span>`).join('');
+    return `<span class="fl-track" style="--ticks:5">${segs}</span><span class="fl-chips">${chips}</span>`;
+  }
+
+  /**
+   * Punkteansicht am Ende: ein Streifen je Person auf gemeinsamer Skala. Während der Schlusswertung wächst er
+   * mit jedem gezählten Posten (`done` = schon gezählte Posten).
+   */
+  function tally(done) {
+    const box = $('fl-hand');
+    const scale = scaleOf(game);
+    const key = `${game.seats.map((seat) => seat.id).join()}|${scale}`;
+    if (box.dataset.tally !== key) {
+      box.dataset.tally = key;
+      box.innerHTML = `<div class="fl-tally" id="fl-tally" role="group" aria-label="Punkte nach Wertungsart">
+        <div class="fl-ticks" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<span>${scale / 5 * i}</span>`).join('')}</div>
+        ${game.seats.map((seat) => `<div class="fl-trow" data-seat="${seat.id}">${app.avatar(seat, 'sm')}${strip([0, 0, 0, 0], scale)}<b class="fl-ttotal"></b></div>`).join('')}
+      </div>`;
+    }
+    for (const seat of game.seats) {
+      const parts = [...game.parts[seat.id]];
+      for (const gain of game.finale.slice(done)) if (gain.seatId === seat.id) parts[gain.kind] -= gain.points;
+      const row = box.querySelector(`.fl-trow[data-seat="${seat.id}"]`);
+      parts.forEach((points, kind) => {
+        row.querySelector(`.fl-seg[data-kind="${kind}"]`).style.width = `${points / scale * 100}%`;
+        const chip = row.querySelector(`.fl-chip[data-kind="${kind}"]`);
+        chip.hidden = !points;
+        chip.querySelector('b').textContent = points;
+      });
+      row.querySelector('.fl-ttotal').textContent = parts.reduce((sum, points) => sum + points, 0);
+      row.setAttribute('aria-label', `${seat.name}: ${parts.map((points, kind) => `${NAMES[kind]} ${points}`).join(', ')}`);
+    }
   }
 
   /** Erste Drehung ab `from`, in der Handplättchen `index` irgendwo passt – oder null, wenn es nirgends passt. */
@@ -865,10 +913,10 @@
 
     holdFinish: () => Date.now() < finishAt,
 
-    /** Siegerehrung: woher die Punkte kommen. */
-    rankingDetail(seatId, state) {
-      const parts = state.game.parts?.[seatId] ?? [];
-      return [1, 2, 0, 3].filter((kind) => parts[kind]).map((kind) => `${NAMES[kind]} ${parts[kind]}`).join(' · ');
+    /** Siegerehrung: woher die Punkte kommen – als Streifen auf gemeinsamer Skala, der sich Art für Art aufbaut. */
+    rankingExtra(seatId, state) {
+      const parts = state.game.parts?.[seatId];
+      return parts ? `<span class="fl-trow">${strip(parts, scaleOf(state.game), true)}</span>` : '';
     },
 
     reset() {
