@@ -54,7 +54,7 @@
 .ff-cell.dim::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(16, 24, 38, .2) 0 2px, transparent 2px 6px); }
 .ff-thing { position: absolute; inset: 6%; width: 88%; height: 88%; }
 /* Die Tischplatte misst am ganzen Feld samt Rand – sonst verrutscht sie neben einer dicken Wand gegen das Nachbarfeld */
-.ff-table { position: absolute; top: calc(-1 * var(--bt, 0px)); left: calc(-1 * var(--bl, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px));
+.ff-table, .ff-wide { position: absolute; top: calc(-1 * var(--bt, 0px)); left: calc(-1 * var(--bl, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px));
   overflow: visible; z-index: 1; }
 .ff-cell { --bt: 1px; --br: 1px; --bb: 1px; --bl: 1px; }
 .ff-desk-top { z-index: 1; }
