@@ -221,6 +221,12 @@ describe('Flurfunk im Browser', () => {
     await page.locator('#ff-board').waitFor();
     const tables = await page.$$eval('#ff-board .ff-table', (els) => els.map((el) => Number((el as HTMLElement).dataset.joined)));
     assert.ok(tables.length >= 3, JSON.stringify(tables));
+    // Jedes Tischfeld deckt sein ganzes Feld samt Rand – so stoßen die Hälften auch neben dicken Wänden bündig aneinander
+    const fit = await page.$$eval('#ff-board .ff-table', (els) => els.map((el) => {
+      const [t, c] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+      return [t.left - c.left, t.top - c.top, t.right - c.right, t.bottom - c.bottom].map((d) => Math.round(d * 10) / 10);
+    }));
+    assert.ok(fit.every((d) => d.every((x) => x === 0)), JSON.stringify(fit));
     assert.ok(tables.some((open) => open === 2) && tables.filter((open) => open >= 1).length >= 3, `Platte über Eck: ${JSON.stringify(tables)}`);
     assert.ok(tables.some((open) => open === 0), 'ein einzelner Tisch bleibt für sich');
     assert.equal(await page.locator('#ff-board .ff-table + svg').count(), tables.length, 'auf jedem Tischfeld liegt etwas');

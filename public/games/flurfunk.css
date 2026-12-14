@@ -45,15 +45,18 @@
 .ff-scroll.zoomed .ff-axis.corner { z-index: 6; }
 .ff-void { aspect-ratio: 1; }
 .ff-cell { all: unset; box-sizing: border-box; position: relative; aspect-ratio: 1; background: var(--f); border: 1px solid rgba(16, 24, 38, .22); cursor: pointer; display: flex; align-items: center; justify-content: center; min-width: 0; }
-.ff-cell.wn { border-top: 3px solid #101826; }
-.ff-cell.we { border-right: 3px solid #101826; }
-.ff-cell.ws { border-bottom: 3px solid #101826; }
-.ff-cell.ww { border-left: 3px solid #101826; }
+.ff-cell.wn { border-top: 3px solid #101826; --bt: 3px; }
+.ff-cell.we { border-right: 3px solid #101826; --br: 3px; }
+.ff-cell.ws { border-bottom: 3px solid #101826; --bb: 3px; }
+.ff-cell.ww { border-left: 3px solid #101826; --bl: 3px; }
 .ff-cell.blocked { cursor: default; }
 .ff-cell.blocked::after { content: ''; position: absolute; inset: 0; background: rgba(16, 24, 38, .12); }
 .ff-cell.dim::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(16, 24, 38, .2) 0 2px, transparent 2px 6px); }
 .ff-thing { position: absolute; inset: 6%; width: 88%; height: 88%; }
-.ff-table { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 1; }
+/* Die Tischplatte misst am ganzen Feld samt Rand – sonst verrutscht sie neben einer dicken Wand gegen das Nachbarfeld */
+.ff-table { position: absolute; top: calc(-1 * var(--bt, 0px)); left: calc(-1 * var(--bl, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px));
+  overflow: visible; z-index: 1; }
+.ff-cell { --bt: 1px; --br: 1px; --bb: 1px; --bl: 1px; }
 .ff-desk-top { z-index: 1; }
 .ff-win { position: absolute; background: #7fd0ff; box-shadow: 0 0 0 1px #101826; border-radius: 2px; z-index: 1; }
 .ff-win.n { top: -3px; left: 18%; right: 18%; height: 4px; }
