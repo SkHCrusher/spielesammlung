@@ -225,6 +225,20 @@ describe('Flurfunk im Browser', () => {
     assert.ok(tables.some((open) => open === 0), 'ein einzelner Tisch bleibt für sich');
     assert.equal(await page.locator('#ff-board .ff-table + svg').count(), tables.length, 'auf jedem Tischfeld liegt etwas');
     assert.ok(await page.locator('#ff-board svg.ff-thing ellipse').count() >= 8, 'Pflanze mit Blättern');
+    // Raumnamen: einer je Raum, keiner ragt aus seinem Raum heraus, keine zwei überlappen
+    const names = await page.$$eval('#ff-board .ff-room', (els) => els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const cells = [...document.querySelectorAll<HTMLElement>('#ff-board .ff-cell')];
+      const floor = (el.parentElement as HTMLElement).style.getPropertyValue('--f');
+      const under = cells.filter((cell) => {
+        const c = cell.getBoundingClientRect();
+        return c.left < box.right - 2 && c.right > box.left + 2 && c.top < box.bottom - 2 && c.bottom > box.top + 2;
+      });
+      return { text: el.textContent!.replace(/\u00AD/g, ''), box: [box.left, box.top, box.right, box.bottom].map(Math.round), inside: under.every((cell) => cell.style.getPropertyValue('--f') === floor) };
+    }));
+    assert.equal(names.length, new Set(names.map((x) => x.text)).size);
+    assert.ok(names.every((x) => x.inside), `Namen bleiben im eigenen Raum: ${JSON.stringify(names)}`);
+    for (const a of names) for (const b of names) if (a !== b) assert.ok(a.box[2] <= b.box[0] || b.box[2] <= a.box[0] || a.box[3] <= b.box[1] || b.box[3] <= a.box[1], `überlappen: ${a.text} / ${b.text}`);
     assert.deepEqual(page.errors, []);
   });
 

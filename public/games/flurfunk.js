@@ -89,6 +89,9 @@
       </div>`;
   }
 
+  /** Trennstellen in Raumnamen: Wo ein Raum schmal ist, bricht der Name dort um, statt in den Nachbarraum zu ragen. */
+  const BREAKS = /(Groß|raum(?=b)|Tee|Bespre|Emp|Kopier|Chef|Kan|Werk|Park|Innen|Ter|Raucher|Ar(?=chiv))/g;
+
   /** Was auf dem Tisch liegt – daran erkennt man ihn: Laptop oder Papier mit Tasse. */
   const DESK = [
     '<rect x="11" y="9" width="18" height="12" rx="1.5" fill="#2f3646" stroke="#1d2230" stroke-width="1"/><rect x="13" y="11" width="14" height="8" fill="#9fd3ff"/><path d="M9 23h22l2 8H7z" fill="#c9cfdb" stroke="#1d2230" stroke-width="1"/><path d="M11 26h18M10.5 28.5h19" stroke="#8791a6" stroke-width="1"/>',
@@ -135,7 +138,28 @@
     const inside = c.rooms.map((room, id) => c.rooms.slice(0, id).filter((r) => r.outside === room.outside).length);
     const floor = (id) => (c.rooms[id].outside ? YARDS[inside[id] % YARDS.length] : FLOORS[inside[id] % FLOORS.length]);
     const roomAt = (r, col) => (r < 0 || col < 0 || r >= n || col >= n ? -1 : c.room[r * n + col]);
-    const labelled = new Set();
+    // Der Raumname steht dort, wo der Raum breit ist und möglichst kein Möbel verdeckt wird – und wird höchstens so
+    // breit wie der Raum an dieser Stelle
+    const labels = new Map();
+    const widest = new Map();
+    const best = new Map();
+    for (let r = 0; r < n; r++) {
+      for (let col = 0; col < n; col++) {
+        const id = c.room[r * n + col];
+        if (id < 0 || (col > 0 && c.room[r * n + col - 1] === id)) continue;
+        let run = 1;
+        while (col + run < n && c.room[r * n + col + run] === id) run++;
+        const reach = Math.min(run, 3);
+        let covered = 0;
+        for (let k = 0; k < reach; k++) if (thingAt.has(r * n + col + k)) covered++;
+        const score = covered * 10 - reach;
+        if (score < (best.get(id) ?? Infinity)) {
+          best.set(id, score);
+          widest.set(id, run);
+          labels.set(id, r * n + col);
+        }
+      }
+    }
     let html = '<span class="ff-axis corner" aria-hidden="true">N↑</span>';
     for (let col = 0; col < n; col++) html += `<span class="ff-axis top" aria-hidden="true">${col + 1}</span>`;
     for (let r = 0; r < n; r++) {
@@ -159,8 +183,7 @@
           art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
         } else if (thing?.type === 'car') art = `<svg class="ff-thing" viewBox="${thing.part * 40} 0 40 40" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
-        const label = labelled.has(id) ? '' : `<span class="ff-room" aria-hidden="true">${esc(c.rooms[id].name)}</span>`;
-        labelled.add(id);
+        const label = labels.get(id) === cell ? `<span class="ff-room" aria-hidden="true" style="max-width:calc(${widest.get(id)} * 100% - 5px)">${esc(c.rooms[id].name).replace(BREAKS, '$1\u00AD')}</span>` : '';
         const name = `Zeile ${r + 1}, Spalte ${col + 1}, ${c.rooms[id].name}${thing ? `, ${WORDS[thing.type]}` : ''}${e !== undefined ? `: ${c.people[e].name}` : c.cross.includes(cell) ? ': niemand' : ''}`;
         const dim = e === undefined && !blocked && (rows.has(r) || cols.has(col));
         html += `<button type="button" class="ff-cell ${walls.join(' ')} ${blocked ? 'blocked' : ''} ${dim ? 'dim' : ''} ${c.culprit === e && e !== undefined ? 'culprit' : ''}" data-cell="${cell}"
