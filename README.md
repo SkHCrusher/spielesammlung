@@ -363,6 +363,10 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   (Änderungen im Generator also an `v` binden, damit ältere Fälle bleiben, wie sie waren).
 - Ab Stand 3 stehen Fenster nur an Feldern, die nichts sperrt. Ab Stand 4 nennt „im Raum, aber nicht neben …“ nur Möbel,
   die in diesem Raum stehen.
+- Ab Stand 5 werden die Räume nach Regeln eingerichtet: Regal, Drucker, Kaffeemaschine, Sofa, Bank und drinnen die
+  Pflanze stehen an der Wand, Stühle an einem Tisch, an jedem Tisch steht eine Sitzgelegenheit; vor jedem Möbelstück
+  bleibt ein Feld frei, kein begehbares Feld wird abgeschnitten, und jeder Raum bekommt, was ihn ausmacht (Drucker im
+  Kopierraum, Auto auf dem Parkplatz, Tische im Büro).
 - „Leicht“ (ab Stand 2) geht Schritt für Schritt auf: Immer hat eine Person nur noch genau ein mögliches Feld.
 - Spiele für genau eine Person fragen nicht nach dem Namen (gemerkter Name oder „Du“).
 - Hilfen: „Prüfen“ zählt falsch stehende Personen, „Tipp“ setzt eine Person; beides wird mitgezählt.

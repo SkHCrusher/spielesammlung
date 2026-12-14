@@ -215,9 +215,9 @@ describe('Flurfunk im Browser', () => {
 
   test('Möbel: Tische, die aneinanderstoßen, sind eine Platte; die Pflanze ist ein Blätterkranz', async () => {
     const page = await desk();
-    // Startzahl 5 (7×7, Mittel) hat in der Kantine drei Tischfelder über Eck
+    // Startzahl 18 (7×7, Mittel) hat in der Kantine drei Tischfelder über Eck
     const game = (await serverRoom(page)).game as unknown as { random: (min: number, max: number) => number };
-    game.random = (_min, max) => (max > 100 ? 5 : 7);
+    game.random = (_min, max) => (max > 100 ? 18 : 7);
     await page.click('[data-level="2"]');
     await page.click('#ff-create');
     await page.locator('#ff-board').waitFor();

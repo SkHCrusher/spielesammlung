@@ -118,6 +118,124 @@ describe('Flurfunk: Hinweise ergeben Sinn', () => {
   });
 });
 
+describe('Flurfunk: Räume sind sinnvoll eingerichtet', () => {
+  /** Was an der Einrichtung nicht passt – unabhängig vom Generator nachgerechnet. */
+  const flaws = (p: Puzzle): string[] => {
+    const n = p.n;
+    const typeAt = new Map<number, keyof typeof THINGS>();
+    for (const thing of p.things) for (const cell of thing.cells) typeAt.set(cell, thing.type);
+    const around = (cell: number) => [[-1, 0], [0, 1], [1, 0], [0, -1]].flatMap(([dr, dc]) => {
+      const [r, c] = [Math.floor(cell / n) + dr, (cell % n) + dc];
+      return r >= 0 && c >= 0 && r < n && c < n && p.room[r * n + c] === p.room[cell] ? [r * n + c] : [];
+    });
+    const open = (cell: number) => !typeAt.has(cell) || THINGS[typeAt.get(cell)!].sit;
+    const reach = (cell: number) => around(cell).some(open);
+    const found: string[] = [];
+    p.rooms.forEach((room, id) => {
+      const cells = p.room.flatMap((value, cell) => (value === id ? [cell] : []));
+      const walk = cells.filter(open);
+      const seen = new Set(walk.slice(0, 1));
+      const todo = walk.slice(0, 1);
+      while (todo.length) for (const o of around(todo.pop()!)) if (open(o) && !seen.has(o)) { seen.add(o); todo.push(o); }
+      if (seen.size !== walk.length) found.push(`${room.name}: abgeschnittene Felder`);
+      for (const cell of cells) {
+        const type = typeAt.get(cell);
+        if (!type) continue;
+        const atWall = around(cell).length < 4;
+        const atTable = around(cell).some((o) => typeAt.get(o) === 'table');
+        if (['shelf', 'printer', 'coffee', 'sofa'].includes(type) && !atWall) found.push(`${room.name}: ${THINGS[type].name} mitten im Raum`);
+        // Eine Bank steht an der Wand oder an einem Tisch
+        if (type === 'bench' && !atWall && !atTable) found.push(`${room.name}: ${THINGS[type].name} mitten im Raum`);
+        if (type === 'plant' && !room.outside && !atWall) found.push(`${room.name}: Pflanze mitten im Raum`);
+        if (!THINGS[type].sit && type !== 'table' && type !== 'car' && !reach(cell)) found.push(`${room.name}: ${THINGS[type].name} ohne Platz davor`);
+      }
+    });
+    for (const thing of p.things) if (thing.type === 'car' && !thing.cells.some(reach)) found.push('Auto ohne Platz daneben');
+    // Tische: aneinanderstoßende Felder sind eine Platte; höchstens ein Drittel ihrer Felder ist zugestellt
+    const grouped = new Set<number>();
+    for (const [cell, type] of typeAt) {
+      if (type !== 'table' || grouped.has(cell)) continue;
+      const group = [cell];
+      grouped.add(cell);
+      for (let k = 0; k < group.length; k++) for (const o of around(group[k])) if (typeAt.get(o) === 'table' && !grouped.has(o)) { grouped.add(o); group.push(o); }
+      if (group.filter((c) => !reach(c)).length > Math.floor(group.length / 3)) found.push(`${p.rooms[p.room[cell]].name}: Tisch ohne Platz davor`);
+    }
+    // Vor einem Fenster steht nichts, was das Feld sperrt
+    for (const w of p.windows) if (!open(w.cell)) found.push('Möbel vor einem Fenster');
+    return found;
+  };
+
+  test('an jedes Möbelstück kommt man heran, nichts steht mitten im Raum oder vor einem Fenster, keine Nische ist abgeschnitten', () => {
+    let before = 0;
+    let chairs = 0;
+    let atTable = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const [n, level] of [[6, 1], [7, 2], [9, 3], [11, 3], [12, 4]]) {
+        const p = generate(seed * 17, n, level);
+        assert.deepEqual(flaws(p), [], `Startzahl ${seed * 17}, ${n}×${n}`);
+        if (n <= 9) before += flaws(generate(seed * 17, n, level, 4)).length;
+        // Stühle stehen am Tisch, wenn es im Raum einen gibt
+        for (const thing of p.things.filter((t) => t.type === 'chair')) {
+          const cell = thing.cells[0];
+          const tables = p.things.filter((t) => t.type === 'table' && p.room[t.cells[0]] === p.room[cell]).flatMap((t) => t.cells);
+          if (tables.length === 0) continue;
+          chairs++;
+          if (tables.some((t) => Math.abs(Math.floor(t / n) - Math.floor(cell / n)) + Math.abs((t % n) - (cell % n)) === 1)) atTable++;
+        }
+      }
+    }
+    assert.ok(before > 0, 'bis Stand 4 kam das vor – diese Fälle bleiben, wie sie waren');
+    assert.ok(chairs > 50 && atTable / chairs > 0.9, `Stühle am Tisch: ${atTable} von ${chairs}`);
+  });
+
+  test('an jedem Tisch kann man sitzen, und jeder Raum hat, was ihn ausmacht', () => {
+    const MARK: Record<string, keyof typeof THINGS> = { Großraumbüro: 'table', Teeküche: 'coffee', Kopierraum: 'printer', Lager: 'shelf', Archiv: 'shelf', Besprechung: 'table', Kantine: 'table' };
+    let tables = 0;
+    let seated = 0;
+    let rooms = 0;
+    let marked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const [n, level] of [[7, 2], [9, 3], [11, 3]]) {
+        const p = generate(seed * 17, n, level);
+        const typeAt = new Map<number, keyof typeof THINGS>();
+        for (const thing of p.things) for (const cell of thing.cells) typeAt.set(cell, thing.type);
+        const around = (cell: number) => [[-1, 0], [0, 1], [1, 0], [0, -1]].flatMap(([dr, dc]) => {
+          const [r, c] = [Math.floor(cell / n) + dr, (cell % n) + dc];
+          return r >= 0 && c >= 0 && r < n && c < n && p.room[r * n + c] === p.room[cell] ? [r * n + c] : [];
+        });
+        p.rooms.forEach((room, id) => {
+          if (!MARK[room.name] || p.room.filter((value) => value === id).length < 4) return;
+          rooms++;
+          if (p.things.some((t) => t.type === MARK[room.name] && p.room[t.cells[0]] === id)) marked++;
+        });
+        // Tische in Räumen, in denen es Stühle oder Bänke gibt: An der Platte steht eine Sitzgelegenheit
+        const grouped = new Set<number>();
+        for (const [cell, type] of typeAt) {
+          if (type !== 'table' || grouped.has(cell) || ['Lager', 'Empfang'].includes(p.rooms[p.room[cell]].name)) continue;
+          const group = [cell];
+          grouped.add(cell);
+          for (let k = 0; k < group.length; k++) for (const o of around(group[k])) if (typeAt.get(o) === 'table' && !grouped.has(o)) { grouped.add(o); group.push(o); }
+          tables++;
+          if (group.some((c) => around(c).some((o) => typeAt.has(o) && THINGS[typeAt.get(o)!].sit))) seated++;
+        }
+      }
+    }
+    assert.ok(tables > 100 && seated / tables > 0.95, `Tische mit Sitzplatz: ${seated} von ${tables}`);
+    assert.ok(rooms > 100 && marked / rooms > 0.95, `Räume mit ihrem Kennzeichen: ${marked} von ${rooms}`);
+  });
+
+  test('die Räume bleiben eingerichtet: etwa ein Drittel der Felder trägt ein Möbelstück', () => {
+    let things = 0;
+    let cells = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const p = generate(seed * 17, 8, 2);
+      things += p.things.reduce((sum, t) => sum + t.cells.length, 0);
+      cells += p.room.filter((id) => id >= 0).length;
+    }
+    assert.ok(things / cells > 0.25 && things / cells < 0.42, String(things / cells));
+  });
+});
+
 describe('Flurfunk: „Leicht“ geht Schritt für Schritt auf', () => {
   test('immer hat eine Person nur noch genau ein mögliches Feld – ohne Zeilen-Schlüsse und ohne Ausprobieren', () => {
     for (const n of [6, 7]) {

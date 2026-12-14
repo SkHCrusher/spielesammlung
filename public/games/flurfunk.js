@@ -97,10 +97,11 @@
   /** Trennstellen in Raumnamen: Wo ein Raum schmal ist, bricht der Name dort um, statt in den Nachbarraum zu ragen. */
   const BREAKS = /(Groß|raum(?=b)|Tee|Bespre|Emp|Kopier|Chef|Kan|Werk|Park|Innen|Ter|Raucher|Ar(?=chiv))/g;
 
-  /** Was auf dem Tisch liegt – daran erkennt man ihn: Laptop oder Papier mit Tasse. */
+  /** Was auf dem Tisch liegt – daran erkennt man ihn: Laptop oder Papier mit Tasse, draußen zwei Tassen. */
   const DESK = [
     '<rect x="11" y="9" width="18" height="12" rx="1.5" fill="#2f3646" stroke="#1d2230" stroke-width="1"/><rect x="13" y="11" width="14" height="8" fill="#9fd3ff"/><path d="M9 23h22l2 8H7z" fill="#c9cfdb" stroke="#1d2230" stroke-width="1"/><path d="M11 26h18M10.5 28.5h19" stroke="#8791a6" stroke-width="1"/>',
     '<rect x="9" y="12" width="14" height="18" fill="#fff" stroke="#8a7a5c" stroke-width="1" transform="rotate(-10 16 21)"/><path d="M12 18h8M12 21h8M12 24h5" stroke="#9aa3b5" stroke-width="1" transform="rotate(-10 16 21)"/><circle cx="28" cy="13" r="4.5" fill="#fff" stroke="#4d5670" stroke-width="1.4"/><circle cx="28" cy="13" r="2.4" fill="#6b4226"/>',
+    '<circle cx="14" cy="15" r="5" fill="#fff" stroke="#4d5670" stroke-width="1.4"/><circle cx="14" cy="15" r="2.7" fill="#6b4226"/><circle cx="26" cy="26" r="5" fill="#fff" stroke="#4d5670" stroke-width="1.4"/><circle cx="26" cy="26" r="2.7" fill="#6b4226"/>',
   ];
 
   /**
@@ -185,7 +186,7 @@
         if (thing?.type === 'table') {
           // Tische, die im selben Raum aneinanderstoßen, werden zu einer Platte
           const joined = (dr, dc) => col + dc >= 0 && col + dc < n && roomAt(r + dr, col + dc) === id && thingAt.get((r + dr) * n + col + dc)?.type === 'table';
-          art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
+          art = table([joined(-1, 0), joined(0, 1), joined(1, 0), joined(0, -1)], c.rooms[id].outside ? 2 : (r + col) % 2, [joined(-1, -1), joined(-1, 1), joined(1, 1), joined(1, -1)]);
         } else if (thing?.type === 'car') art = `<svg class="ff-wide" viewBox="${thing.part * 40} 0 40 40" preserveAspectRatio="none" aria-hidden="true">${CAR}</svg>`;
         else if (thing) art = `<svg class="ff-thing" viewBox="0 0 40 40" aria-hidden="true">${ICONS[thing.type]}</svg>`;
         const label = labels.get(id) === cell ? `<span class="ff-room" aria-hidden="true" style="max-width:calc(${widest.get(id)} * 100% - 5px)">${esc(c.rooms[id].name).replace(BREAKS, '$1\u00AD')}</span>` : '';

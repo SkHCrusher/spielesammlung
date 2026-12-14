@@ -13,7 +13,7 @@
  * 3: Fenster nur dort, wo nichts davorsteht (kein Regal, keine Pflanze …).
  * 4: „im Raum, aber nicht neben …“ nur mit Möbeln, die es in diesem Raum auch gibt.
  */
-export const VERSION = 4;
+export const VERSION = 5;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -271,7 +271,100 @@ function layout(rnd: Rnd, n: number, v: number): Layout | null {
   // Möbel
   const thingAt = new Array<ThingType | null>(n * n).fill(null);
   const things: Layout['things'] = [];
+  // Nachbarfelder im selben Raum; `wall`: das Feld liegt an einer Wand (oder am Rand) seines Raums
+  const around = (cell: number, id: number) => STEPS.flatMap(([dr, dc]) => {
+    const r = Math.floor(cell / n) + dr;
+    const c = (cell % n) + dc;
+    return r >= 0 && c >= 0 && r < n && c < n && room[at(r, c)] === id ? [at(r, c)] : [];
+  });
+  const wall = (cell: number, id: number) => around(cell, id).length < 4;
+  const open = (cell: number) => !thingAt[cell] || THINGS[thingAt[cell]!].sit;
+  /**
+   * Ist der Raum so eingerichtet benutzbar? Alle begehbaren Felder hängen zusammen (keine abgeschnittene Nische), an
+   * alles kommt man heran: Jedes Möbelstück hat ein freies Feld neben sich, ein Tisch an fast jedem seiner Felder
+   * (bei einem Ecktisch darf das Eckstück an der Wand liegen).
+   */
+  const usable = (id: number, cells: number[]): boolean => {
+    const walk = cells.filter(open);
+    if (walk.length === 0) return false;
+    const seen = new Set([walk[0]]);
+    const todo = [walk[0]];
+    while (todo.length) for (const o of around(todo.pop()!, id)) if (open(o) && !seen.has(o)) { seen.add(o); todo.push(o); }
+    if (seen.size !== walk.length) return false;
+    const reach = (cell: number) => around(cell, id).some(open);
+    const grouped = new Set<number>();
+    for (const cell of cells) {
+      const type = thingAt[cell];
+      if (!type || THINGS[type].sit) continue;
+      if (type === 'car') continue; // Autos unten: je Auto
+      if (type !== 'table') { if (!reach(cell)) return false; continue; }
+      if (grouped.has(cell)) continue;
+      const group = [cell];
+      grouped.add(cell);
+      for (let k = 0; k < group.length; k++) for (const o of around(group[k], id)) if (thingAt[o] === 'table' && !grouped.has(o)) { grouped.add(o); group.push(o); }
+      if (group.filter((c) => !reach(c)).length > Math.floor(group.length / 3)) return false;
+    }
+    return things.every((thing) => thing.type !== 'car' || room[thing.cells[0]] !== id || thing.cells.some(reach));
+  };
   kinds.forEach((kind, id) => {
+    if (v < 5) return;
+    const cells = room.flatMap((value, i) => (value === id ? [i] : []));
+    const want = Math.round(cells.length * (0.26 + rnd() * 0.14));
+    // Erst die Tische, zuletzt die Stühle – die stellen sich an einen Tisch
+    const order: ThingType[] = ['table', 'car', 'shelf', 'printer', 'coffee', 'sofa', 'bench', 'plant', 'chair'];
+    const wanted = Array.from({ length: want * 2 }, () => weighted(rnd, kind.palette));
+    // Was den Raum ausmacht, steht auf jeden Fall drin: der Drucker im Kopierraum, das Auto auf dem Parkplatz, Tische im Büro
+    const mark = kind.palette === OFFICE ? 'table' : kind.palette[0][0];
+    if (want > 0 && !wanted.slice(0, want).includes(mark)) wanted[0] = mark;
+    const types = [...wanted.slice(0, want).sort((a, b) => order.indexOf(a) - order.indexOf(b)), ...wanted.slice(want).filter((type) => type !== 'table')];
+    let placed = 0;
+    for (const type of types) {
+      if (placed >= want) break;
+      const empty = cells.filter((cell) => !thingAt[cell]);
+      const atWall = empty.filter((cell) => wall(cell, id));
+      const atTable = empty.filter((cell) => around(cell, id).some((o) => thingAt[o] === 'table'));
+      // Stühle an den Tisch; Regal, Drucker, Kaffeemaschine, Sofa, Bank und drinnen die Pflanze an die Wand
+      const spots = type === 'table' || type === 'car' || (type === 'plant' && outside.has(id)) ? empty
+        : type === 'chair' && atTable.length > 0 ? atTable : atWall;
+      for (const cell of shuffle(rnd, [...spots]).slice(0, 4)) {
+        const own = [cell];
+        const longer = type === 'car' ? 1 : type === 'table' ? int(rnd, 0, 3) : 0;
+        const [dr, dc] = type === 'car' || rnd() < 0.5 ? [0, 1] : [1, 0];
+        for (let k = 1; k <= longer; k++) {
+          const r = Math.floor(cell / n) + dr * k;
+          const c = (cell % n) + dc * k;
+          if (r >= n || c >= n || room[at(r, c)] !== id || thingAt[at(r, c)]) break;
+          own.push(at(r, c));
+        }
+        if (type === 'car' && own.length < 2) continue;
+        for (const c of own) thingAt[c] = type;
+        things.push({ type, cells: own });
+        if (usable(id, cells)) { placed += own.length; break; }
+        things.pop();
+        for (const c of own) thingAt[c] = null;
+      }
+    }
+    // An jeden Tisch gehört eine Sitzgelegenheit, wenn es in diesem Raum welche gibt
+    const seat = (['chair', 'bench'] as const).find((type) => kind.palette.some(([t]) => t === type));
+    const done = new Set<number>();
+    for (const start of seat ? cells : []) {
+      if (thingAt[start] !== 'table' || done.has(start)) continue;
+      const group = [start];
+      done.add(start);
+      for (let k = 0; k < group.length; k++) for (const o of around(group[k], id)) if (thingAt[o] === 'table' && !done.has(o)) { done.add(o); group.push(o); }
+      const beside = [...new Set(group.flatMap((cell) => around(cell, id)))].filter((cell) => thingAt[cell] !== 'table');
+      if (beside.some((cell) => thingAt[cell] && THINGS[thingAt[cell]!].sit)) continue;
+      for (const cell of shuffle(rnd, beside.filter((c) => !thingAt[c]))) {
+        thingAt[cell] = seat!;
+        things.push({ type: seat!, cells: [cell] });
+        if (usable(id, cells)) break;
+        things.pop();
+        thingAt[cell] = null;
+      }
+    }
+  });
+  kinds.forEach((kind, id) => {
+    if (v >= 5) return;
     const cells = room.flatMap((v, i) => (v === id ? [i] : []));
     const want = Math.round(cells.length * (0.26 + rnd() * 0.14));
     let placed = 0;
