@@ -396,6 +396,23 @@ describe('Flickenland: fester Stapel', () => {
     assert.equal(place(game, found[0], found[1], found[2]), null);
   };
 
+  test('die Ansicht nennt, welche Sorten noch im Stapel liegen und wie oft – ohne Reihenfolge', () => {
+    const game = real(['Anna', 'Ben'], 24);
+    for (let turn = 0; turn < 12; turn++) {
+      const v = view(game);
+      assert.equal(v.stack.kinds.reduce((sum, [, n]) => sum + n, 0), v.stack.total);
+      assert.ok(v.stack.kinds.every(([code, n]) => /^[012]{5}[TKS-]$/.test(code) && n >= 1), JSON.stringify(v.stack.kinds));
+      assert.equal(new Set(v.stack.kinds.map(([code]) => kind(code.slice(0, 4) + code[5].replace('-', '')))).size, v.stack.kinds.length, 'keine Sorte doppelt');
+      // In der Reihenfolge des Satzes – daraus lässt sich nicht ablesen, was als Nächstes kommt
+      const order = DECK.map(([code]) => kind(code));
+      const seen = v.stack.kinds.map(([code]) => order.indexOf(kind(code.slice(0, 4) + code[5].replace('-', ''))));
+      assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
+      assert.equal(v.stack.kinds.filter(([code]) => code[5] === 'K').reduce((sum, [, n]) => sum + n, 0), v.stack.ruin);
+      if (v.phase !== 'playing') break;
+      anyMove(game);
+    }
+  });
+
   test('der Satz hat 72 Plättchen, jedes ist gültig', () => {
     assert.equal(deckCodes().length, 72);
     // viele Pfade und kleine Stadtstücke, große Stadtstücke (drei und mehr Stadtkanten) sind selten

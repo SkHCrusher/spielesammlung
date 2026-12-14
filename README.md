@@ -158,6 +158,8 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   gemischt – eines für den Start und je Person 8, 12, 16, 20 oder 24 (Vorgabe 16); reicht ein Satz nicht,
   kommt ein weiterer dazu. Die Anzeige nennt, wie viele Plättchen noch kommen und wie viele davon
   Stadt, Pfad oder Ruine zeigen. Ist der Stapel leer, wird die Hand kleiner.
+  Ein Tipp auf „Stapel“ klappt die Liste der Sorten mit ihrer Anzahl auf (`stack.kinds`, in der Reihenfolge des
+  Satzes, nicht des Stapels); im Klappmodus steht diese Liste dauerhaft in der oberen Hälfte.
 - Passt kein Handplättchen, geht die Hand zurück in den Stapel und wird neu gezogen.
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.

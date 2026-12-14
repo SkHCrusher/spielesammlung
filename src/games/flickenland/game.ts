@@ -40,6 +40,8 @@ export const DECK: readonly (readonly [code: string, count: number])[] = [
   // Große Stadtstücke – eher selten
   ['1110', 3], ['1110T', 1], ['1112', 1], ['1112T', 1], ['1111T', 1],
 ];
+/** Die Sorte eines Plättchens, gleich wie es gedreht ist: kleinste Drehung der Kanten plus Zusatz. */
+export const sortOf = (tile: Tile): string => [0, 1, 2, 3].map((n) => [...tile.edges.slice(n), ...tile.edges.slice(0, n)].join('')).sort()[0] + tile.extra;
 /** Alle Plättchen des Satzes einzeln. */
 export const deckCodes = (): string[] => DECK.flatMap(([code, count]) => Array<string>(count).fill(code));
 
@@ -307,7 +309,7 @@ export interface FlickenlandView {
   /** Figuren, die jede Person von Haus aus hat (ohne Zuwanderung). */
   figureBase: number;
   /** Plättchen, die noch im Stapel liegen – und wie viele davon Stadt, Pfad bzw. Ruine zeigen. */
-  stack: { total: number; town: number; path: number; ruin: number };
+  stack: { total: number; town: number; path: number; ruin: number; /** Sorten im Stapel (sechs Zeichen wie auf dem Brett, ungedreht) und wie oft – in der Reihenfolge des Satzes. */ kinds: [string, number][] };
   /** Plättchen, die jede Person noch legt. */
   turnsLeft: Record<string, number>;
   /** Für die Person am Zug: je Handplättchen und Drehung die erlaubten Felder mit den Stellen für eine Figur. */
@@ -686,6 +688,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
         town: this.stack.filter((t) => t.edges.includes(1)).length,
         path: this.stack.filter((t) => t.edges.includes(2)).length,
         ruin: this.stack.filter((t) => t.extra === 'K').length,
+        kinds: DECK.map(([code]) => [codeOf(tileOf(code)), this.stack.filter((t) => sortOf(t) === sortOf(tileOf(code))).length] as [string, number]).filter(([, n]) => n > 0),
       },
       turnsLeft: record(this.turnsLeft, this.settings.plaettchen),
       options: seat ? this.optionsOf(seat) : null,

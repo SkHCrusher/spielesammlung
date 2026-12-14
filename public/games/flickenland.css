@@ -31,6 +31,18 @@
 .fl-stack { padding-left: 10px; }
 .fl-stack-icon { width: 13px; height: 13px; border-radius: 3px; background: #dcb878; box-shadow: 0 0 0 1px #2a1c12, 3px -3px 0 -1px #b98f52, 3px -3px 0 0 #2a1c12; margin: 3px 4px 0 0; }
 .fl-stack span { font-weight: 700; }
+button.fl-stack { appearance: none; border: 0; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.fl-stack[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--theme-accent); }
+button.fl-stack:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+/* Was noch im Stapel liegt: jede Sorte einmal mit ihrer Anzahl */
+.fl-rest { margin: 0 auto; width: 100%; max-width: 560px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.fl-rest[hidden] { display: none; }
+.fl-rest-title { margin: 0 0 8px; text-align: center; font-size: .9rem; color: var(--muted); }
+.fl-rest-title b { color: var(--theme-accent); }
+.fl-rest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fl-rest-item { display: grid; justify-items: center; gap: 2px; width: var(--fl-rest, 46px); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.fl-rest-item .fl-tile { position: relative; inset: auto; width: 100%; aspect-ratio: 1; border-radius: 7px; }
+.fl-rest-item b { line-height: 1.2; }
 .fl-figs .fl-pawn { width: 10px; height: 13px; }
 
 /* Figur als Symbol: frei = voll in Platzfarbe, gesetzt = nur blasser Umriss */
@@ -256,14 +268,15 @@
 .fl-influx { font-style: normal; color: var(--theme-accent); }
 .fl-hint { margin: 0; min-height: 2.6em; display: grid; place-items: center; text-align: center; text-wrap: balance; line-height: 1.3; }
 
-/* Klappmodus: oben Namen, Ansage und die ganze Landschaft zum Ansehen – unten die Landschaft zum Legen, daneben die Plättchen */
+/* Klappmodus: oben Namen, Ansage und was noch im Stapel liegt – unten die Landschaft zum Legen, daneben die Plättchen */
 .fl-over { display: none; }
 html.fold .fl-layout .fl-over {
-  display: block; position: relative; flex: 1 1 0; min-height: 0; margin: 0; max-width: none; overflow: hidden; pointer-events: none;
+  position: relative; flex: 1 1 0; min-height: 0; margin: 0; max-width: none; overflow: hidden; pointer-events: none;
   border-radius: 20px; background: radial-gradient(ellipse at 50% 35%, var(--theme-1), var(--theme-2) 95%);
   box-shadow: inset 0 0 0 5px var(--theme-rim);
 }
-html.fold .fl-layout .fl-copy { position: absolute; left: 50%; top: 50%; margin: 0; }
+html.fold .fl-layout .fl-over { display: flex; flex-direction: column; justify-content: center; padding: 12px; box-sizing: border-box; }
+html.fold .fl-layout .fl-over .fl-rest-title { color: rgba(255, 255, 255, .8); }
 html.fold .fl-layout .fold-a > .fl-players { margin-top: 0; }
 html.fold .fl-layout .fold-b { flex-direction: row; align-items: stretch; gap: 12px; }
 html.fold .fl-layout .fold-b > * { zoom: 1; margin: 0; }

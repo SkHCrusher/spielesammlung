@@ -236,7 +236,7 @@ describe('Klappmodus', () => {
     await wuerfel.click('#confirm-ok');
     await wuerfel.locator('#sheet td.val.zero').first().waitFor();
 
-    // Rostland: unten Landschaft und Plättchen, oben die Übersicht nur zum Ansehen
+    // Rostland: unten Landschaft und Plättchen, oben der Rest des Stapels
     const rost = await phone(DUO);
     await rost.addInitScript(() => localStorage.setItem('fold', 'on'));
     await createRoom(rost, 'Anna', 'solo', 'flickenland');
@@ -246,8 +246,15 @@ describe('Klappmodus', () => {
     await below(rost, '#fl-hand .fl-pick');
     const over = (await rost.locator('#fl-over').boundingBox())!;
     assert.ok(over.y + over.height <= 500 && over.height > 150, JSON.stringify(over));
-    assert.ok(await rost.locator('#fl-over .fl-cell.full').count() >= 1, 'die Übersicht zeigt die Landschaft');
-    assert.equal(await rost.locator('#fl-over .fl-cell.ok').count(), 0);
+    // Oben steht dauerhaft, was noch im Stapel liegt – die Landschaft gibt es nur einmal, unten
+    assert.equal(await rost.locator('#fl-over .fl-cell').count(), 0);
+    const rest = await rost.$$eval('#fl-over .fl-rest-item', (els) => els.map((el) => {
+      const [box, area] = [el.getBoundingClientRect(), document.querySelector('#fl-over')!.getBoundingClientRect()];
+      return { n: Number(el.querySelector('b')!.textContent!.slice(1)), inside: box.top >= area.top && box.bottom <= area.bottom && box.left >= area.left && box.right <= area.right, tile: el.querySelectorAll('.fl-tile svg, .fl-tile').length > 0 };
+    }));
+    assert.ok(rest.length >= 3 && rest.every((item) => item.inside && item.tile && item.n >= 1), JSON.stringify(rest));
+    assert.equal(rest.reduce((sum, item) => sum + item.n, 0), Number(await rost.locator('#fl-stack b').textContent()));
+    assert.equal(await rost.locator('#fl-rest').isVisible(), false, 'im Klappmodus klappt unter den Namen nichts auf');
     await rost.locator('#fl-board .fl-cell.ok').first().click();
     await rost.locator('#fl-board .fl-cell.target').waitFor();
 

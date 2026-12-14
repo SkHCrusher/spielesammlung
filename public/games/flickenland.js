@@ -24,7 +24,7 @@
       <li><b>Am Schluss</b> zählt auch Unfertiges: Pfade 1 Punkt je Plättchen, offene Städte nur 1 Punkt je Plättchen und Uhrturm,
         Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland 1 Punkt je zwei Plättchen.</li>
       <li><b>Stapel:</b> Gespielt wird mit einem festen Satz von 72 Plättchen. Für die Partie wird daraus ein Stapel gemischt – ein Plättchen
-        für den Start und für jede Person so viele, wie sie legt. Oben siehst du, wie viele noch kommen und wie viele davon Stadt, Pfad oder Ruine zeigen.
+        für den Start und für jede Person so viele, wie sie legt. Oben siehst du, wie viele noch kommen und wie viele davon Stadt, Pfad oder Ruine zeigen. Tippe auf „Stapel“, um jede Sorte mit ihrer Anzahl zu sehen.
         Ist der Stapel leer, wird deine Hand kleiner.</li>
       <li><b>Nichts passt?</b> Dann geht deine Hand zurück in den Stapel, er wird gemischt und du ziehst neu.</li>
       <li><b>Ende:</b> Wenn alle ihre Plättchen gelegt haben.</li>
@@ -34,9 +34,10 @@
     <div class="fl-layout">
       <div class="fold-a">
         <div class="fl-players" id="fl-players"></div>
+        <div class="fl-rest" id="fl-rest" hidden></div>
         <p class="fl-status" id="fl-status" role="status"></p>
-        <!-- Klappmodus: oben die ganze Landschaft nur zum Ansehen, unten wird gelegt -->
-        <div class="fl-over" id="fl-over" aria-hidden="true" inert></div>
+        <!-- Klappmodus: oben, was noch im Stapel liegt – unten wird gelegt -->
+        <div class="fl-over" id="fl-over"></div>
       </div>
       <div class="fold-b">
         <div class="fl-frame">
@@ -57,6 +58,8 @@
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
+  /** Liste der Sorten im Stapel aufgeklappt (Tipp auf „Stapel“). */
+  let restOpen = false;
   let revealKey = null;
   let app;
   let game;
@@ -374,25 +377,39 @@
     return { free, placed, extra, icons: out, label: `${free} ${free === 1 ? 'Figur' : 'Figuren'} frei, ${placed} gesetzt${extra ? `, ${extra} zugewandert` : ''}` };
   }
 
-  /** Der Stapel: wie viele Plättchen noch kommen – und wie viele davon Stadt, Pfad oder Ruine zeigen. */
+  /** Der Stapel: wie viele Plättchen noch kommen – und wie viele davon Stadt, Pfad oder Ruine zeigen. Ein Tipp zeigt die Sorten. */
   function stackChip() {
     const { total, town, path, ruin } = game.stack;
     const parts = total ? `Stadt ${town} · Pfad ${path} · Ruine ${ruin}` : 'leer';
-    return `<div class="fl-player fl-stack" id="fl-stack" role="img" aria-label="Stapel: ${total === 1 ? 'noch 1 Plättchen' : `noch ${total} Plättchen`}${total ? ` – ${town} mit Stadt, ${path} mit Pfad, ${ruin} mit Ruine` : ''}">
-      <i class="fl-stack-icon" aria-hidden="true"></i><span>Stapel</span> <b>${total}</b><small>${parts}</small></div>`;
+    return `<button type="button" class="fl-player fl-stack" id="fl-stack" aria-expanded="${restOpen}" aria-controls="fl-rest" aria-label="Stapel: ${total === 1 ? 'noch 1 Plättchen' : `noch ${total} Plättchen`}${total ? ` – ${town} mit Stadt, ${path} mit Pfad, ${ruin} mit Ruine` : ''}">
+      <i class="fl-stack-icon" aria-hidden="true"></i><span>Stapel</span> <b>${total}</b><small>${parts}</small></button>`;
   }
 
-  /** Klappmodus: Die obere Hälfte zeigt die ganze Landschaft verkleinert – nur zum Ansehen, getippt wird unten. */
-  function mirror(map) {
+  /** Was noch im Stapel liegt: jede Sorte einmal, mit ihrer Anzahl. */
+  function restList() {
+    const { total, kinds } = game.stack;
+    if (!total) return '<p class="fl-rest-title">Der Stapel ist leer.</p>';
+    return `<p class="fl-rest-title">Noch im Stapel: <b>${total}</b></p><ul class="fl-rest-list">${kinds.map(([code, n]) => `<li class="fl-rest-item" data-kind="${code}">${tile(code)}<b>×${n}</b></li>`).join('')}</ul>`;
+  }
+
+  /** Aufgeklappt unter den Namen (Tipp auf „Stapel“); im Klappmodus steht die Liste dauerhaft in der oberen Hälfte. */
+  function rest() {
+    const fold = document.documentElement.classList.contains('fold');
+    const panel = $('fl-rest');
+    panel.hidden = fold || !restOpen;
+    panel.innerHTML = panel.hidden ? '' : restList();
     const over = $('fl-over');
-    if (!document.documentElement.classList.contains('fold')) return void over.replaceChildren();
-    const copy = map.cloneNode(true);
-    copy.removeAttribute('id');
-    copy.classList.add('fl-copy');
-    for (const el of copy.querySelectorAll('.fl-cell.ok:not(.target)')) el.remove();
-    over.replaceChildren(copy);
-    const scale = Math.min((over.clientWidth - 20) / copy.offsetWidth, (over.clientHeight - 20) / copy.offsetHeight, 2.2);
-    copy.style.transform = `translate(-50%, -50%) scale(${Math.max(0.05, scale)})`;
+    if (!fold) return void over.replaceChildren();
+    over.innerHTML = restList();
+    // So groß wie möglich: die größte Plättchengröße, bei der alle Sorten in die Fläche passen
+    const count = game.stack.kinds.length;
+    const [w, h] = [over.clientWidth - 24, over.clientHeight - 24 - (over.querySelector('.fl-rest-title')?.offsetHeight ?? 0)];
+    let size = 30;
+    for (let s = 84; s >= 30; s -= 2) {
+      const perRow = Math.max(1, Math.floor((w + 8) / (s + 8)));
+      if (Math.ceil(count / perRow) * (s + 26) <= h) { size = s; break; }
+    }
+    over.style.setProperty('--fl-rest', `${size}px`);
   }
 
   function draw() {
@@ -478,7 +495,7 @@
       const label = cell !== target ? 'Hier anlegen' : canTurn ? 'Plättchen liegt hier – antippen dreht es' : 'Plättchen liegt hier';
       return `<button type="button" class="fl-cell ok ${cell === target ? 'target' : ''}" data-cell="${cell}" style="${where(x, y)}" aria-label="${label}">${ghost}</button>`;
     }).join('');
-    mirror(map);
+    rest();
     // Nach einem Zug das neue Plättchen in den Blick holen (nicht bei jedem Drehen – wer scrollt, behält seinen Ausschnitt)
     const key = `${turnKey}:${overview}`;
     if (key !== revealKey) {
@@ -712,6 +729,10 @@
   function bind(root) {
     root.addEventListener('click', (event) => {
       if (!game) return;
+      if (event.target.closest('#fl-stack')) {
+        restOpen = !restOpen;
+        return draw();
+      }
       oneWay = null;
       if (sending) return;
       if (choosing) {
