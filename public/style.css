@@ -564,6 +564,8 @@ body.syncing[data-view="lobby"] .sync-veil {
 .finish .dialog-actions { justify-content: center; }
 .finish-back { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 12; box-shadow: 0 12px 30px -10px #000; }
 .finish-back[hidden], body:not([data-view="play"]) .finish-back { display: none; }
+/* Platz unter dem Spiel, damit der schwebende Knopf nichts verdeckt – man kann alles darüber schieben */
+html:not(.fold) body[data-view="play"]:has(.finish-back:not([hidden])) #play { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 .finish-leave { display: flex; width: 100%; margin-top: 10px; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) {

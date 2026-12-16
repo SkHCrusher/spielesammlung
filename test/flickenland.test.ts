@@ -134,6 +134,11 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 6, kind: 1 }, { seatId: b, points: 6, kind: 1 }]);
     assert.deepEqual(view(game).scores, { [a]: 6, [b]: 6 });
     assert.deepEqual(view(game).figuresLeft, { [a]: 4, [b]: 4 });
+    // Einzelwertung zum Nachsehen: erst am Ende, mit Gebiet und Figuren je Person
+    assert.deepEqual(view(game).details, []);
+    (game as unknown as { finish(): void }).finish();
+    const [detail] = view(game).details;
+    assert.deepEqual({ ...detail, cells: [...detail.cells].sort() }, { kind: 1, points: 6, winners: [a, b], counts: { [a]: 1, [b]: 1 }, cells: ['0,-1', '1,-1', '1,0'], final: false });
   });
 
   test('Mehrheit: Stehen in einer Stadt zwei Figuren von Anna und eine von Ben, bekommt nur Anna die Punkte', () => {
@@ -157,6 +162,10 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 10, kind: 1 }]);
     assert.deepEqual(view(game).scores, { [a]: 10, [b]: 0 });
     assert.deepEqual(view(game).figuresLeft, { [a]: 4, [b]: 4 }, 'alle Figuren kommen zurück');
+    // Die Einzelwertung am Ende zeigt, wer wie viele Figuren darin hatte
+    (game as unknown as { finish(): void }).finish();
+    const [detail] = view(game).details;
+    assert.deepEqual([detail.winners, detail.counts, detail.cells.length, detail.final], [[a], { [a]: 2, [b]: 1 }, 5, false]);
   });
 
   test('getrennte Stadtteile: Liegen beide Teile eines Plättchens in derselben Stadt, zählt jeder Teil', () => {

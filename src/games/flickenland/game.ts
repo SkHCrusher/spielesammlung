@@ -288,6 +288,21 @@ export interface Gain {
   kind: number;
 }
 
+/** Ein gewertetes Gebiet zum Nachsehen am Ende: was es gab, wer es bekam und wo es liegt. */
+export interface Detail {
+  /** 0 Wiese, 1 Burg, 2 Weg, 3 Kloster */
+  kind: number;
+  points: number;
+  /** Wer die Punkte bekommen hat (bei Gleichstand mehrere). */
+  winners: string[];
+  /** Figuren je Platz in diesem Gebiet – auch von denen, die leer ausgingen. */
+  counts: Record<string, number>;
+  /** Felder des Gebiets („x,y“). */
+  cells: string[];
+  /** Offen geblieben und erst in der Schlusswertung gezählt? */
+  final: boolean;
+}
+
 export interface LastMove {
   seq: number;
   seatId: string;
@@ -326,6 +341,8 @@ export interface FlickenlandView {
   finale: Gain[];
   /** Je Posten der Schlusswertung die Figuren, die dafür standen (wie `figures`) – sie stehen nicht mehr in `figures`. */
   finaleFigures: FigureView[][];
+  /** Alle Wertungen der Partie der Reihe nach – erst am Ende gefüllt, zum Nachsehen. */
+  details: Detail[];
   /** Das Feld des Plättchens, das jede Person zuletzt gelegt hat („x,y“) – null, solange sie noch keins gelegt hat. */
   lastCells: Record<string, string | null>;
   /** Woher die Punkte kommen – je Platz: Ödland, Stadt, Pfad, Ruine (Reihenfolge wie `Gain.kind`). */
@@ -342,6 +359,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   private lastMove: LastMove | null = null;
   private finale: Gain[] = [];
   private finaleFigures: FigureView[][] = [];
+  private details: Detail[] = [];
+  private closing = false;
   private lastCells = new Map<string, string>();
   /** Punkte je Platz nach Art: Ödland, Stadt, Pfad, Ruine. */
   private tally = new Map<string, number[]>();
@@ -423,6 +442,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.seq = 0;
     this.finale = [];
     this.finaleFigures = [];
+    this.details = [];
+    this.closing = false;
     this.hands = new Map(this.seats.map((s) => [s.id, this.drawHand(HAND)]));
     this.scores = new Map(this.seats.map((s) => [s.id, 0]));
     this.tally = new Map(this.seats.map((s) => [s.id, [0, 0, 0, 0]]));
@@ -442,6 +463,8 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     this.lastCells.clear();
     this.finale = [];
     this.finaleFigures = [];
+    this.details = [];
+    this.closing = false;
   }
 
   protected override onEnd(): ActionResult {
@@ -536,6 +559,10 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     }
     const most = Math.max(...count.values());
     const points = worth(r);
+    this.details.push({
+      kind: r.terrain, points, winners: [...count].filter(([, n]) => n === most).map(([seatId]) => seatId),
+      counts: Object.fromEntries(count), cells: [...r.cells], final: this.closing,
+    });
     for (const [seatId, n] of count) {
       if (n !== most) continue;
       this.credit(seatId, points, r.terrain);
@@ -555,6 +582,10 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const points = 1 + around(this.board, cell);
     this.figures.delete(cell);
     this.credit(figure.seatId, points, CLOISTER);
+    const [x, y] = xy(cell);
+    const cells = [cell];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && this.board.has(at(x + dx, y + dy))) cells.push(at(x + dx, y + dy));
+    this.details.push({ kind: CLOISTER, points, winners: [figure.seatId], counts: { [figure.seatId]: 1 }, cells, final: this.closing });
     into.push({ seatId: figure.seatId, points, kind: CLOISTER });
   }
 
@@ -579,6 +610,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
   /** Schlusswertung: alles, worauf noch Figuren stehen. */
   private finish(): void {
     if (this.phase === 'finished') return;
+    this.closing = true;
     this.finale = [];
     this.finaleFigures = [];
     for (const cell of [...this.figures.keys()]) {
@@ -722,6 +754,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
       lastMove: this.lastMove,
       finale: this.finale,
       finaleFigures: this.finaleFigures,
+      details: this.phase === 'finished' ? this.details : [],
       lastCells: record<string | null>(this.lastCells, null),
       parts: Object.fromEntries(this.seats.map((s) => [s.id, [...(this.tally.get(s.id) ?? [0, 0, 0, 0])]])),
       ranking: this.phase === 'finished'

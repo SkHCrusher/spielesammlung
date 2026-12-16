@@ -58,6 +58,9 @@
   /** Kleinste Feldgröße (px) in der Nahansicht – darunter wird gescrollt. */
   const NEAR = 46;
   let overview = false;
+  // Einzelwertung am Ende: aufgeklappt? Und welcher Posten ist auf dem Brett markiert?
+  let detailOpen = false;
+  let detailPick = null;
   /** Liste der Sorten im Stapel aufgeklappt (Tipp auf „Stapel“). */
   let restOpen = false;
   let revealKey = null;
@@ -500,13 +503,20 @@
     map.style.setProperty('--cell', `${cellSize}px`);
     map.style.gridTemplateColumns = `repeat(${cols}, var(--cell))`;
     map.style.gridTemplateRows = `repeat(${rows}, var(--cell))`;
+    // Einzelwertung: Das angetippte Gebiet bleibt hell, der Rest tritt zurück
+    if (!over) {
+      detailOpen = false;
+      detailPick = null;
+    }
+    const picked = over && detailPick !== null && game.details[detailPick] ? new Set(game.details[detailPick].cells) : null;
+    map.classList.toggle('picking', !!picked);
     map.innerHTML = game.board.map(([x, y, code]) => {
       const cell = `${x},${y}`;
       const sum = cell === fresh ? move.gains.reduce((total, g) => total + g.points, 0) : 0;
       const plus = sum ? `<em class="fl-plus">+${sum}</em>` : '';
       const by = lastBy.get(cell);
       const mark = by ? `<i class="fl-last ${cell === move?.cell ? 'newest' : ''}" data-seat="${by}" style="--c:${app.seatColor(by)}" title="Zuletzt gelegt von ${esc(app.seatName(by))}"></i>` : '';
-      return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''} ${scoring.has(cell) ? 'scoring' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${mark}${plus}</div>`;
+      return `<div class="fl-cell full ${cell === fresh ? 'fresh' : ''} ${scoring.has(cell) ? 'scoring' : ''} ${picked?.has(cell) ? 'picked' : ''}" data-cell="${cell}" style="${where(x, y)}">${tile(code, '', figureAt.get(cell) ?? '')}${mark}${plus}</div>`;
     }).join('') + reach.map((cell) => {
       const [x, y] = cell.split(',').map(Number);
       const ghost = cell === target ? tile(chosen, `ghost ${spinClass}`, '', whirl) : '';
@@ -672,6 +682,56 @@
       row.querySelector('.fl-ttotal').textContent = parts.reduce((sum, points) => sum + points, 0);
       row.setAttribute('aria-label', `${seat.name}: ${parts.map((points, kind) => `${NAMES[kind]} ${points}`).join(', ')}`);
     }
+    details(done >= game.finale.length);
+  }
+
+  /**
+   * Einzelwertung zum Aufklappen: jede Wertung der Partie als Zeile. Antippen zeigt das Gebiet auf dem Brett,
+   * nochmal antippen hebt die Markierung auf.
+   */
+  function details(ready) {
+    const box = $('fl-hand');
+    let el = $('fl-detail');
+    const list = ready ? game.details ?? [] : [];
+    if (!list.length) {
+      el?.remove();
+      detailPick = null;
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'fl-detail';
+      el.id = 'fl-detail';
+      box.append(el);
+    }
+    const key = `${list.length}|${detailOpen}|${detailPick}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const names = (ids) => ids.map((id) => esc(app.seatName(id))).join(' & ');
+    const rows = !detailOpen ? '' : `<ol class="fl-dlist">${list.map((d, i) => {
+      const seats = Object.keys(d.counts);
+      const contest = seats.length > 1 ? `<small class="fl-dnote">Figuren: ${seats.map((id) => `${esc(app.seatName(id))} ${d.counts[id]}`).join(', ')}</small>` : '';
+      const size = d.kind === 3 ? '' : `${d.cells.length} Plättchen · `;
+      return `<li><button type="button" class="fl-ditem ${i === detailPick ? 'on' : ''}" data-detail="${i}" aria-pressed="${i === detailPick}" style="--c:${app.seatColor(d.winners[0])}">
+        <span class="fl-chip ${KINDS[d.kind]}">${NAMES[d.kind]}</span>
+        <span class="fl-dwho">${names(d.winners)} <b>+${d.points}</b></span>
+        <small class="fl-dwhen">${size}${d.final ? 'Schlusswertung' : 'fertig gebaut'}</small>${contest}
+      </button></li>`;
+    }).join('')}</ol>`;
+    el.innerHTML = `<button type="button" class="fl-dtoggle" id="fl-detail-toggle" aria-expanded="${detailOpen}">Einzelwertung <b>${list.length}</b><span aria-hidden="true">${detailOpen ? '▴' : '▾'}</span></button>
+      ${detailOpen ? '<p class="fl-dhint">Tippe eine Wertung an – das Gebiet leuchtet auf dem Brett.</p>' : ''}${rows}`;
+  }
+
+  /** Holt das markierte Gebiet in den Blick. */
+  function showPicked() {
+    const cells = [...document.querySelectorAll('#fl-map .fl-cell.picked')];
+    if (!cells.length) return;
+    const map = $('fl-map');
+    const board = $('fl-board');
+    const mid = (from, size) => (Math.min(...cells.map((c) => c[from])) + Math.max(...cells.map((c) => c[from] + c[size]))) / 2;
+    board.scrollLeft = map.offsetLeft + mid('offsetLeft', 'offsetWidth') - board.clientWidth / 2;
+    board.scrollTop = map.offsetTop + mid('offsetTop', 'offsetHeight') - board.clientHeight / 2;
+    board.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   /** Erste Drehung ab `from`, in der Handplättchen `index` irgendwo passt – oder null, wenn es nirgends passt. */
@@ -798,6 +858,19 @@
       if (event.target.closest('#fl-stack')) {
         restOpen = !restOpen;
         return draw();
+      }
+      if (event.target.closest('#fl-detail-toggle')) {
+        detailOpen = !detailOpen;
+        if (!detailOpen) detailPick = null;
+        draw();
+        return $('fl-detail-toggle')?.focus();
+      }
+      const item = event.target.closest('[data-detail]');
+      if (item) {
+        const index = Number(item.dataset.detail);
+        detailPick = detailPick === index ? null : index;
+        draw();
+        return showPicked();
       }
       oneWay = null;
       if (sending) return;
@@ -929,6 +1002,8 @@
       turnKey = null;
       revealKey = null;
       overview = false;
+      detailOpen = false;
+      detailPick = null;
       lastSeq = null;
       target = null;
       choosing = false;
