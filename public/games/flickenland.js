@@ -17,7 +17,7 @@
       <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
       <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
       <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.
-        Manche Plättchen zeigen <b>getrennte Städte</b> (zwei, drei oder vier an den Kanten, dazwischen Ödland): Sie gehören nicht zusammen – jede wird für sich fertig, und auf jede passt eine eigene Figur.</li>
+        Manche Plättchen zeigen <b>getrennte Städte</b> (zwei, drei oder vier an den Kanten, dazwischen Ödland): Sie gehören nicht zusammen – jede wird für sich fertig, und auf jede passt eine eigene Figur. Wachsen sie später doch in dieselbe Stadt, zählt <b>jeder Teil einzeln</b>.</li>
       <li><b>Ruine:</b> Ist sie rundum von acht Plättchen umgeben, bringt sie <b>9 Punkte</b>.</li>
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>

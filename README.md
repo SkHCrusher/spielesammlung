@@ -148,7 +148,7 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   nächste, die zurückkommt, zieht fort.
 - An einer Kreuzung (drei oder vier Pfade) endet jeder Pfad; Pfade und Städte teilen das Ödland in einzelne
   Flächen, die jede für sich besetzt werden.
-- Sofort gewertet: geschlossener Pfad 1 Punkt je Plättchen; geschlossene Stadt 2 je Plättchen und 2 je
+- Sofort gewertet: geschlossener Pfad 1 Punkt je Plättchen; geschlossene Stadt 2 je Plättchen (getrennte Stadtteile eines Plättchens zählen einzeln) und 2 je
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
   Ödland 1 je zwei Plättchen.
