@@ -143,6 +143,26 @@ describe('Würfelglück: Spielabläufe', () => {
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
+  test('Lobby: „leitet“ und „offline“ stehen als eigene Schildchen neben dem Gerät – der Gerätename bleibt grau', async () => {
+    const anna = await phone();
+    await createRoom(anna, 'Anna');
+    const ben = await phone(devices['Pixel 7']);
+    await joinRoom(ben, anna, 'Ben');
+    const seat = ben.locator('#seat-list .seat', { hasText: 'Anna' });
+    assert.equal(await seat.locator('.host-tag').textContent(), 'leitet');
+    assert.equal(await seat.locator('.off-tag').count(), 0);
+    // Anna verliert die Verbindung
+    await anna.goto('about:blank');
+    await seat.locator('.off-tag').waitFor();
+    assert.match(await seat.locator('.seat-device').textContent() ?? '', /^Handy von Anna leitet offline$/);
+    const color = (selector: string) => ben.locator(selector).first().evaluate((el) => getComputedStyle(el).color);
+    const own = await ben.locator('#seat-list .seat', { hasText: 'Ben' }).locator('.seat-device').evaluate((el) => getComputedStyle(el).color);
+    assert.equal(await seat.locator('.seat-device').evaluate((el) => getComputedStyle(el).color), own, 'der Gerätename wird nicht rot');
+    assert.notEqual(await color('#seat-list .off-tag'), await color('#seat-list .host-tag'));
+    if (process.env.SHOT) await ben.locator('#seat-list').screenshot({ path: process.env.SHOT });
+    assert.deepEqual(ben.errors, []);
+  });
+
   test('Spielleitung entfernt ein Handy aus dem Raum', async () => {
     const anna = await phone();
     await createRoom(anna, 'Anna');

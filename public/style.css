@@ -289,8 +289,10 @@ input::placeholder { color: #5f6878; }
 .seat-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .seat-text strong { font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat-device { color: var(--muted); font-size: .82rem; }
-.seat-device.offline { color: var(--danger); }
-.host-tag { color: var(--accent); font-weight: 700; }
+/* Gerät bleibt ruhig grau; „leitet“ und „offline“ sind kleine Schildchen, die sich nicht in die Quere kommen */
+.host-tag, .off-tag { display: inline-block; margin: 2px 2px 0 0; padding: 0 7px; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.5; white-space: nowrap; vertical-align: 1px; }
+.host-tag { color: var(--accent); background: rgba(246, 196, 83, .14); }
+.off-tag { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
 /* Zusatzknöpfe immer gleich breit nebeneinander; ist nur einer sichtbar, nimmt er die ganze Zeile. */
 .lobby-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 4px; }
 .lobby-actions .btn { min-width: 0; padding-inline: 10px; white-space: normal; text-wrap: balance; line-height: 1.25; }
