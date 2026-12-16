@@ -168,6 +168,8 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
   Ein Tipp auf „Stapel“ klappt die Liste der Sorten mit ihrer Anzahl auf (`stack.kinds`, in der Reihenfolge des
   Satzes, nicht des Stapels); im Klappmodus steht diese Liste dauerhaft in der oberen Hälfte.
 - Passt kein Handplättchen, geht die Hand zurück in den Stapel und wird neu gezogen.
+- Am Ende lässt sich unter den Punktestreifen eine **Einzelwertung** aufklappen: jede Wertung der Partie mit Punkten,
+  Größe und – bei mehreren Beteiligten – den Figuren je Person (`details`). Antippen markiert das Gebiet auf dem Brett.
 - Der Server liefert für die Person am Zug alle erlaubten Felder samt freien Figurenplätzen
   (`options`); der Client rechnet keine Regeln.
 

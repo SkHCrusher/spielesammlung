@@ -269,6 +269,28 @@ describe('Rostland im Browser', () => {
     assert.deepEqual(await page.$$eval('#fl-tally .fl-ticks span', (els) => els.map((el) => el.textContent)), ['0', '2', '4', '6', '8', '10']);
     // Ergebnis ansehen – und von dort wieder zurück zur Siegerehrung
     await page.click('#view-result');
+    // Einzelwertung: zugeklappt, bis man sie will; jede Wertung zeigt ihr Gebiet auf dem Brett
+    assert.equal(await page.getAttribute('#fl-detail-toggle', 'aria-expanded'), 'false');
+    assert.match(await page.textContent('#fl-detail-toggle') ?? '', /Einzelwertung\s*2/);
+    assert.equal(await page.locator('.fl-ditem').count(), 0);
+    await page.click('#fl-detail-toggle');
+    assert.equal(await page.getAttribute('#fl-detail-toggle', 'aria-expanded'), 'true');
+    const items = page.locator('.fl-ditem');
+    assert.equal(await items.count(), 2);
+    assert.match(await items.nth(0).textContent() ?? '', /Stadt\s+Anna \+4\s+2 Plättchen · fertig gebaut/);
+    assert.match(await items.nth(1).textContent() ?? '', /Ödland\s+Anna \+4\s+9 Plättchen · Schlusswertung/);
+    assert.equal(await page.locator('.fl-cell.picked').count(), 0);
+    await items.nth(0).click();
+    assert.equal(await page.locator('#fl-map.picking .fl-cell.picked').count(), 2);
+    assert.equal(await items.nth(0).getAttribute('aria-pressed'), 'true');
+    await items.nth(1).click();
+    assert.equal(await page.locator('.fl-cell.picked').count(), 9);
+    await items.nth(1).click();
+    assert.equal(await page.locator('.fl-cell.picked').count(), 0, 'nochmal antippen hebt die Markierung auf');
+    await items.nth(0).click();
+    await noHorizontalOverflow(page);
+    await page.click('#fl-detail-toggle');
+    assert.equal(await page.locator('.fl-ditem, .fl-cell.picked, #fl-map.picking').count(), 0, 'zugeklappt ist alles wieder wie vorher');
     await page.locator('#finish-back').click();
     await page.locator('#finish-dialog[open]').waitFor();
     assert.equal(await page.locator('#finish-back').isVisible(), false);
