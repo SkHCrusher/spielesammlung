@@ -6,6 +6,8 @@ Kleine Multiplayer-Spiele im Browser, live unter https://spiele.hallow-tech.de.
 - Node.js 22 + TypeScript, Express für die Seiten, Socket.IO für Echtzeit.
 - Der Server ist die einzige Quelle der Wahrheit: Räume, Spieler und Spielzustand leben serverseitig,
   Clients schicken nur Aktionen (so kann niemand schummeln).
+- Spieleregal: kleine Kacheln mit Filter nach Personenzahl, Art (`kind` im Verzeichnis `src/games/registry.ts`)
+  und „an einem Gerät“; der Filter bleibt für die Sitzung erhalten.
 - Ablauf: Spieleregal → Spielseite → Spielart wählen (gegen den Computer, zusammen an einem Gerät,
   online mit Freunden) → gemeinsame Einrichtung → Spieltisch.
   Spiele für genau eine Person (Flurfunk) fragen weder nach dem Namen noch nach der Einrichtung – sie beginnen sofort.
