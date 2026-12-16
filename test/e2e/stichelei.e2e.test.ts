@@ -142,10 +142,10 @@ describe('Stichelei im Browser', () => {
     assert.match(await blank.textContent('#lobby-settings') ?? '', /Komet als Trumpfkarte.*Geber wählt Trumpf.*Ohne Trumpf/s);
     await blank.locator('#lobby-settings button', { hasText: 'Ohne Trumpf' }).click();
     await blank.locator('#lobby-settings button.on', { hasText: 'Ohne Trumpf' }).waitFor();
-    (await game(blank)).stackDeck('a5', 'a9', 'b2', 'c3', 'n2', 'k1');
+    (await game(blank)).stackDeck('a5', 'a9', 'b2', 'c3', 'k1');
     await startGame(blank);
     assert.match(await blank.textContent('#st-info .st-trump') ?? '', /Ohne Trumpf/);
-    assert.deepEqual(await blank.$$eval('#st-info .st-trump .st-card', (els) => els.map((el) => el.getAttribute('aria-label'))), ['Nebel', 'Komet']);
+    assert.deepEqual(await blank.$$eval('#st-info .st-trump .st-card', (els) => els.map((el) => el.getAttribute('aria-label'))), ['Komet']);
     const overflow = await blank.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `${overflow}px seitlicher Überlauf`);
     assert.deepEqual(blank.errors, []);

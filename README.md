@@ -185,7 +185,7 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
 - **Sonderkarten** (in der Lobby abschaltbar, je vier): Der **Komet** sticht immer, auch über Trumpf; der **Nebel**
   sticht nie. Beide dürfen jederzeit gelegt werden. Von mehreren Kometen gewinnt der erste; liegen nur Nebel, ebenfalls
   der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe, nach einem Kometen legen alle frei.
-  Als Trumpf aufgedeckt: Nebel = nächste Karte; beim Kometen wählt, wer gibt, die Trumpffarbe (einstellbar: ohne Trumpf).
+  Als Trumpf aufgedeckt: Nebel = ohne Trumpf; beim Kometen wählt, wer gibt, die Trumpffarbe (einstellbar: ohne Trumpf).
 - **Ablauf am Bildschirm:** Karten werden sichtbar ausgeteilt, die Trumpfkarte aufgedeckt, und ein fertiger Stich
   fliegt nach kurzer Zeit zur Person, die ihn gewonnen hat – der Tisch ist dann frei.
 - **Punkte:** genau getroffen 20 + 10 je Stich, sonst 10 Abzug je Stich daneben.

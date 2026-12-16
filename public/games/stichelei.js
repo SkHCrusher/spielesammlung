@@ -23,7 +23,7 @@
       <li><b>Sonderkarten</b> (je vier, abschaltbar): Der <b>Komet</b> sticht immer – auch über Trumpf. Der <b>Nebel</b> sticht nie.
         Beide darfst du jederzeit legen, auch wenn du bedienen könntest. Liegen mehrere Kometen im Stich, gewinnt der erste;
         liegen nur Nebel, ebenfalls der erste. Nach einem ausgespielten Nebel bestimmt die nächste Farbkarte die Farbe,
-        nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein Komet als Trumpfkarte aufgedeckt, <b>wählt die Person, die gibt, die Trumpffarbe</b> – oder die Runde läuft ohne Trumpf, je nach Einstellung.</li>
+        nach einem ausgespielten Kometen legen alle, was sie wollen. Wird ein <b>Nebel</b> als Trumpfkarte aufgedeckt, gibt es in dieser Runde <b>keinen Trumpf</b>. Wird ein Komet aufgedeckt, <b>wählt die Person, die gibt, die Trumpffarbe</b> – oder die Runde läuft ohne Trumpf, je nach Einstellung.</li>
       <li><b>Punkte:</b> Ansage genau getroffen: <b>20 Punkte + 10 je Stich</b>. Daneben: <b>10 Punkte Abzug</b> für jeden Stich zu viel oder zu wenig.</li>
       <li><b>Ende:</b> Nach der letzten Runde gewinnt, wer die meisten Punkte hat.</li>
     </ul>`;

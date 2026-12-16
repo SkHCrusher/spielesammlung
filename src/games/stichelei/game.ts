@@ -138,7 +138,7 @@ export interface SticheleiView {
   trump: Card | null;
   /** Trumpffarbe dieser Runde – aus der Trumpfkarte oder vom Geber gewählt; null: ohne Trumpf. */
   trumpSuit: Suit | null;
-  /** Alle fürs Trumpf-Bestimmen aufgedeckten Karten in Reihenfolge (übersprungene Nebel, zuletzt Trumpf oder Komet). */
+  /** Die fürs Trumpf-Bestimmen aufgedeckte Karte (leer, wenn keine übrig war) – auch ein Nebel oder Komet. */
   turned: Card[];
   /** Regel für die Ansagen (siehe BidRule) und die Zahlen, die der Platz am Zug ansagen darf. */
   bidRule: BidRule;
@@ -283,14 +283,9 @@ export class SticheleiGame extends TableGame<SticheleiView> {
       }
     }
     for (const hand of this.hands.values()) sortHand(hand);
-    // Trumpf aufdecken: Ein Nebel zählt nicht (nächste Karte), ein Komet heißt „ohne Trumpf“
-    this.turned = [];
-    let turned = pile.shift();
-    while (turned) {
-      this.turned.push(turned);
-      if (!isFog(turned)) break;
-      turned = pile.shift();
-    }
+    // Trumpf aufdecken: eine Karte. Ein Nebel heißt „ohne Trumpf“; beim Kometen wählt, wer gibt (oder ebenfalls ohne)
+    const turned = pile.shift();
+    this.turned = turned ? [turned] : [];
     this.trump = turned && !isSpecial(turned) ? turned : null;
     this.trumpSuit = this.trump ? suitOf(this.trump) : null;
     this.bids = new Map();
