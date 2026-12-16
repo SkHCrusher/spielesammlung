@@ -13,7 +13,7 @@ async function deploy(page: Page, build: string) {
 }
 
 describe('Spieleregal', () => {
-  test('kleine Kacheln nebeneinander, Filter nach Personenzahl, Art und „an einem Gerät“ – und kein „Bald mehr“', async () => {
+  test('kleine Kacheln nebeneinander, aufklappbarer Filter nach Personenzahl, Art und „an einem Gerät“ – und kein „Bald mehr“', async () => {
     const page = await phone(devices['iPhone 13']);
     await page.goto(env.url);
     await page.locator('#shelf .box').first().waitFor();
@@ -27,6 +27,11 @@ describe('Spieleregal', () => {
     assert.equal(boxes[0][1], boxes[1][1]);
     assert.ok(boxes[0][2] <= boxes[1][0]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+    // Der Filter ist nur eine schmale Zeile; die Auswahl klappt erst mit dem Knopf auf
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
+    assert.ok((await page.locator('#shelf-filter').boundingBox())!.height <= 44, 'der Filter nimmt kaum Platz');
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-toggle').getAttribute('aria-expanded'), 'true');
     const ids = () => page.$$eval('#shelf .box', (els) => els.map((el) => (el as HTMLElement).dataset.game));
     // Allein: alles, was allein oder gegen den Computer geht – Schiffe ja (Computer), Flurfunk ja
     await page.click('[data-filter="persons"][data-value="1"]');
@@ -50,7 +55,12 @@ describe('Spieleregal', () => {
     await page.locator('#modes [data-mode]').first().waitFor();
     await page.click('.back');
     await page.locator('#shelf .box').first().waitFor();
-    assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 3);
+    // … zugeklappt, aber der Knopf zeigt, dass drei Filter gesetzt sind
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
+    assert.match(await page.textContent('#shelf-filter-toggle') ?? '', /Filter\s*3/);
+    assert.equal(await page.locator('#shelf-filter-toggle.on').count(), 1);
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-body .fchip.on').count(), 3);
     // Passt nichts, steht das da; noch ein Tipp nimmt einen Filter heraus, „zurücksetzen“ alle
     await page.click('[data-filter="kind"][data-value="Rätsel"]');
     assert.equal(await page.locator('#shelf .box').count(), 0);
@@ -60,6 +70,8 @@ describe('Spieleregal', () => {
     await page.click('[data-filter="reset"]');
     assert.equal(await page.locator('#shelf .box').count(), all);
     assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 0);
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
     assert.deepEqual(page.errors, []);
   });
 });
