@@ -12,6 +12,58 @@ async function deploy(page: Page, build: string) {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 }
 
+describe('Spieleregal', () => {
+  test('kleine Kacheln nebeneinander, Filter nach Personenzahl, Art und „an einem Gerät“ – und kein „Bald mehr“', async () => {
+    const page = await phone(devices['iPhone 13']);
+    await page.goto(env.url);
+    await page.locator('#shelf .box').first().waitFor();
+    const all = await page.locator('#shelf .box').count();
+    assert.ok(all >= 11);
+    assert.equal(await page.locator('#shelf .soon').count(), 0);
+    assert.doesNotMatch(await page.textContent('#home') ?? '', /Bald mehr|in Arbeit/);
+    assert.equal((await page.textContent('#shelf-count'))?.trim(), `${all} Spiele`);
+    // Auf dem Handy stehen zwei Kacheln nebeneinander, nichts ragt heraus
+    const boxes = await page.$$eval('#shelf .box', (els) => els.slice(0, 2).map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right]; }));
+    assert.equal(boxes[0][1], boxes[1][1]);
+    assert.ok(boxes[0][2] <= boxes[1][0]);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+    const ids = () => page.$$eval('#shelf .box', (els) => els.map((el) => (el as HTMLElement).dataset.game));
+    // Allein: alles, was allein oder gegen den Computer geht – Schiffe ja (Computer), Flurfunk ja
+    await page.click('[data-filter="persons"][data-value="1"]');
+    assert.ok((await ids()).includes('flurfunk') && (await ids()).includes('schiffe'));
+    // Zu fünft: nur Spiele, an deren Tisch fünf passen
+    await page.click('[data-filter="persons"][data-value="5"]');
+    const five = await ids();
+    assert.ok(five.includes('wuerfel') && five.includes('stichelei'));
+    assert.ok(!five.includes('schiffe') && !five.includes('flurfunk') && !five.includes('inselflucht'), five.join());
+    assert.equal(await page.locator('[data-filter="persons"].on').count(), 1);
+    // … davon die Kartenspiele
+    await page.click('[data-filter="kind"][data-value="Karten"]');
+    const cards = await ids();
+    assert.ok(cards.includes('stichelei') && cards.includes('einundzwanzig') && !cards.includes('wuerfel'), cards.join());
+    assert.match(await page.textContent('#shelf-count') ?? '', new RegExp(`^${cards.length} von ${all} Spielen`));
+    // … an einem Gerät: Stichelei gibt es nur online oder gegen den Computer
+    await page.click('[data-filter="local"]');
+    assert.ok(!(await ids()).includes('stichelei'));
+    // Der Filter bleibt, wenn man von einem Spiel zurückkommt
+    await page.click('#shelf .box[data-game="einundzwanzig"]');
+    await page.locator('#modes [data-mode]').first().waitFor();
+    await page.click('.back');
+    await page.locator('#shelf .box').first().waitFor();
+    assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 3);
+    // Passt nichts, steht das da; noch ein Tipp nimmt einen Filter heraus, „zurücksetzen“ alle
+    await page.click('[data-filter="kind"][data-value="Rätsel"]');
+    assert.equal(await page.locator('#shelf .box').count(), 0);
+    assert.match(await page.textContent('#shelf .shelf-empty') ?? '', /kein Spiel/);
+    await page.click('[data-filter="kind"][data-value="Rätsel"]');
+    assert.ok((await page.locator('#shelf .box').count()) > 0);
+    await page.click('[data-filter="reset"]');
+    assert.equal(await page.locator('#shelf .box').count(), all);
+    assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+});
+
 describe('Neue Version', () => {
   test('Hinweis mit „Aktualisieren“, lässt sich wegklicken und lädt auf Knopfdruck neu', async () => {
     const page = await phone(devices['iPhone 13']);

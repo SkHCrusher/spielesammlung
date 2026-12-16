@@ -19,8 +19,13 @@ import { WuerfelGame } from './wuerfel/game.js';
 export type Mode = 'alone' | 'solo' | 'local' | 'online';
 export const MODES: readonly Mode[] = ['alone', 'solo', 'local', 'online'];
 
+/** Wonach das Regal sortieren lässt. */
+export const KINDS = ['Würfel', 'Karten', 'Brett', 'Geschick', 'Rätsel'] as const;
+export type Kind = (typeof KINDS)[number];
+
 export interface GameDefinition {
   id: string;
+  kind: Kind;
   title: string;
   tagline: string;
   players: { min: number; max: number };
@@ -34,6 +39,7 @@ export interface GameDefinition {
 export const GAMES: Record<string, GameDefinition> = {
   wuerfel: {
     id: 'wuerfel',
+    kind: 'Würfel',
     title: 'Würfelglück',
     tagline: 'Fünf Würfel, drei Würfe, dreizehn Felder. Wer füllt den Block am besten?',
     players: { min: 1, max: 6 },
@@ -43,6 +49,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   einundzwanzig: {
     id: 'einundzwanzig',
+    kind: 'Karten',
     title: 'Einundzwanzig',
     tagline: 'Alle gegen den Geber: Wer kommt näher an 21, ohne sich zu überkaufen?',
     players: { min: 1, max: 6 },
@@ -52,6 +59,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   muenzschieber: {
     id: 'muenzschieber',
+    kind: 'Geschick',
     title: 'Münzschieber',
     tagline: 'Alle am selben Automaten: Münze einwerfen, der Schieber drückt – wer räumt die Kante ab?',
     players: { min: 1, max: 6 },
@@ -61,6 +69,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   schiffe: {
     id: 'schiffe',
+    kind: 'Brett',
     title: 'Schiffe versenken',
     tagline: 'Flotte verdeckt aufstellen, abwechselnd schießen – wer versenkt zuerst alle Schiffe?',
     players: { min: 2, max: 2 },
@@ -70,6 +79,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   flickenland: {
     id: 'flickenland',
+    kind: 'Brett',
     title: 'Rostland',
     tagline: 'Plättchen für Plättchen wächst eine Welt aus Dampf und Messing – wer baut die größten Städte und die längsten Pfade?',
     players: { min: 1, max: 6 },
@@ -79,6 +89,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   stichelei: {
     id: 'stichelei',
+    kind: 'Karten',
     title: 'Stichelei',
     tagline: 'Jede Runde eine Karte mehr: Sag an, wie viele Stiche du machst – und triff es genau.',
     players: { min: 3, max: 6 },
@@ -89,6 +100,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   inselflucht: {
     id: 'inselflucht',
+    kind: 'Brett',
     title: 'Inselflucht',
     tagline: 'Gestrandet! Würfelt eure vier Schildkröten einmal rund um die Insel und über den Steg aufs Rettungsfloß – und schickt die anderen zurück ins Lager.',
     players: { min: 2, max: 4 },
@@ -99,6 +111,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   levelsprung: {
     id: 'levelsprung',
+    kind: 'Brett',
     title: 'Levelsprung',
     tagline: 'Würfelt euch Level für Level nach oben: Boosts tragen hinauf, Glitches werfen zurück – wer knackt zuerst das letzte Level?',
     players: { min: 2, max: 6 },
@@ -108,6 +121,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   stoerfall: {
     id: 'stoerfall',
+    kind: 'Brett',
     title: 'Störfall',
     tagline: 'Sabotage auf der Raumstation! Wer aus der Crew war es, in welchem Modul und womit? Würfelt euch durch die Flure, verdächtigt – und klagt als Erste richtig an.',
     players: { min: 2, max: 6 },
@@ -118,6 +132,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   flunkerbecher: {
     id: 'flunkerbecher',
+    kind: 'Würfel',
     title: 'Flunkerbecher',
     tagline: 'Alle würfeln verdeckt und überbieten sich mit Ansagen – bis jemand anzweifelt. Wer falsch liegt, gibt einen Würfel ab. Der letzte Becher gewinnt.',
     players: { min: 2, max: 6 },
@@ -128,6 +143,7 @@ export const GAMES: Record<string, GameDefinition> = {
   },
   flurfunk: {
     id: 'flurfunk',
+    kind: 'Rätsel',
     title: 'Flurfunk',
     tagline: 'Wer hat den Joghurt aus dem Kühlschrank gegessen? Logikrätsel im Büro: eine Person je Zeile und Spalte, die Hinweise verraten den Rest – jederzeit unterbrechen und später weitermachen.',
     players: { min: 1, max: 1 },
@@ -147,8 +163,9 @@ export function isMode(value: unknown): value is Mode {
 
 /** Öffentliche Beschreibung für die Startseite. */
 export function catalog() {
-  return Object.values(GAMES).map(({ id, title, tagline, players, duration, modes }) => ({
+  return Object.values(GAMES).map(({ id, kind, title, tagline, players, duration, modes }) => ({
     id,
+    kind,
     title,
     tagline,
     players,

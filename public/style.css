@@ -162,26 +162,45 @@ input::placeholder { color: #5f6878; }
 /* ---- Spieleregal -------------------------------------------------------------------------- */
 #home { max-width: 860px; margin: 0 auto; }
 .hero { padding: 20px 0 24px; }
-.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 16px; }
+/* Kleine Kacheln: zwei nebeneinander auf dem Handy, mehr auf breiten Bildschirmen */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr)); gap: 10px; }
 .box {
-  position: relative; display: flex; flex-direction: column; gap: 12px;
-  padding: 14px 14px 16px; border-radius: 22px; color: inherit; text-decoration: none;
+  position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 8px 8px 10px; border-radius: 16px; color: inherit; text-decoration: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .03));
   border: 1px solid var(--panel-border);
   transition: transform .2s, border-color .2s, box-shadow .2s;
 }
-.box h3 { margin: 0 0 4px; font-size: 1.3rem; letter-spacing: -.01em; }
+.box-info { padding: 0 4px; min-width: 0; }
+.box h3 { margin: 0 0 5px; font-size: 1rem; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .box p { margin: 0; color: var(--muted); font-size: .95rem; }
 .box .meta, .game-hero .meta { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.box .meta { gap: 4px; margin-top: 0; }
 .meta span { font-size: .78rem; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--text); }
+.box .meta span { font-size: .68rem; padding: 2px 7px; }
+.box .box-tag { margin-top: 6px; font-size: .76rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .box-art {
   height: 140px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 12px;
   background: radial-gradient(circle at 50% 40%, var(--theme-1), var(--theme-2));
   box-shadow: inset 0 0 0 6px var(--theme-rim), inset 0 0 0 8px rgba(0, 0, 0, .35), inset 0 10px 30px rgba(0, 0, 0, .35);
 }
-.box-cta { align-self: flex-start; font-weight: 800; color: var(--theme-accent); }
-.box.soon { opacity: .55; }
-.soon-art { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .08); font-size: 2.5rem; color: var(--muted); }
+/* im Regal: Titelbild verkleinert (für 140 px Höhe gezeichnet) */
+.box .box-art { height: 84px; border-radius: 11px; overflow: hidden; box-shadow: inset 0 0 0 4px var(--theme-rim), inset 0 0 0 5px rgba(0, 0, 0, .35), inset 0 8px 20px rgba(0, 0, 0, .35); }
+.box-art-in { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; height: 140px; transform: scale(.6); }
+.shelf-empty { grid-column: 1 / -1; margin: 0; padding: 22px 12px; text-align: center; color: var(--muted); border: 1px dashed var(--panel-border); border-radius: 16px; }
+/* Filter über dem Regal */
+.shelf-filter { display: grid; gap: 6px; margin: 0 0 12px; }
+.frow { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+.frow::-webkit-scrollbar { display: none; }
+.flabel { flex: none; width: 4.6em; color: var(--muted); font-size: .8rem; }
+.fchip {
+  flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--panel-border); background: rgba(255, 255, 255, .05);
+  color: var(--text); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.fchip.on { background: var(--accent); border-color: var(--accent); color: #1a1408; }
+.fchip:focus-visible, .flink:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fcount { margin: 2px 0 0; color: var(--muted); font-size: .8rem; }
+.flink { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .code-panel { margin: 0 0 22px; }
 #game-code-form { margin: 14px 0 0; }
 .switch-panel label { display: block; margin-bottom: 8px; color: var(--muted); font-size: .92rem; }

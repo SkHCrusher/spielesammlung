@@ -283,23 +283,58 @@ window.Sammlung = (() => {
 
   // ---- Spieleregal -----------------------------------------------------------------------------
 
+  /** Filter im Regal: für wie viele Personen (0 = egal), welche Art ('' = alle), nur an einem Gerät. Bleibt beim Zurückkommen. */
+  const KINDS = ['Würfel', 'Karten', 'Brett', 'Geschick', 'Rätsel'];
+  let shelfFilter = { persons: 0, kind: '', local: false };
+  try { shelfFilter = { ...shelfFilter, ...JSON.parse(sessionStorage.getItem('regal-filter') ?? '{}') }; } catch { /* egal */ }
+
+  /** Passt ein Spiel zum Filter? Allein = ganz allein oder gegen den Computer; sonst muss die Personenzahl an den Tisch passen. */
+  function onShelf(g) {
+    const { persons: n, kind, local } = shelfFilter;
+    if (kind && g.kind !== kind) return false;
+    if (local && !g.modes.includes('local')) return false;
+    if (n === 1) return g.modes.includes('alone') || g.modes.includes('solo');
+    if (n > 1) return g.players.min <= n && n <= g.players.max && (g.modes.includes('local') || g.modes.includes('online'));
+    return true;
+  }
+
   function renderShelf() {
     const known = catalog.filter((g) => games[g.id]);
-    $('shelf').innerHTML = known.map((g) => `
+    const shown = known.filter(onShelf);
+    const chip = (group, value, label, on) => `<button type="button" class="fchip ${on ? 'on' : ''}" data-filter="${group}" data-value="${value}" aria-pressed="${on}">${label}</button>`;
+    const active = shelfFilter.persons || shelfFilter.kind || shelfFilter.local;
+    $('shelf-filter').innerHTML = `
+      <div class="frow" role="group" aria-label="Wie viele spielen mit?"><span class="flabel">Wir sind</span>
+        ${[1, 2, 3, 4, 5, 6].map((n) => chip('persons', n, n === 1 ? 'allein' : n === 6 ? 'zu 6.' : `zu ${n}.`, shelfFilter.persons === n)).join('')}</div>
+      <div class="frow" role="group" aria-label="Art des Spiels"><span class="flabel">Lust auf</span>
+        ${KINDS.filter((kind) => known.some((g) => g.kind === kind)).map((kind) => chip('kind', kind, kind, shelfFilter.kind === kind)).join('')}
+        ${chip('local', '1', 'an einem Gerät', shelfFilter.local)}</div>
+      <p class="fcount" id="shelf-count" role="status">${active ? `${shown.length} von ${known.length} Spielen` : `${known.length} Spiele`}${
+        active ? ' · <button type="button" class="flink" data-filter="reset">Filter zurücksetzen</button>' : ''}</p>`;
+    $('shelf').innerHTML = shown.map((g) => `
       <a class="box" href="/${g.id}" data-link data-game="${g.id}">
-        <div class="box-art">${games[g.id].art ?? ''}</div>
+        <div class="box-art"><div class="box-art-in">${games[g.id].art ?? ''}</div></div>
         <div class="box-info">
           <h3>${esc(g.title)}</h3>
-          <p>${esc(g.tagline)}</p>
           <p class="meta"><span>${persons(g.players)}</span><span>${esc(g.duration)}</span></p>
+          <p class="box-tag">${esc(g.tagline)}</p>
         </div>
-        <span class="box-cta">Spielen <span aria-hidden="true">→</span></span>
-      </a>`).join('') + `
-      <div class="box soon" aria-hidden="true">
-        <div class="box-art soon-art">+</div>
-        <div class="box-info"><h3>Bald mehr</h3><p>Weitere Spiele sind in Arbeit.</p></div>
-      </div>`;
+      </a>`).join('') || '<p class="shelf-empty">Dazu passt gerade kein Spiel – nimm einen Filter heraus.</p>';
   }
+
+  $('shelf-filter').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-filter]');
+    if (!button) return;
+    const { filter, value } = button.dataset;
+    // Ein zweiter Tipp auf denselben Filter nimmt ihn wieder heraus
+    if (filter === 'reset') shelfFilter = { persons: 0, kind: '', local: false };
+    else if (filter === 'persons') shelfFilter.persons = shelfFilter.persons === Number(value) ? 0 : Number(value);
+    else if (filter === 'kind') shelfFilter.kind = shelfFilter.kind === value ? '' : value;
+    else shelfFilter.local = !shelfFilter.local;
+    try { sessionStorage.setItem('regal-filter', JSON.stringify(shelfFilter)); } catch { /* egal */ }
+    renderShelf();
+    document.querySelector(`#shelf-filter [data-filter="${filter}"]${value ? `[data-value="${value}"]` : ''}`)?.focus();
+  });
 
   // ---- Spielseite ------------------------------------------------------------------------------
 
