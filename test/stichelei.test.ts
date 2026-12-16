@@ -356,10 +356,12 @@ describe('Stichelei: Komet und Nebel', () => {
     assert.equal(leadSuit([{ card: 'k1' }, { card: 'c4' }]), null);
   });
 
-  test('Trumpf aufdecken: Nebel wird übersprungen, Komet heißt ohne Trumpf', () => {
+  test('Trumpf aufdecken: Ein Nebel heißt ohne Trumpf – es wird keine weitere Karte aufgedeckt', () => {
     const fog = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'n1', 'n2', 'c7'] });
-    assert.equal(view(fog.game).trump, 'c7');
-    assert.deepEqual(view(fog.game).turned, ['n1', 'n2', 'c7'], 'alle aufgedeckten Karten sind zu sehen');
+    assert.equal(view(fog.game).trump, null);
+    assert.equal(view(fog.game).trumpSuit, null);
+    assert.equal(view(fog.game).stage, 'bid', 'niemand wählt eine Farbe – das gibt es nur beim Kometen');
+    assert.deepEqual(view(fog.game).turned, ['n1'], 'der Nebel bleibt zu sehen');
     assert.equal(view(fog.game).specials, true);
     const comet = table({ sonder: 1, deck: ['a5', 'a9', 'b2', 'k1'] });
     assert.equal(view(comet.game).trump, null);
