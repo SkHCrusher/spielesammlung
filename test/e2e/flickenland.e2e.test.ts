@@ -550,7 +550,8 @@ describe('Rostland im Browser', () => {
     await page.click('#fl-confirm');
     await cell(page, '1,0').and(page.locator('.full')).waitFor();
     assert.equal(await cell(page, '1,0').locator('.pawn').count(), 0);
-    await status(page).filter({ hasText: 'Robbi legt. Du bist dran.' }).waitFor();
+    await status(page).filter({ hasText: 'Du bist dran.Zuletzt: Robbi hat gelegt.' }).waitFor();
+    assert.equal(await status(page).evaluate((el) => el.classList.contains('mine')), true, 'selbst dran: hervorgehoben');
     assert.equal(await page.locator('.fl-cell.full').count(), 3);
     assert.equal(await page.locator('.fl-player.on .fl-pname').textContent(), 'Anna');
     assert.equal(await page.locator('.fl-cell.full .pawn').count() + await page.locator('.fl-figs .fl-pawn.free').count() >= 8, true);
@@ -581,9 +582,10 @@ describe('Rostland im Browser', () => {
     await spot(anna, 'Ödland').click();
     await anna.click('#fl-confirm');
     await cell(ben, BELOW).and(ben.locator('.full')).waitFor();
-    await status(ben).filter({ hasText: 'Anna legt und setzt eine Figur. Du bist dran.' }).waitFor();
+    await status(ben).filter({ hasText: 'Du bist dran.Zuletzt: Anna hat gelegt und eine Figur gesetzt.' }).waitFor();
     await cell(ben, BELOW).locator('.pawn').waitFor();
-    await status(anna).filter({ hasText: 'Ben ist dran.' }).waitFor();
+    await status(anna).filter({ hasText: 'Ben ist dran.Zuletzt: Du hast gelegt' }).waitFor();
+    assert.equal(await status(anna).evaluate((el) => el.classList.contains('mine')), false);
     assert.equal(await anna.locator('.fl-cell.ok').count(), 0);
     // Beide sehen, wie viele Figuren wer noch hat – in der Spielerleiste und bei der Hand
     assert.deepEqual(await figs(ben, 'Anna'), [3, 1]);

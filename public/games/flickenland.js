@@ -463,18 +463,22 @@
         <span class="fl-figs" role="img" title="${pawnRow(seat.id).label}" aria-label="${pawnRow(seat.id).label}">${pawnRow(seat.id).icons}</span>
       </div>`).join('') + stackChip();
 
+    // Groß: wer jetzt dran ist. Klein darunter: was zuletzt passiert ist.
     let status = '';
+    let before = '';
     if (move) {
-      const who = esc(app.seatName(move.seatId));
-      status = move.cell === null ? `${who} setzt aus – nichts passte. `
-        : move.gains.length ? `Gewertet: ${gainsText(move.gains)} · `
-        : `${who} legt${move.figure ? ' und setzt eine Figur' : ''}. `;
+      const self = !app.sharedDevice() && move.seatId === app.mySeatId();
+      const who = self ? 'Du hast' : `${esc(app.seatName(move.seatId))} hat`;
+      before = move.cell === null ? `${who} ausgesetzt – nichts passte.`
+        : `${who} gelegt${move.figure ? ' und eine Figur gesetzt' : ''}.${move.gains.length ? ` Gewertet: ${gainsText(move.gains)}` : ''}`;
     }
+    const turnLine = (text) => `<b class="fl-turn">${text}</b>${before ? `<small class="fl-before">Zuletzt: ${before}</small>` : ''}`;
+    const mineNow = !counting && !tallying && !over && act && !app.sharedDevice();
+    $('fl-status').classList.toggle('mine', mineNow);
     if (counting || tallying) {
       status = done ? `Schlusswertung ${done}/${game.finale.length}: <b class="fl-count">${gainsText([game.finale[done - 1]])}</b>` : 'Schlusswertung …';
     } else if (over) status = game.finale.length ? `Schlusswertung: ${gainsText(game.finale)}` : 'Die Landschaft ist fertig.';
-    else if (act) status += app.sharedDevice() ? `${esc(app.seatName(game.currentSeatId))} ist dran.` : 'Du bist dran.';
-    else status += `${esc(app.seatName(game.currentSeatId))} ist dran.`;
+    else status = turnLine(mineNow ? 'Du bist dran.' : `${esc(app.seatName(game.currentSeatId))} ist dran.`);
     $('fl-status').innerHTML = status;
 
     const chosen = act && hand ? turned(game.hands[hand.id][selected], turns[selected]) : null;
