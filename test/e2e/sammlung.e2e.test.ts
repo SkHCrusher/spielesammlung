@@ -18,7 +18,7 @@ describe('Spieleregal', () => {
     await page.goto(env.url);
     await page.locator('#shelf .box').first().waitFor();
     const all = await page.locator('#shelf .box').count();
-    assert.ok(all >= 11);
+    assert.ok(all >= 12);
     assert.equal(await page.locator('#shelf .soon').count(), 0);
     assert.doesNotMatch(await page.textContent('#home') ?? '', /Bald mehr|in Arbeit/);
     assert.equal((await page.textContent('#shelf-count'))?.trim(), `${all} Spiele`);
@@ -222,7 +222,7 @@ describe('Klappmodus', () => {
   const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
   /** Hochkant und groß, aber breiter als ein Faltgerät: Hier gibt es nur den Knopf */
   const TABLET = { ...DUO, viewport: { width: 760, height: 1000 } };
-  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk'];
+  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'doppelkopf', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk'];
   /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
   const onCrease = (page: Page) => page.evaluate(() => {
     const mid = window.innerHeight / 2;

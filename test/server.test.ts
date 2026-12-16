@@ -141,13 +141,13 @@ describe('Spieleregal', () => {
 
   test('/api/games listet die Spiele mit Spielarten', async () => {
     const games = await (await fetch(`${url}/api/games`)).json();
-    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk']);
+    assert.deepEqual(games.map((g: { id: string }) => g.id), ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'doppelkopf', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk']);
     assert.equal(games[1].title, 'Einundzwanzig');
     assert.equal(games[0].title, 'Würfelglück');
     assert.deepEqual(games[0].modes, ['alone', 'solo', 'local', 'online']);
     assert.deepEqual(games[0].players, { min: 1, max: 6 });
     // Wonach das Regal filtert
-    assert.deepEqual(games.map((g: { kind: string }) => g.kind), ['Würfel', 'Karten', 'Geschick', 'Brett', 'Brett', 'Karten', 'Brett', 'Brett', 'Brett', 'Würfel', 'Rätsel']);
+    assert.deepEqual(games.map((g: { kind: string }) => g.kind), ['Würfel', 'Karten', 'Geschick', 'Brett', 'Brett', 'Karten', 'Karten', 'Brett', 'Brett', 'Brett', 'Würfel', 'Rätsel']);
   });
 
   test('Spiele für genau eine Person beginnen ohne Einrichtung, alle anderen warten auf den Start', async () => {

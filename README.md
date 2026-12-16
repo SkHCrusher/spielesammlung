@@ -194,6 +194,27 @@ Stichspiel mit Ansage für drei bis sechs (gegen den Computer oder online, jede 
   mehr bedient hat, verteilen die übrigen Karten viele Male zufällig und wählen Ansage und Karte mit dem besten
   Schnitt (`src/games/stichelei/bot.ts`). In fremde Hände schauen sie nicht.
 
+### Doppelkopf
+Kartenspiel für vier: zwei gegen zwei – nur weiß am Anfang niemand, wer zu wem gehört (gegen drei Computer-Spieler
+oder online, jede Person am eigenen Handy; freie Plätze füllen Computer-Spieler auf).
+
+- **Karten:** jede Karte doppelt – Neun, Zehn, Bube, Dame, König, Ass in Kreuz, Pik, Herz, Karo (48 Karten,
+  zwölf je Person; einstellbar ohne Neunen mit 40 Karten).
+- **Parteien:** Wer eine Kreuz-Dame hält, spielt Re, die anderen Kontra. Die eigene Partei sieht man immer, die der
+  anderen erst, wenn die Kreuz-Damen gefallen sind.
+- **Trumpf** (von oben): Herz-Zehnen, Damen, Buben (je Kreuz, Pik, Herz, Karo), dann Karo-Ass, -Zehn, -König, -Neun.
+  Liegen zwei gleiche Karten, gewinnt die erste (einstellbar: die zweite Herz-Zehn sticht die erste).
+- **Bedienen** ist Pflicht: Trumpf auf Trumpf, Farbe auf Farbe; wer nicht kann, legt beliebig. Das Handy sperrt
+  Karten, die nicht erlaubt sind.
+- **Augen:** Ass 11, Zehn 10, König 4, Dame 3, Bube 2 – zusammen 240. Re gewinnt mit 121, Kontra mit 120.
+- **Hochzeit:** Wer beide Kreuz-Damen hält, spielt mit der Person, die als erste einen der ersten drei Stiche gewinnt.
+  Gewinnt er alle drei selbst, spielt er allein gegen drei (zählt dreifach).
+- **Punkte je Spiel:** Gewonnen, „gegen die Alten“, keine 90/60/30, schwarz, dazu Sonderpunkte für gefangenen Fuchs
+  (Karo-Ass), Doppelkopf (Stich ab 40 Augen) und Karlchen (Kreuz-Bube macht den letzten Stich). Gewinner bekommen
+  den Spielwert gut-, Verlierer abgeschrieben. Nach 4, 8, 12 oder 16 Spielen gewinnt der höchste Stand.
+- Noch nicht dabei: Ansagen, Soli und Armut.
+- Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen und nur die Parteien, die sich gezeigt haben.
+
 ### Inselflucht
 Würfel-Laufspiel für zwei bis vier (gegen den Computer, zusammen an einem Gerät oder online): vier Schildkröten je
 Gruppe sollen einmal rund um die Insel und über den eigenen Steg aufs Rettungsfloß in der Mitte.
@@ -315,6 +336,7 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - `src/games/einundzwanzig/` – Einundzwanzig: `cards.ts` (Karten, Handwerte), `strategy.ts` (Grundstrategie), `game.ts`
 - `src/games/muenzschieber/` – Münzschieber: `physics.ts` (2D-Physik, Aufzeichnung), `game.ts`
 - `src/games/schiffe/` – Schiffe versenken: Aufstellung, Schüsse, Computer-Gegner, Ansicht je Gerät.
+- `src/games/doppelkopf/` – Doppelkopf: Karten, Trumpf, Parteien, Hochzeit, Abrechnung, Computer-Spieler, Ansicht je Gerät.
 - `src/games/stichelei/` – Stichelei: Karten, Ansage, Stiche, Wertung, Computer-Gegner, Ansicht je Gerät.
 - `src/games/inselflucht/` – Inselflucht: Würfeln, Zugregeln, Schlagen, Steg und Floß, Computer-Gegner.
 - `src/games/flickenland/` – Rostland (hieß zuerst „Flickenland“, daher die Ordner- und Adressnamen): Plättchen, Gebiete, Wertung, Computer-Gegner.
