@@ -43,6 +43,10 @@
 .dk-layout .fold-a, .dk-layout .fold-b { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .dk-info { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; font-size: .92rem; color: var(--muted); }
 .dk-round b { color: var(--text); }
+/* Hochzeit: deutlich über dem Tisch, solange das Spiel läuft */
+.dk-wedding { margin: 0; padding: 8px 12px; border-radius: 12px; text-align: center; font-size: .88rem; text-wrap: balance; background: rgba(242, 193, 78, .14); box-shadow: inset 0 0 0 1.5px var(--theme-accent); }
+.dk-wedding b { color: var(--theme-accent); }
+.dk-wedding[hidden] { display: none; }
 .dk-note { padding: 3px 10px; border-radius: 999px; background: rgba(242, 193, 78, .16); color: var(--theme-accent); font-size: .82rem; font-weight: 700; }
 
 /* Parteien: Re und Kontra – oder noch unbekannt */
