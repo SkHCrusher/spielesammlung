@@ -754,7 +754,7 @@ window.Sammlung = (() => {
       let device = '';
       if (seat.bot) device = 'Computer';
       else if (online) device = seat.ownerId === app.clientId ? 'an diesem Gerät' : `Handy von ${esc(app.playerName(seat.ownerId))}`;
-      if (online && !seat.bot && seat.ownerId === state.hostId) device += ' · <span class="host-tag">leitet</span>';
+      if (online && !seat.bot && seat.ownerId === state.hostId) device += ' <span class="host-tag">leitet</span>';
       const offline = !seat.bot && online && !seat.ownerConnected;
       const own = seat.ownerId === app.clientId;
       // Fremde Handys entfernt die Spielleitung als Ganzes aus dem Raum.
@@ -764,7 +764,7 @@ window.Sammlung = (() => {
         <span class="seat-no">${fixed ? i + 1 : '·'}</span>
         ${app.avatar(seat, 'lg')}
         <div class="seat-text"><strong>${esc(seat.name)}</strong>
-          ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' · offline' : ''}</span>` : ''}</div>
+          ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' <span class="off-tag">offline</span>' : ''}</span>` : ''}</div>
         ${fixed && host && n > 1 ? `<span class="seat-move"><button class="icon-btn subtle" data-move="${seat.id}" data-by="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach vorn">▲</button>
           <button class="icon-btn subtle" data-move="${seat.id}" data-by="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach hinten">▼</button></span>` : ''}
         ${editable ? `<button class="icon-btn subtle" data-rename=""${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
