@@ -19,10 +19,9 @@
 .dk-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1.5px solid rgba(44, 42, 38, .25); pointer-events: none; }
 /* Trumpf: goldener Streifen am oberen Rand */
 .dk-card.trump::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--w) * .1); background: linear-gradient(90deg, #e8b23a, #ffe08a, #e8b23a); pointer-events: none; }
-.dk-card.s-C { --suit: #1d2530; }
-.dk-card.s-S { --suit: #2f5d3a; }
-.dk-card.s-H { --suit: #c62f3f; }
-.dk-card.s-D { --suit: #d9782b; }
+/* Wie gewohnt: Kreuz und Pik schwarz, Herz und Karo rot */
+.dk-card.s-C, .dk-card.s-S { --suit: #1d2530; }
+.dk-card.s-H, .dk-card.s-D { --suit: #c62f3f; }
 .dk-card svg { width: 44%; height: auto; margin-top: calc(var(--w) * .1); }
 .dk-card b {
   position: absolute; top: calc(var(--w) * .15); left: calc(var(--w) * .11);

@@ -57,6 +57,10 @@ describe('Doppelkopf im Browser', () => {
     const box = page.locator('#shelf .box[data-game="doppelkopf"]');
     assert.match(await box.textContent() ?? '', /Doppelkopf.*4 Personen/s);
     assert.equal(await box.locator('.dk-art .dk-card').count(), 3);
+    // Farben wie gewohnt: Kreuz schwarz, Herz rot
+    const ink = (suit: string) => box.locator(`.dk-art .dk-card.s-${suit} svg`).first().evaluate((el) => getComputedStyle(el).color);
+    assert.equal(await ink('C'), 'rgb(29, 37, 48)');
+    assert.equal(await ink('H'), 'rgb(198, 47, 63)');
     await box.click();
     await page.locator('#modes .mode').first().waitFor();
     assert.deepEqual(await page.$$eval('#modes [data-mode]', (els) => els.map((el) => (el as HTMLElement).dataset.mode)), ['solo', 'online']);
