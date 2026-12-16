@@ -34,6 +34,7 @@
       <div class="fold-a">
         <div class="dk-info" id="dk-info"></div>
         <div class="dk-players" id="dk-players"></div>
+        <p class="dk-wedding" id="dk-wedding" role="status" hidden></p>
         <div class="dk-table" id="dk-table">
           <div class="dk-trick" id="dk-trick"></div>
           <p class="dk-status" id="dk-status" role="status"></p>
@@ -77,6 +78,7 @@
   let match = null;
   let lastSeq = null;
   let finishAt = 0;
+  let weddingKey;
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => app.esc(value);
@@ -94,11 +96,44 @@
   }
 
   function renderInfo() {
+    $('dk-info').innerHTML = `<span class="dk-round">Spiel <b>${game.game}</b> von ${game.games}</span>${game.wedding ? '<span class="dk-note">Hochzeit</span>' : ''}`;
+  }
+
+  /** Was die Hochzeit gerade bedeutet – aus der Sicht dieses Geräts. `plain` ohne Auszeichnung (für die Meldung). */
+  function weddingText(plain = false) {
     const w = game.wedding;
-    const wedding = !w ? '' : w.open ? `<span class="dk-note">Hochzeit: ${esc(app.seatName(w.seatId))} sucht eine/n Partner/in</span>`
-      : w.solo ? `<span class="dk-note">Hochzeit ohne Partner: ${esc(app.seatName(w.seatId))} spielt allein</span>`
-      : `<span class="dk-note">Hochzeit: ${esc(app.seatName(w.seatId))} mit ${esc(app.seatName(w.partnerSeatId))}</span>`;
-    $('dk-info').innerHTML = `<span class="dk-round">Spiel <b>${game.game}</b> von ${game.games}</span>${wedding}`;
+    if (!w) return '';
+    const me = mySeat()?.id;
+    const b = (text) => (plain ? text : `<b>${text}</b>`);
+    const holder = plain ? app.seatName(w.seatId) : esc(app.seatName(w.seatId));
+    const partner = w.partnerSeatId ? (plain ? app.seatName(w.partnerSeatId) : esc(app.seatName(w.partnerSeatId))) : '';
+    if (w.open) {
+      return w.seatId === me
+        ? `${b('Hochzeit:')} Du hältst beide Kreuz-Damen. Wer außer dir als Erste/r einen der ersten drei Stiche gewinnt, spielt mit dir.`
+        : `${b('Hochzeit:')} ${holder} hält beide Kreuz-Damen. Wer als Erste/r einen der ersten drei Stiche gewinnt, spielt mit ${holder}.`;
+    }
+    if (w.solo) {
+      return w.seatId === me ? `${b('Hochzeit ohne Partner:')} Du spielst allein gegen alle – das zählt dreifach.`
+        : `${b('Hochzeit ohne Partner:')} ${holder} spielt allein gegen alle – das zählt dreifach.`;
+    }
+    if (w.partnerSeatId === me) return `${b('Hochzeit:')} Du hast den Stich gewonnen – du spielst mit ${holder} (Re).`;
+    if (w.seatId === me) return `${b('Hochzeit:')} ${partner} spielt mit dir (Re).`;
+    return `${b('Hochzeit:')} ${holder} und ${partner} spielen zusammen (Re).`;
+  }
+
+  /** Hochzeit dauerhaft über dem Tisch; jede Wendung (angesagt, Partner gefunden, allein) zusätzlich als Meldung. */
+  function renderWedding() {
+    const el = $('dk-wedding');
+    const w = game.wedding;
+    el.hidden = !w || game.stage !== 'play';
+    el.innerHTML = weddingText();
+    const key = w ? `${game.match}:${game.game}:${w.open ? 'offen' : w.solo ? 'allein' : w.partnerSeatId}` : null;
+    if (key !== weddingKey) {
+      const first = weddingKey === undefined;
+      weddingKey = key;
+      // beim Neuladen mitten im Spiel nicht nochmal melden, was längst bekannt ist
+      if (key && game.stage === 'play' && !(first && !w.open)) app.toast(weddingText(true), 'info', 6000);
+    }
   }
 
   function renderPlayers() {
@@ -190,7 +225,12 @@
     const allowed = new Set(game.playable);
     el.classList.toggle('turn', myTurn);
     const party = game.parties[me.id];
-    el.innerHTML = `<p class="dk-mine">Du spielst <span class="dk-party ${party}">${PARTY[party] ?? '?'}</span>${party === 're' ? ' – du hältst eine Kreuz-Dame.' : ' – ohne Kreuz-Dame.'}</p>
+    const w = game.wedding;
+    const why = w?.seatId === me.id ? ' – du hältst beide Kreuz-Damen (Hochzeit).'
+      : w?.partnerSeatId === me.id ? ` – mit ${esc(app.seatName(w.seatId))} (Hochzeit).`
+      : w?.open ? ` – vorerst: Gewinnst du einen der ersten drei Stiche, spielst du mit ${esc(app.seatName(w.seatId))}.`
+      : party === 're' ? ' – du hältst eine Kreuz-Dame.' : ' – ohne Kreuz-Dame.';
+    el.innerHTML = `<p class="dk-mine">Du spielst <span class="dk-party ${party}">${PARTY[party] ?? '?'}</span>${why}</p>
       <div class="dk-cards">${cards.map((card) => {
         const ok = myTurn && allowed.has(card);
         return cardHtml(card, { tag: 'button', cls: ok ? 'ok' : myTurn ? 'no' : '', attrs: `type="button" data-card="${card}" ${ok ? '' : 'disabled'}` });
@@ -251,6 +291,7 @@
         }
       }
       renderInfo();
+      renderWedding();
       renderPlayers();
       renderTable();
       renderAction();
@@ -264,6 +305,7 @@
       match = null;
       lastSeq = null;
       finishAt = 0;
+      weddingKey = undefined;
     },
   });
 })();

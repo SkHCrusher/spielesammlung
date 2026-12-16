@@ -81,7 +81,11 @@ describe('Doppelkopf im Browser', () => {
     await startGame(page);
 
     assert.equal((await hand(page)).length, 12);
-    assert.match(await page.textContent('#dk-info') ?? '', /Spiel 1 von 8.*Hochzeit: Anna sucht/s);
+    assert.match(await page.textContent('#dk-info') ?? '', /Spiel 1 von 8.*Hochzeit/s);
+    // Die Hochzeit steht deutlich über dem Tisch und wird zusätzlich gemeldet
+    assert.match(await page.textContent('#dk-wedding') ?? '', /Hochzeit: Du hältst beide Kreuz-Damen\. Wer außer dir als Erste\/r einen der ersten drei Stiche gewinnt, spielt mit dir\./);
+    await page.locator('.toast', { hasText: 'Hochzeit: Du hältst beide Kreuz-Damen' }).waitFor();
+    assert.match(await page.textContent('#dk-hand .dk-mine') ?? '', /du hältst beide Kreuz-Damen \(Hochzeit\)/);
     assert.match(await page.textContent('#dk-hand .dk-mine') ?? '', /Du spielst Re/);
     assert.equal(await page.locator('#dk-players .dk-party.re').count(), 1);
     assert.equal(await page.locator('#dk-players .dk-party.unknown').count(), 3);
@@ -105,6 +109,34 @@ describe('Doppelkopf im Browser', () => {
     await page.locator('#dk-info', { hasText: 'Spiel 2 von 8' }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll('#dk-hand .dk-card').length >= 11);
     assert.equal(await page.locator('#dk-board').isVisible(), true);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Hochzeit eines anderen: angesagt, sobald ausgeteilt ist – und gemeldet, wer mitspielt', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'doppelkopf');
+    // Der zweite Platz (Computer) bekommt beide Kreuz-Damen
+    const hands = HANDS.map((h) => [...h]);
+    hands[1][4] = 'CQa';
+    hands[0][0] = 'D9b';
+    await stack(page, hands);
+    await startGame(page);
+    const holder = (await shownState(page)).seats[1].name;
+    await page.locator('#dk-wedding', { hasText: `Hochzeit: ${holder} hält beide Kreuz-Damen. Wer als Erste/r einen der ersten drei Stiche gewinnt, spielt mit ${holder}.` }).waitFor();
+    await page.locator('.toast', { hasText: `${holder} hält beide Kreuz-Damen` }).waitFor();
+    assert.match(await page.textContent('#dk-hand .dk-mine') ?? '', new RegExp(`Gewinnst du einen der ersten drei Stiche, spielst du mit ${holder}`));
+    assert.equal(await page.locator(`#dk-players [data-seat="${(await shownState(page)).seats[1].id}"] .dk-party.re`).count(), 1, 'wer die Hochzeit hat, ist bekannt');
+    await noOverflow(page, 'Hochzeit');
+    // Bis feststeht, wer mitspielt (oder dass es ein Alleingang wird)
+    await forward(page, (v) => !v.wedding!.open);
+    const w = (await shownState(page)).wedding!;
+    const me = (await shownState(page)).seats[0].id;
+    const expected = w.solo ? `Hochzeit ohne Partner: ${holder} spielt allein gegen alle`
+      : w.partnerSeatId === me ? `Du hast den Stich gewonnen – du spielst mit ${holder} (Re).`
+      : `${holder} und ${(await shownState(page)).seats.find((s) => s.id === w.partnerSeatId)!.name} spielen zusammen (Re).`;
+    await page.locator('#dk-wedding', { hasText: expected }).waitFor();
+    await page.locator('.toast', { hasText: expected }).waitFor();
+    assert.equal(await page.locator('#dk-players .dk-party.unknown').count(), 0, 'jetzt kennen alle die Parteien');
     assert.deepEqual(page.errors, []);
   });
 
