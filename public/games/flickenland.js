@@ -17,13 +17,13 @@
       <li><b>Pfad:</b> Hat ein Pfad zwei Enden, bringt er <b>1 Punkt je Plättchen</b>. An einer <b>Kreuzung</b> endet jeder Pfad – du setzt auf einen der Pfade, nicht auf die Kreuzung.</li>
       <li><b>Ödland:</b> Pfade und Städte teilen das Ödland. Jede Ödlandfläche eines Plättchens ist eine eigene Stelle – etwa links und rechts vom Pfad.</li>
       <li><b>Stadt:</b> Ist eine Stadt rundum geschlossen, bringt sie <b>2 Punkte je Plättchen</b> und <b>2 für jeden Uhrturm</b> darin.
-        Manche Plättchen zeigen <b>zwei getrennte Städte</b> (gegenüber oder über Eck, dazwischen Ödland): Sie gehören nicht zusammen – jede wird für sich fertig, und auf jede passt eine eigene Figur.</li>
+        Manche Plättchen zeigen <b>getrennte Städte</b> (zwei, drei oder vier an den Kanten, dazwischen Ödland): Sie gehören nicht zusammen – jede wird für sich fertig, und auf jede passt eine eigene Figur.</li>
       <li><b>Ruine:</b> Ist sie rundum von acht Plättchen umgeben, bringt sie <b>9 Punkte</b>.</li>
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
       <li><b>Am Schluss</b> zählt auch Unfertiges: Pfade 1 Punkt je Plättchen, offene Städte nur 1 Punkt je Plättchen und Uhrturm,
         Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland 1 Punkt je zwei Plättchen.</li>
-      <li><b>Stapel:</b> Gespielt wird mit einem festen Satz von 72 Plättchen. Für die Partie wird daraus ein Stapel gemischt – ein Plättchen
+      <li><b>Stapel:</b> Gespielt wird mit einem festen Satz von 77 Plättchen. Für die Partie wird daraus ein Stapel gemischt – ein Plättchen
         für den Start und für jede Person so viele, wie sie legt. Oben siehst du, wie viele noch kommen und wie viele davon Stadt, Pfad oder Ruine zeigen. Tippe auf „Stapel“, um jede Sorte mit ihrer Anzahl zu sehen.
         Ist der Stapel leer, wird deine Hand kleiner.</li>
       <li><b>Nichts passt?</b> Dann geht deine Hand zurück in den Stapel, er wird gemischt und du ziehst neu.</li>
@@ -274,7 +274,7 @@
     if (castle.length) {
       const deep = center === 1;
       let shapes = '';
-      if (castle.length === 4) shapes = '<rect x="-6" y="-6" width="112" height="112"/>';
+      if (castle.length === 4 && code[5] !== 'S') shapes = '<rect x="-6" y="-6" width="112" height="112"/>';
       else {
         for (const i of castle) {
           shapes += `<path transform="rotate(${90 * i} 50 50)" d="M0,-6 L100,-6 L100,0 Q50,${deep ? 108 : code[5] === 'S' ? 52 : 66} 0,0Z"/>`;

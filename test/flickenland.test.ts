@@ -70,6 +70,9 @@ describe('Flickenland: Plättchen', () => {
     // Getrennte Burgen (S): gegenüber oder über Eck – zwei Burgen, die Wiese dazwischen hängt zusammen
     assert.deepEqual(parts('1010S'), ['B0', 'B2', 'W2367'], 'gegenüber: zwei Burgen, eine Wiese quer durch');
     assert.deepEqual(parts('1100S'), ['B0', 'B1', 'W4567'], 'über Eck: zwei Burgen');
+    assert.deepEqual(parts('1110S').filter((p) => p[0] === 'B'), ['B0', 'B1', 'B2'], 'drei getrennte Burgen');
+    assert.deepEqual(parts('1111S').filter((p) => p[0] === 'B'), ['B0', 'B1', 'B2', 'B3'], 'vier getrennte Burgen');
+    assert.deepEqual(parts('1112S').filter((p) => p[0] !== 'W').sort(), ['B0', 'B1', 'B2', 'S3'], 'drei Burgen und ein Pfad, der in der Mitte endet');
     assert.deepEqual(parts('0011S'), ['B2', 'B3', 'W0123']);
     assert.equal(codeOf(tileOf('1010S')), '10100S');
     assert.equal(codeOf(rotate(tileOf('1100S'), 1)), '01100S');
@@ -423,18 +426,20 @@ describe('Flickenland: fester Stapel', () => {
   });
 
   test('der Satz hat 72 Plättchen, jedes ist gültig', () => {
-    assert.equal(deckCodes().length, 72);
+    assert.equal(deckCodes().length, 77);
+    assert.equal(deckCodes().includes('0000'), false, 'kein Plättchen nur mit Ödland');
     // viele Pfade und kleine Stadtstücke, große Stadtstücke (drei und mehr Stadtkanten) sind selten
     const count = (test: (code: string) => boolean) => deckCodes().filter(test).length;
     const town = (code: string) => [...code.slice(0, 4)].filter((e) => e === '1').length;
     const paths = count((code) => code.includes('2'));
-    assert.ok(paths >= 44 && paths <= 47, 'Pfade auf knapp zwei Dritteln der Plättchen');
+    assert.ok(paths >= 47 && paths <= 50, 'Pfade auf knapp zwei Dritteln der Plättchen');
     assert.ok(count((code) => town(code) === 1) >= 22, 'kleine Stadtstücke');
-    assert.ok(count((code) => town(code) >= 3) <= 7, 'große Stadtstücke');
+    assert.ok(count((code) => town(code) >= 3 && !code.endsWith('S')) <= 7, 'große Stadtstücke');
+    assert.deepEqual(DECK.filter(([code]) => code.endsWith('S')).map(([code]) => town(code)).sort(), [2, 2, 3, 3, 4], 'getrennte Städte: zwei, drei und vier');
     assert.equal(new Set(DECK.map(([code]) => kind(code))).size, DECK.length, 'keine Sorte doppelt aufgeführt');
     for (const [code, count] of DECK) {
       assert.match(code, /^[012]{4}[TKS]?$/);
-      if (code.endsWith('S')) assert.equal(features(tileOf(code)).filter((f) => f.kind === 1).length, 2, `${code}: zwei getrennte Städte`);
+      if (code.endsWith('S')) assert.equal(features(tileOf(code)).filter((f) => f.kind === 1).length, town(code), `${code}: jede Stadtkante ist eine eigene Stadt`);
       assert.ok(count > 0);
       if (code.endsWith('T')) assert.equal(tileOf(code).center, 1, `${code}: ein Uhrturm steht mitten in der Stadt`);
     }
