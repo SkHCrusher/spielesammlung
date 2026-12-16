@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { FlickenlandGame } from '../../src/games/flickenland/game.js';
-import { addSeat, createRoom, env, joinRoom, phone as newPhone, serverRoom, startGame } from './setup.js';
+import { addSeat, broadcast, createRoom, env, joinRoom, phone as newPhone, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 const cell = (page: Page, where: string) => page.locator(`.fl-cell[data-cell="${where}"]`);
@@ -533,6 +533,25 @@ describe('Rostland im Browser', () => {
     await cell(page, BELOW).and(page.locator('.full')).waitFor();
     assert.equal(await cell(page, BELOW).locator('.fl-tile').getAttribute('data-code'), after);
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
+    assert.deepEqual(page.errors, []);
+  });
+
+  test('Siegerehrung: Die Streifen haben in jeder Zeile dieselben Farben – auch beim letzten Platz', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna', 'solo', 'flickenland');
+    await startGame(page);
+    const room = await serverRoom(page);
+    // Anna hat Punkte, der Computer weniger – er landet auf dem letzten Platz
+    const inner = room.game as unknown as { finish(): void; credit(seatId: string, points: number, kind: number): void };
+    inner.credit(room.game.seats[0].id, 6, 1);
+    inner.credit(room.game.seats[1].id, 2, 2);
+    inner.finish();
+    broadcast(room);
+    await page.locator('#finish-dialog[open]').waitFor();
+    await page.locator('#podium li.loser .pextra .fl-track').waitFor();
+    // warten, bis die Zeile fertig eingesackt ist
+    await page.waitForFunction(() => document.querySelector('#podium li.loser')!.getAnimations().every((a) => a.playState === 'finished'));
+    assert.equal(await page.locator('#podium li.loser').evaluate((el) => getComputedStyle(el).filter), 'none');
     assert.deepEqual(page.errors, []);
   });
 
