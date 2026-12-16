@@ -5,6 +5,7 @@
 import type { Random, TableGame } from './table.js';
 import { FlunkerbecherGame } from './flunkerbecher/game.js';
 import { FlurfunkGame } from './flurfunk/game.js';
+import { DoppelkopfGame } from './doppelkopf/game.js';
 import { EinundzwanzigGame } from './einundzwanzig/game.js';
 import { FlickenlandGame } from './flickenland/game.js';
 import { MuenzschieberGame } from './muenzschieber/game.js';
@@ -97,6 +98,17 @@ export const GAMES: Record<string, GameDefinition> = {
     modes: ['solo', 'online'],
     soloBots: 3,
     create: (random) => new SticheleiGame(random),
+  },
+  doppelkopf: {
+    id: 'doppelkopf',
+    kind: 'Karten',
+    title: 'Doppelkopf',
+    tagline: 'Der Klassiker zu viert: Die beiden Kreuz-Damen spielen zusammen – nur weiß anfangs niemand, wer zu wem gehört. Wer holt 121 Augen?',
+    players: { min: 4, max: 4 },
+    duration: '20–60 Min.',
+    modes: ['solo', 'online'],
+    soloBots: 3,
+    create: (random) => new DoppelkopfGame(random),
   },
   inselflucht: {
     id: 'inselflucht',

@@ -188,8 +188,11 @@ input::placeholder { color: #5f6878; }
 .box .box-art { height: 84px; border-radius: 11px; overflow: hidden; box-shadow: inset 0 0 0 4px var(--theme-rim), inset 0 0 0 5px rgba(0, 0, 0, .35), inset 0 8px 20px rgba(0, 0, 0, .35); }
 .box-art-in { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; height: 140px; transform: scale(.6); }
 .shelf-empty { grid-column: 1 / -1; margin: 0; padding: 22px 12px; text-align: center; color: var(--muted); border: 1px dashed var(--panel-border); border-radius: 16px; }
-/* Filter über dem Regal */
-.shelf-filter { display: grid; gap: 6px; margin: 0 0 12px; }
+/* Filter über dem Regal: eine schmale Zeile, die Auswahl klappt erst auf Wunsch auf */
+.shelf-filter { display: grid; gap: 8px; margin: 0 0 10px; }
+.fbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fbody { display: grid; gap: 6px; }
+.fbody[hidden] { display: none; }
 .frow { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
 .frow::-webkit-scrollbar { display: none; }
 .flabel { flex: none; width: 4.6em; color: var(--muted); font-size: .8rem; }
@@ -198,8 +201,11 @@ input::placeholder { color: #5f6878; }
   color: var(--text); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .fchip.on { background: var(--accent); border-color: var(--accent); color: #1a1408; }
+.ftoggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font-size: .8rem; }
+.ftoggle svg { width: 13px; height: 13px; }
+.ftoggle b { display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; border-radius: 999px; background: rgba(0, 0, 0, .25); font-size: .72rem; }
 .fchip:focus-visible, .flink:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.fcount { margin: 2px 0 0; color: var(--muted); font-size: .8rem; }
+.fcount { margin: 0; color: var(--muted); font-size: .8rem; }
 .flink { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .code-panel { margin: 0 0 22px; }
 #game-code-form { margin: 14px 0 0; }

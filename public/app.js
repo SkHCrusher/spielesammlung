@@ -286,6 +286,8 @@ window.Sammlung = (() => {
   /** Filter im Regal: für wie viele Personen (0 = egal), welche Art ('' = alle), nur an einem Gerät. Bleibt beim Zurückkommen. */
   const KINDS = ['Würfel', 'Karten', 'Brett', 'Geschick', 'Rätsel'];
   let shelfFilter = { persons: 0, kind: '', local: false };
+  /** Ist die Auswahl aufgeklappt? Zu Beginn nicht – das Regal soll oben nicht viel Platz verlieren. */
+  let shelfOpen = false;
   try { shelfFilter = { ...shelfFilter, ...JSON.parse(sessionStorage.getItem('regal-filter') ?? '{}') }; } catch { /* egal */ }
 
   /** Passt ein Spiel zum Filter? Allein = ganz allein oder gegen den Computer; sonst muss die Personenzahl an den Tisch passen. */
@@ -303,14 +305,22 @@ window.Sammlung = (() => {
     const shown = known.filter(onShelf);
     const chip = (group, value, label, on) => `<button type="button" class="fchip ${on ? 'on' : ''}" data-filter="${group}" data-value="${value}" aria-pressed="${on}">${label}</button>`;
     const active = shelfFilter.persons || shelfFilter.kind || shelfFilter.local;
+    const on = (shelfFilter.persons ? 1 : 0) + (shelfFilter.kind ? 1 : 0) + (shelfFilter.local ? 1 : 0);
+    // Nur eine schmale Zeile: Anzahl und ein Knopf – die Auswahl klappt erst auf Wunsch auf
     $('shelf-filter').innerHTML = `
-      <div class="frow" role="group" aria-label="Wie viele spielen mit?"><span class="flabel">Wir sind</span>
-        ${[1, 2, 3, 4, 5, 6].map((n) => chip('persons', n, n === 1 ? 'allein' : n === 6 ? 'zu 6.' : `zu ${n}.`, shelfFilter.persons === n)).join('')}</div>
-      <div class="frow" role="group" aria-label="Art des Spiels"><span class="flabel">Lust auf</span>
-        ${KINDS.filter((kind) => known.some((g) => g.kind === kind)).map((kind) => chip('kind', kind, kind, shelfFilter.kind === kind)).join('')}
-        ${chip('local', '1', 'an einem Gerät', shelfFilter.local)}</div>
-      <p class="fcount" id="shelf-count" role="status">${active ? `${shown.length} von ${known.length} Spielen` : `${known.length} Spiele`}${
-        active ? ' · <button type="button" class="flink" data-filter="reset">Filter zurücksetzen</button>' : ''}</p>`;
+      <div class="fbar">
+        <p class="fcount" id="shelf-count" role="status">${active ? `${shown.length} von ${known.length} Spielen` : `${known.length} Spiele`}${
+          active ? ' · <button type="button" class="flink" data-filter="reset">zurücksetzen</button>' : ''}</p>
+        <button type="button" class="fchip ftoggle ${on ? 'on' : ''}" id="shelf-filter-toggle" data-filter="toggle" aria-expanded="${shelfOpen}" aria-controls="shelf-filter-body">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8.500V19l-4 2v-7.500Z" fill="currentColor"/></svg>Filter${on ? ` <b>${on}</b>` : ''}</button>
+      </div>
+      <div class="fbody" id="shelf-filter-body" ${shelfOpen ? '' : 'hidden'}>
+        <div class="frow" role="group" aria-label="Wie viele spielen mit?"><span class="flabel">Wir sind</span>
+          ${[1, 2, 3, 4, 5, 6].map((n) => chip('persons', n, n === 1 ? 'allein' : `zu ${n}.`, shelfFilter.persons === n)).join('')}</div>
+        <div class="frow" role="group" aria-label="Art des Spiels"><span class="flabel">Lust auf</span>
+          ${KINDS.filter((kind) => known.some((g) => g.kind === kind)).map((kind) => chip('kind', kind, kind, shelfFilter.kind === kind)).join('')}
+          ${chip('local', '1', 'an einem Gerät', shelfFilter.local)}</div>
+      </div>`;
     $('shelf').innerHTML = shown.map((g) => `
       <a class="box" href="/${g.id}" data-link data-game="${g.id}">
         <div class="box-art"><div class="box-art-in">${games[g.id].art ?? ''}</div></div>
@@ -327,7 +337,8 @@ window.Sammlung = (() => {
     if (!button) return;
     const { filter, value } = button.dataset;
     // Ein zweiter Tipp auf denselben Filter nimmt ihn wieder heraus
-    if (filter === 'reset') shelfFilter = { persons: 0, kind: '', local: false };
+    if (filter === 'toggle') shelfOpen = !shelfOpen;
+    else if (filter === 'reset') shelfFilter = { persons: 0, kind: '', local: false };
     else if (filter === 'persons') shelfFilter.persons = shelfFilter.persons === Number(value) ? 0 : Number(value);
     else if (filter === 'kind') shelfFilter.kind = shelfFilter.kind === value ? '' : value;
     else shelfFilter.local = !shelfFilter.local;
@@ -339,6 +350,8 @@ window.Sammlung = (() => {
   // ---- Spielseite ------------------------------------------------------------------------------
 
   function renderGamePage(gameId, invite) {
+    // Zurück im Regal ist der Filter wieder zugeklappt (die Auswahl selbst bleibt)
+    shelfOpen = false;
     const info = catalog.find((g) => g.id === gameId);
     const module = games[gameId];
     $('game-art').innerHTML = module.art ?? '';

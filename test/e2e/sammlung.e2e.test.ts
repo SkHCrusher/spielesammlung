@@ -13,12 +13,12 @@ async function deploy(page: Page, build: string) {
 }
 
 describe('Spieleregal', () => {
-  test('kleine Kacheln nebeneinander, Filter nach Personenzahl, Art und „an einem Gerät“ – und kein „Bald mehr“', async () => {
+  test('kleine Kacheln nebeneinander, aufklappbarer Filter nach Personenzahl, Art und „an einem Gerät“ – und kein „Bald mehr“', async () => {
     const page = await phone(devices['iPhone 13']);
     await page.goto(env.url);
     await page.locator('#shelf .box').first().waitFor();
     const all = await page.locator('#shelf .box').count();
-    assert.ok(all >= 11);
+    assert.ok(all >= 12);
     assert.equal(await page.locator('#shelf .soon').count(), 0);
     assert.doesNotMatch(await page.textContent('#home') ?? '', /Bald mehr|in Arbeit/);
     assert.equal((await page.textContent('#shelf-count'))?.trim(), `${all} Spiele`);
@@ -27,6 +27,11 @@ describe('Spieleregal', () => {
     assert.equal(boxes[0][1], boxes[1][1]);
     assert.ok(boxes[0][2] <= boxes[1][0]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
+    // Der Filter ist nur eine schmale Zeile; die Auswahl klappt erst mit dem Knopf auf
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
+    assert.ok((await page.locator('#shelf-filter').boundingBox())!.height <= 44, 'der Filter nimmt kaum Platz');
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-toggle').getAttribute('aria-expanded'), 'true');
     const ids = () => page.$$eval('#shelf .box', (els) => els.map((el) => (el as HTMLElement).dataset.game));
     // Allein: alles, was allein oder gegen den Computer geht – Schiffe ja (Computer), Flurfunk ja
     await page.click('[data-filter="persons"][data-value="1"]');
@@ -50,7 +55,12 @@ describe('Spieleregal', () => {
     await page.locator('#modes [data-mode]').first().waitFor();
     await page.click('.back');
     await page.locator('#shelf .box').first().waitFor();
-    assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 3);
+    // … zugeklappt, aber der Knopf zeigt, dass drei Filter gesetzt sind
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
+    assert.match(await page.textContent('#shelf-filter-toggle') ?? '', /Filter\s*3/);
+    assert.equal(await page.locator('#shelf-filter-toggle.on').count(), 1);
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-body .fchip.on').count(), 3);
     // Passt nichts, steht das da; noch ein Tipp nimmt einen Filter heraus, „zurücksetzen“ alle
     await page.click('[data-filter="kind"][data-value="Rätsel"]');
     assert.equal(await page.locator('#shelf .box').count(), 0);
@@ -60,6 +70,8 @@ describe('Spieleregal', () => {
     await page.click('[data-filter="reset"]');
     assert.equal(await page.locator('#shelf .box').count(), all);
     assert.equal(await page.locator('#shelf-filter .fchip.on').count(), 0);
+    await page.click('#shelf-filter-toggle');
+    assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);
     assert.deepEqual(page.errors, []);
   });
 });
@@ -210,7 +222,7 @@ describe('Klappmodus', () => {
   const DUO = { viewport: { width: 703, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
   /** Hochkant und groß, aber breiter als ein Faltgerät: Hier gibt es nur den Knopf */
   const TABLET = { ...DUO, viewport: { width: 760, height: 1000 } };
-  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk'];
+  const GAMES = ['wuerfel', 'einundzwanzig', 'muenzschieber', 'schiffe', 'flickenland', 'stichelei', 'doppelkopf', 'inselflucht', 'levelsprung', 'stoerfall', 'flunkerbecher', 'flurfunk'];
   /** Alles Sichtbare am Spieltisch, das den Knick (Bildschirmmitte) überdeckt. */
   const onCrease = (page: Page) => page.evaluate(() => {
     const mid = window.innerHeight / 2;
