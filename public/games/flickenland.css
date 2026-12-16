@@ -56,6 +56,13 @@ button.fl-stack:focus-visible { outline: 2px solid var(--theme-accent); outline-
   display: grid; place-items: center; text-wrap: balance;
   background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
 }
+.fl-turn { font-size: 1.05rem; }
+.fl-before { display: block; margin-top: 2px; font-size: .8rem; font-weight: 500; opacity: .72; }
+/* Selbst dran: goldener, leicht pulsierender Rahmen */
+.fl-status.mine { background: rgba(246, 208, 106, .14); box-shadow: inset 0 0 0 2px var(--theme-accent), 0 0 18px -4px var(--theme-accent); animation: fl-mine 1.8s ease-in-out infinite; }
+.fl-status.mine .fl-turn { color: var(--theme-accent); font-size: 1.2rem; }
+@keyframes fl-mine { 50% { box-shadow: inset 0 0 0 2px var(--theme-accent), 0 0 26px 0 var(--theme-accent); } }
+@media (prefers-reduced-motion: reduce) { .fl-status.mine { animation: none; } }
 
 .fl-frame { position: relative; min-width: 0; }
 .fl-board {
