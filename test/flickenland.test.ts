@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { around, at, codeOf, DECK, deckCodes, fitsAt, FlickenlandGame, features, freeSpots, region, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
+import { around, at, codeOf, DECK, worth, deckCodes, fitsAt, FlickenlandGame, features, freeSpots, region, rotate, tileOf, type Board } from '../src/games/flickenland/game.js';
 
 const ONLINE = new Set(['dev-a', 'dev-b']);
 const first = () => 0;
@@ -134,6 +134,41 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 6, kind: 1 }, { seatId: b, points: 6, kind: 1 }]);
     assert.deepEqual(view(game).scores, { [a]: 6, [b]: 6 });
     assert.deepEqual(view(game).figuresLeft, { [a]: 4, [b]: 4 });
+  });
+
+  test('Mehrheit: Stehen in einer Stadt zwei Figuren von Anna und eine von Ben, bekommt nur Anna die Punkte', () => {
+    const game = started(['0000'], { names: ['Anna', 'Ben'], plaettchen: 12 });
+    const [a, b] = game.seats.map((s) => s.id);
+    // Die Hand wird für den Test passend gemacht: gelegt wird immer das erste Plättchen
+    const put = (code: string, cell: string, figure?: number) => {
+      const seat = game.currentSeat()!;
+      (game as unknown as { hands: Map<string, unknown[]> }).hands.get(seat.id)![0] = tileOf(code);
+      assert.equal(place(game, 0, 0, cell, figure), null, `${code} auf ${cell}`);
+    };
+    put('0100', '0,-1', 0); // Anna: Stadt nach rechts, mit Figur
+    put('0000', '1,0');
+    put('0100', '0,-2', 0); // Anna: zweite Stadt darüber, mit Figur
+    put('0000', '2,0');
+    put('0000', '-1,0');
+    put('0001', '2,-1', 0); // Ben: Stadt nach links, mit Figur
+    put('0011', '1,-2'); // verbindet Annas obere Stadt nach unten
+    put('0000', '3,0');
+    put('1101', '1,-1'); // schließt alles zu einer Stadt aus fünf Plättchen
+    assert.deepEqual(view(game).lastMove?.gains, [{ seatId: a, points: 10, kind: 1 }]);
+    assert.deepEqual(view(game).scores, { [a]: 10, [b]: 0 });
+    assert.deepEqual(view(game).figuresLeft, { [a]: 4, [b]: 4 }, 'alle Figuren kommen zurück');
+  });
+
+  test('getrennte Stadtteile: Liegen beide Teile eines Plättchens in derselben Stadt, zählt jeder Teil', () => {
+    // Unten links das geteilte Plättchen (Stadt oben und rechts, getrennt); die drei anderen führen die Stadt im Kreis herum
+    const board: Board = new Map([[at(0, 0), tileOf('1100S')], [at(0, -1), tileOf('0110')], [at(1, -1), tileOf('0011')], [at(1, 0), tileOf('1001')]]);
+    const r = region(board, new Map(), at(0, 0), features(board.get(at(0, 0))!).findIndex((f) => f.kind === 1));
+    assert.deepEqual([r.open, r.cells.size, r.pieces], [false, 4, 5], 'vier Plättchen, fünf Stadtteile');
+    assert.equal(worth(r), 10, 'geschlossen: 2 je Teil');
+    // Gehören die Teile zu verschiedenen Städten, zählt jede nur ihren eigenen
+    board.delete(at(1, -1));
+    const open = region(board, new Map(), at(0, 0), features(board.get(at(0, 0))!).findIndex((f) => f.kind === 1 && f.where.includes(0)));
+    assert.deepEqual([open.open, open.pieces], [true, 2]);
   });
 
   test('Kloster: rundum umbaut bringt 9 Punkte', () => {

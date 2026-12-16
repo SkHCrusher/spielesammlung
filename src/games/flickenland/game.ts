@@ -205,6 +205,8 @@ export interface Region {
   terrain: Terrain;
   /** Orte der Plättchen des Gebiets. */
   cells: Set<string>;
+  /** Teile des Gebiets: Liegen auf einem Plättchen zwei getrennte Stücke derselben Stadt, zählt jedes. */
+  pieces: number;
   /** Hat das Gebiet noch eine Kante, an der nichts liegt? */
   open: boolean;
   towers: number;
@@ -216,7 +218,7 @@ export interface Region {
 export function region(board: Board, figures: Figures, cell: string, feature: number): Region {
   const seen = new Set<string>();
   const kind = features(board.get(cell)!)[feature].kind;
-  const result: Region = { terrain: kind, cells: new Set(), open: false, towers: 0, figures: [] };
+  const result: Region = { terrain: kind, cells: new Set(), pieces: 0, open: false, towers: 0, figures: [] };
   const stack: [string, number][] = [[cell, feature]];
   while (stack.length) {
     const [here, index] = stack.pop()!;
@@ -226,6 +228,7 @@ export function region(board: Board, figures: Figures, cell: string, feature: nu
     const part = features(tile)[index];
     if (part.central && tile.extra === 'T') result.towers++;
     result.cells.add(here);
+    result.pieces++;
     if (figures.get(here)?.spot === index) result.figures.push(here);
     for (const place of part.where) {
       const side = kind === 0 ? place >> 1 : place;
@@ -252,12 +255,12 @@ export function around(board: Board, cell: string): number {
 }
 
 /**
- * Punkte eines Gebiets. Weg: 1 je Plättchen. Burg: geschlossen 2 je Plättchen und 2 je Turm, offen
- * (Schlusswertung) je 1. Wiese (nur am Schluss): 1 je zwei Plättchen.
+ * Punkte eines Gebiets. Weg: 1 je Plättchen. Burg: geschlossen 2 je Teil und 2 je Turm, offen
+ * (Schlusswertung) je 1 – getrennte Stadtteile auf einem Plättchen zählen einzeln. Wiese (nur am Schluss): 1 je zwei Plättchen.
  */
 export function worth(r: Region): number {
   if (r.terrain === 2) return r.cells.size;
-  if (r.terrain === 1) return (r.cells.size + r.towers) * (r.open ? 1 : 2);
+  if (r.terrain === 1) return (r.pieces + r.towers) * (r.open ? 1 : 2);
   return Math.floor(r.cells.size / 2);
 }
 
