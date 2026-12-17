@@ -214,6 +214,10 @@ oder online, jede Person am eigenen Handy; freie Plätze füllen Computer-Spiele
 - **Punkte je Spiel:** Gewonnen, „gegen die Alten“, keine 90/60/30, schwarz, dazu (abschaltbar: „Ohne (klassisch)“) Sonderpunkte für gefangenen Fuchs
   (Karo-Ass), Doppelkopf (Stich ab 40 Augen) und Karlchen (Kreuz-Bube macht den letzten Stich). Gewinner bekommen
   den Spielwert gut-, Verlierer abgeschrieben. Nach 4, 8, 12 oder 16 Spielen gewinnt der höchste Stand.
+- **Computer-Spieler** in drei Stufen (`src/games/doppelkopf/bot.ts`, Einstellung „Computer-Spieler“): Leicht spielt
+  einfach; Mittel folgt den gängigen Faustregeln (frische Asse, Re zieht Trumpf, schmieren, hoch einstechen) und merkt
+  sich Fehlfarben und Anspiel-Hinweise; Stark verteilt die unbekannten Karten 40-mal passend zum Wissen am Tisch,
+  spielt jede Verteilung zu Ende und nimmt die im Schnitt beste Karte. Keine Stufe sieht fremde Karten.
 - Noch nicht dabei: Ansagen, Soli und Armut.
 - Die Handkarten bleiben auf dem Server; jedes Gerät bekommt nur die eigenen und nur die Parteien, die sich gezeigt haben.
 

@@ -3,6 +3,7 @@
 // Die Handkarten bleiben auf dem Server: Jedes Gerät bekommt nur die eigenen zu sehen.
 // Gespielt wird das Normalspiel mit Hochzeit und Sonderpunkten (Fuchs, Karlchen, Doppelkopf).
 
+import { expertCard, smartCard } from './bot.js';
 import { shuffle, TableGame, type ActionResult, type Random, type Seat } from '../table.js';
 
 /** Farben: C = Kreuz, S = Pik, H = Herz, D = Karo. */
@@ -218,6 +219,11 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
   private wedding: { seatId: string; partnerSeatId: string | null; solo: boolean; open: boolean } | null = null;
   private extras: Extra[] = [];
   private gone: Card[] = [];
+  /** Was ein Platz nachweislich nicht mehr hat ('T' oder Farbe) – das sieht jede/r am Tisch. */
+  private voids = new Map<string, Set<string>>();
+  private level = 1;
+  /** Vermutete Parteien: Wer als Erstes Trumpf anspielt, ist meist Re; wer Fehl ohne Ass anspielt, meist Kontra. */
+  private hints = new Map<string, Party>();
   private scores = new Map<string, number>();
   private history: GameResult[] = [];
   /** Vorgegebene Karten für das nächste Austeilen (Tests): reihum ab der Person links vom Geber. */
@@ -263,6 +269,16 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
         ],
         default: 1,
       },
+      {
+        id: 'computer',
+        label: 'Computer-Spieler',
+        options: [
+          { value: 0, label: 'Leicht' },
+          { value: 1, label: 'Mittel' },
+          { value: 2, label: 'Stark' },
+        ],
+        default: 1,
+      },
     ]);
   }
 
@@ -277,6 +293,7 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
     this.nines = this.settings.neunen === 1;
     this.secondDulle = this.settings.dulle === 1;
     this.specials = this.settings.sonder === 1;
+    this.level = this.settings.computer;
     this.game = 0;
     this.dealer = this.seats.length - 1;
     this.scores = new Map(this.seats.map((seat) => [seat.id, 0]));
@@ -324,6 +341,8 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
     this.trickNo = 0;
     this.extras = [];
     this.gone = [];
+    this.voids = new Map(this.seats.map((seat) => [seat.id, new Set<string>()]));
+    this.hints = new Map();
     this.shown = new Set();
     // Die Kreuz-Damen bestimmen die Parteien; hält jemand beide, ist das eine Hochzeit
     const queens = (seat: Seat) => this.hands.get(seat.id)!.filter((card) => faceOf(card) === 'CQ').length;
@@ -365,6 +384,9 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
     if (!isCard(card) || !hand.includes(card)) return 'Diese Karte hast du nicht.';
     if (!playable(hand, this.trick).includes(card)) return isTrump(this.trick[0].card) ? 'Du musst Trumpf bedienen.' : 'Du musst die angespielte Farbe bedienen.';
     hand.splice(hand.indexOf(card), 1);
+    if (!this.trick.length && !this.hints.has(seat.id) && !this.wedding && rankOf(card) !== 'A') this.hints.set(seat.id, isTrump(card) ? 're' : 'kontra');
+    // Nicht bedient: Diese Farbe (bzw. Trumpf) hat der Platz nicht mehr
+    if (this.trick.length && groupOf(card) !== groupOf(this.trick[0].card)) this.voids.get(seat.id)?.add(groupOf(this.trick[0].card));
     this.trick.push({ seatId: seat.id, card });
     this.gone.push(card);
     // Mit der Kreuz-Dame zeigt sich Re – liegen beide, wissen alle Bescheid
@@ -463,8 +485,27 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
   botStep(): ActionResult {
     const seat = this.currentSeat();
     if (!seat?.bot) return 'Der Computer ist nicht dran.';
-    return this.play(botCard({
+    const table = {
       hand: this.hands.get(seat.id)!, trick: this.trick, me: seat.id, parties: this.partiesFor(seat.id), gone: this.gone, secondDulle: this.secondDulle,
+    };
+    // Leicht: einfache Faustregel. Mittel: die Regeln guter Runden. Stark: rechnet zusätzlich Verteilungen durch.
+    if (this.level === 0) return this.play(botCard(table));
+    const expert = {
+      ...table,
+      seats: this.seats.map((s) => s.id),
+      voids: Object.fromEntries(this.seats.map((s) => [s.id, [...(this.voids.get(s.id) ?? [])]])),
+      hints: Object.fromEntries(this.seats.map((s) => [s.id, s.id === seat.id ? null : this.hints.get(s.id) ?? null])),
+      nines: this.nines,
+      specials: this.specials,
+    };
+    if (this.level === 1) return this.play(expertCard(expert));
+    return this.play(smartCard({
+      ...expert,
+      counts: Object.fromEntries(this.seats.map((s) => [s.id, this.hands.get(s.id)!.length])),
+      eyes: Object.fromEntries(this.seats.map((s) => [s.id, this.won.get(s.id)!.reduce((sum, card) => sum + eyesOf(card), 0)])),
+      wedding: this.wedding && { seatId: this.wedding.seatId, open: this.wedding.open },
+      samples: 40,
+      random: this.random,
     }));
   }
 

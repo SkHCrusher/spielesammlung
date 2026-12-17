@@ -27,6 +27,10 @@
         in der Lobby abschaltbar („Ohne (klassisch)“): Dann zählen nur die Punkte davor.
         Die Gewinner bekommen die Punkte gut-, die Verlierer abgeschrieben.</li>
       <li><b>Ende:</b> Nach der eingestellten Zahl von Spielen gewinnt, wer die meisten Punkte hat.</li>
+      <li><b>Computer-Spieler:</b> In der Lobby wählbar. <b>Leicht</b> spielt einfach drauflos. <b>Mittel</b> hält sich an die
+        gängigen Faustregeln (Asse früh, Re zieht Trumpf, dem Partner schmieren, hoch einstechen) und merkt sich, wer welche Farbe
+        nicht mehr hat. <b>Stark</b> rechnet zusätzlich jeden Zug mit vielen denkbaren Kartenverteilungen durch.
+        Niemand schaut dabei in fremde Karten.</li>
       <li><b>Noch nicht dabei:</b> Ansagen (Re, Kontra, keine 90 …), Soli und Armut.</li>
     </ul>`;
 
