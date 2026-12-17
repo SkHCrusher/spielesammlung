@@ -12,12 +12,13 @@ const plays = (...cards: Card[]) => cards.map((card, i) => ({ seatId: String(i),
  * Anna, Ben, Cleo und Dora an je einem Gerät. `hands` gibt die Hände vor (in dieser Reihenfolge); Cleo gibt im
  * ersten Spiel nicht – Dora gibt, Anna spielt aus.
  */
-function table({ hands = [] as Card[][], spiele = 4, neunen = 1, dulle = 0 } = {}) {
+function table({ hands = [] as Card[][], spiele = 4, neunen = 1, dulle = 0, sonder = 1 } = {}) {
   const game = new DoppelkopfGame(first);
   for (const [i, name] of ['Anna', 'Ben', 'Cleo', 'Dora'].entries()) game.addSeat(`dev-${'abcd'[i]}`, name);
   assert.equal(game.setSetting('spiele', spiele), null);
   assert.equal(game.setSetting('neunen', neunen), null);
   assert.equal(game.setSetting('dulle', dulle), null);
+  assert.equal(game.setSetting('sonder', sonder), null);
   stack(game, hands);
   assert.equal(game.start(), null);
   const [a, b, c, d] = game.seats.map((s) => s.id);
@@ -167,6 +168,19 @@ describe('Doppelkopf: Parteien, Hochzeit und Abrechnung', () => {
     assert.ok(r.lines.some((l) => l.text === 'Fuchs gefangen' && l.party === 'kontra'), JSON.stringify(r.lines));
     assert.ok(r.lines.some((l) => l.text === 'Doppelkopf' && l.party === 'kontra'));
     assert.equal(Object.values(r.delta).reduce((x, y) => x + y, 0), 0);
+    assert.equal(view(game).specials, true);
+
+    // Klassisch ohne Sonderpunkte: dieselben Karten, aber nur Gewonnen, gegen die Alten, keine 90/60/30, schwarz
+    const plain = table({ hands, sonder: 0 }).game;
+    assert.equal(view(plain).specials, false);
+    for (const card of ['DAa', 'HTb', 'DTa', 'DTb']) assert.equal(play(plain, card), null);
+    finish(plain);
+    const p = view(plain).history[0];
+    assert.deepEqual([p.winner, p.eyes], [r.winner, r.eyes], 'das Spiel selbst läuft gleich');
+    assert.ok(p.lines.every((l) => /^(Gewonnen|Gegen die Alten|Keine (90|60|30)|Schwarz)$/.test(l.text)), JSON.stringify(p.lines));
+    assert.deepEqual(p.lines, r.lines.filter((l) => !['Fuchs gefangen', 'Doppelkopf', 'Karlchen'].includes(l.text)));
+    assert.equal(p.value, p.lines.length);
+    assert.equal(Object.values(p.delta).reduce((x, y) => x + y, 0), 0);
   });
 
   test('Karlchen: Der Kreuz-Bube gewinnt den letzten Stich', () => {

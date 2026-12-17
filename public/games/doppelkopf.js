@@ -23,7 +23,8 @@
         spielt mit. Gewinnt die Person alle drei selbst, spielt sie allein gegen drei – das zählt dreifach.</li>
       <li><b>Punkte je Spiel:</b> 1 fürs Gewinnen, 1 für Kontra „gegen die Alten“, je 1, wenn die Verlierer unter 90, 60 oder 30 Augen
         bleiben oder keinen Stich machen. <b>Sonderpunkte</b> für jede Partei: ein <b>Fuchs</b> (Karo-Ass) der Gegenseite gefangen,
-        ein <b>Doppelkopf</b> (Stich mit 40 Augen oder mehr), <b>Karlchen</b> (Kreuz-Bube gewinnt den letzten Stich).
+        ein <b>Doppelkopf</b> (Stich mit 40 Augen oder mehr), <b>Karlchen</b> (Kreuz-Bube gewinnt den letzten Stich) –
+        in der Lobby abschaltbar („Ohne (klassisch)“): Dann zählen nur die Punkte davor.
         Die Gewinner bekommen die Punkte gut-, die Verlierer abgeschrieben.</li>
       <li><b>Ende:</b> Nach der eingestellten Zahl von Spielen gewinnt, wer die meisten Punkte hat.</li>
       <li><b>Noch nicht dabei:</b> Ansagen (Re, Kontra, keine 90 …), Soli und Armut.</li>
@@ -96,7 +97,7 @@
   }
 
   function renderInfo() {
-    $('dk-info').innerHTML = `<span class="dk-round">Spiel <b>${game.game}</b> von ${game.games}</span>${game.wedding ? '<span class="dk-note">Hochzeit</span>' : ''}`;
+    $('dk-info').innerHTML = `<span class="dk-round">Spiel <b>${game.game}</b> von ${game.games}</span>${game.specials ? '' : '<span class="dk-plain" title="Fuchs, Doppelkopf und Karlchen zählen nicht">ohne Sonderpunkte</span>'}${game.wedding ? '<span class="dk-note">Hochzeit</span>' : ''}`;
   }
 
   /** Was die Hochzeit gerade bedeutet – aus der Sicht dieses Geräts. `plain` ohne Auszeichnung (für die Meldung). */

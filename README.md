@@ -211,7 +211,7 @@ oder online, jede Person am eigenen Handy; freie Plätze füllen Computer-Spiele
 - **Augen:** Ass 11, Zehn 10, König 4, Dame 3, Bube 2 – zusammen 240. Re gewinnt mit 121, Kontra mit 120.
 - **Hochzeit:** Wer beide Kreuz-Damen hält, spielt mit der Person, die als erste einen der ersten drei Stiche gewinnt.
   Gewinnt er alle drei selbst, spielt er allein gegen drei (zählt dreifach).
-- **Punkte je Spiel:** Gewonnen, „gegen die Alten“, keine 90/60/30, schwarz, dazu Sonderpunkte für gefangenen Fuchs
+- **Punkte je Spiel:** Gewonnen, „gegen die Alten“, keine 90/60/30, schwarz, dazu (abschaltbar: „Ohne (klassisch)“) Sonderpunkte für gefangenen Fuchs
   (Karo-Ass), Doppelkopf (Stich ab 40 Augen) und Karlchen (Kreuz-Bube macht den letzten Stich). Gewinner bekommen
   den Spielwert gut-, Verlierer abgeschrieben. Nach 4, 8, 12 oder 16 Spielen gewinnt der höchste Stand.
 - Noch nicht dabei: Ansagen, Soli und Armut.
