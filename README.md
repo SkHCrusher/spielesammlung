@@ -151,7 +151,7 @@ sind wie alte Stiche gezeichnet (Tuschelinien, Schraffur, wenige Druckfarben).
 - Sofort gewertet: geschlossener Pfad 1 Punkt je Plättchen; geschlossene Stadt 2 je Plättchen (getrennte Stadtteile eines Plättchens zählen einzeln) und 2 je
   Uhrturm; rundum umbaute Ruine 9. Die Figur kommt zurück; bei mehreren Figuren zählt die Mehrheit.
 - Schlusswertung: Pfad 1 je Plättchen, offene Stadt 1 je Plättchen und Uhrturm, Ruine 1 + Nachbarn,
-  Ödland 1 je zwei Plättchen.
+  Ödland 3 je fertiger Stadt, die daran grenzt.
 - Die Schlusswertung wird Posten für Posten gezählt (Pfade, Städte, Ruinen, zuletzt Ödland); die Siegerehrung
   zeigt je Person, woher die Punkte kommen (`parts`).
 - Fester Stapel: Es gibt einen Satz von 77 Plättchen (`DECK`) – Pfade auf knapp zwei Dritteln der Plättchen,

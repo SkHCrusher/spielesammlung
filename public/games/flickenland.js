@@ -22,7 +22,7 @@
       <li><b>Zurück:</b> Nach einer Wertung kommt die Figur zurück zu dir. Stehen mehrere Figuren im selben Gebiet,
         bekommt die Punkte, wer dort die meisten hat – bei Gleichstand alle.</li>
       <li><b>Am Schluss</b> zählt auch Unfertiges: Pfade 1 Punkt je Plättchen, offene Städte nur 1 Punkt je Plättchen und Uhrturm,
-        Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland 1 Punkt je zwei Plättchen.</li>
+        Ruinen 1 Punkt für sich und jedes Plättchen drumherum, Ödland <b>3 Punkte für jede fertige Stadt</b>, die daran grenzt (unfertige Städte bringen dem Ödland nichts).</li>
       <li><b>Stapel:</b> Gespielt wird mit einem festen Satz von 77 Plättchen. Für die Partie wird daraus ein Stapel gemischt – ein Plättchen
         für den Start und für jede Person so viele, wie sie legt. Oben siehst du, wie viele noch kommen und wie viele davon Stadt, Pfad oder Ruine zeigen. Tippe auf „Stapel“, um jede Sorte mit ihrer Anzahl zu sehen.
         Ist der Stapel leer, wird deine Hand kleiner.</li>
@@ -711,7 +711,8 @@
     const rows = !detailOpen ? '' : `<ol class="fl-dlist">${list.map((d, i) => {
       const seats = Object.keys(d.counts);
       const contest = seats.length > 1 ? `<small class="fl-dnote">Figuren: ${seats.map((id) => `${esc(app.seatName(id))} ${d.counts[id]}`).join(', ')}</small>` : '';
-      const size = d.kind === 3 ? '' : `${d.cells.length} Plättchen · `;
+      // Ödland zählt nach fertigen Städten am Rand, nicht nach Größe
+      const size = d.kind === 3 ? '' : d.kind === 0 ? `${d.towns === 1 ? '1 fertige Stadt' : `${d.towns ?? 0} fertige Städte`} am Rand · ` : `${d.cells.length} Plättchen · `;
       return `<li><button type="button" class="fl-ditem ${i === detailPick ? 'on' : ''}" data-detail="${i}" aria-pressed="${i === detailPick}" style="--c:${app.seatColor(d.winners[0])}">
         <span class="fl-chip ${KINDS[d.kind]}">${NAMES[d.kind]}</span>
         <span class="fl-dwho">${names(d.winners)} <b>+${d.points}</b></span>

@@ -244,28 +244,28 @@ describe('Rostland im Browser', () => {
         assert.match(await page.locator('.fl-last').getAttribute('title') ?? '', /Zuletzt gelegt von Anna/);
       }
     }
-    // Schlusswertung: Ödland aus neun Plättchen → 4 Punkte, zusammen 8
+    // Schlusswertung: das Ödland grenzt an die eine fertige Stadt → 3 Punkte, zusammen 7
     // … gezählt wird Posten für Posten: erst danach steht der Endstand da und die Siegerehrung erscheint
-    await page.waitForFunction(() => /Schlusswertung 1\/1: .*\+4 \(Ödland\)/.test(document.querySelector('#fl-status')?.textContent ?? ''));
+    await page.waitForFunction(() => /Schlusswertung 1\/1: .*\+3 \(Ödland\)/.test(document.querySelector('#fl-status')?.textContent ?? ''));
     assert.equal(await page.locator('#finish-dialog[open]').count(), 0, 'die Siegerehrung wartet aufs Zählen');
     // Die Figur steht beim Zählen noch da und leuchtet – erst danach ist sie fort
     assert.equal(await page.locator('.fl-cell.scoring .pawn.scoring').count(), 1);
-    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '8', 'der Streifen zählt mit');
+    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '7', 'der Streifen zählt mit');
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 1);
     await page.locator('#finish-dialog[open]').waitFor();
     assert.equal(await page.locator('.fl-cell.full .pawn').count(), 0);
     assert.equal(await page.locator('.fl-cell.scoring, .fl-last').count(), 0);
-    assert.match(await page.textContent('#winner-line') ?? '', /8 Punkte!/);
-    assert.equal(await player(page, 'Anna').locator('b').textContent(), '8');
+    assert.match(await page.textContent('#winner-line') ?? '', /7 Punkte!/);
+    assert.equal(await player(page, 'Anna').locator('b').textContent(), '7');
     // Aufteilung: woher die Punkte kommen
-    assert.equal((await page.textContent('#podium .fl-chip.land:not([hidden])'))?.trim(), 'Ödland 4');
+    assert.equal((await page.textContent('#podium .fl-chip.land:not([hidden])'))?.trim(), 'Ödland 3');
     assert.equal(await page.locator('#podium .fl-chip:not([hidden])').count(), 2, 'nur die Arten mit Punkten');
-    // … als Streifen auf gemeinsamer Skala: 8 Punkte → Skala bis 10, Ödland und Stadt je 40 %
+    // … als Streifen auf gemeinsamer Skala: 7 Punkte → Skala bis 10, Ödland 30 %, Stadt 40 %
     const widths = await page.$$eval('#podium .fl-seg', (els) => els.map((el) => (el as HTMLElement).style.width));
-    assert.deepEqual(widths, ['40%', '40%', '0%', '0%']);
+    assert.deepEqual(widths, ['30%', '40%', '0%', '0%']);
     // Dieselben Streifen stehen unter der Landschaft – dort sind sie beim Zählen mitgewachsen
-    assert.deepEqual(await page.$$eval('#fl-tally .fl-seg', (els) => els.map((el) => (el as HTMLElement).style.width)), ['40%', '40%', '0%', '0%']);
-    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '8');
+    assert.deepEqual(await page.$$eval('#fl-tally .fl-seg', (els) => els.map((el) => (el as HTMLElement).style.width)), ['30%', '40%', '0%', '0%']);
+    assert.equal(await page.locator('#fl-tally .fl-ttotal').textContent(), '7');
     assert.deepEqual(await page.$$eval('#fl-tally .fl-ticks span', (els) => els.map((el) => el.textContent)), ['0', '2', '4', '6', '8', '10']);
     // Ergebnis ansehen – und von dort wieder zurück zur Siegerehrung
     await page.click('#view-result');
@@ -278,7 +278,7 @@ describe('Rostland im Browser', () => {
     const items = page.locator('.fl-ditem');
     assert.equal(await items.count(), 2);
     assert.match(await items.nth(0).textContent() ?? '', /Stadt\s+Anna \+4\s+2 Plättchen · fertig gebaut/);
-    assert.match(await items.nth(1).textContent() ?? '', /Ödland\s+Anna \+4\s+9 Plättchen · Schlusswertung/);
+    assert.match(await items.nth(1).textContent() ?? '', /Ödland\s+Anna \+3\s+1 fertige Stadt am Rand · Schlusswertung/);
     assert.equal(await page.locator('.fl-cell.picked').count(), 0);
     await items.nth(0).click();
     assert.equal(await page.locator('#fl-map.picking .fl-cell.picked').count(), 2);
