@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { expertCard, smartCard } from '../src/games/doppelkopf/bot.js';
 import {
   botCard, DoppelkopfGame, eyesOf, fullDeck, groupOf, isCard, isTrump, playable, sortHand, trickWinner, trumpPower, type Card, type DoppelkopfView,
 } from '../src/games/doppelkopf/game.js';
@@ -267,6 +268,125 @@ describe('Doppelkopf: Parteien, Hochzeit und Abrechnung', () => {
     assert.deepEqual(Object.values(v.hands).map((h) => h.count), [10, 10, 10, 10]);
     assert.ok(v.hands[game.seats[0].id].cards!.every((card) => card[1] !== '9'));
     assert.equal(v.nines, false);
+  });
+});
+
+describe('Doppelkopf: Computer-Stufen', () => {
+  /** Zufall mit festem Startwert – so sind die Vergleiche wiederholbar. */
+  const seeded = (seed: number) => (min: number, max: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return min + Math.floor((seed / 2147483648) * (max - min));
+  };
+  const ex = { me: 'x', gone: [] as Card[], secondDulle: false, seats: ['x', 'p', 'q', 'r'] };
+
+  test('Einstellung: Leicht, Mittel (Standard) und Stark – jede Stufe spielt eine Partie regelgerecht zu Ende', () => {
+    for (const level of [0, 1, 2]) {
+      const game = new DoppelkopfGame(seeded(7 + level));
+      game.addSeat('dev-a', 'Anna');
+      for (let i = 0; i < 3; i++) game.addBot('dev-a');
+      assert.equal(game.settings.computer, 1);
+      assert.equal(game.setSetting('computer', level), null);
+      assert.equal(game.setSetting('spiele', 4), null);
+      assert.equal(game.start(), null);
+      for (let guard = 0; guard < 400 && game.phase === 'playing'; guard++) {
+        const seat = game.currentSeat();
+        if (!seat) assert.equal(game.move('next', { seatId: game.seats[0].id }), null);
+        else if (seat.bot) assert.equal(game.botStep(), null, `Stufe ${level}`);
+        else assert.equal(play(game, (game.view(ONLINE, 'dev-a') as unknown as DoppelkopfView).playable[0]), null);
+      }
+      assert.equal(game.phase, 'finished');
+      for (const r of (game.view(ONLINE, 'dev-a') as unknown as DoppelkopfView).history) assert.equal(r.eyes.re + r.eyes.kontra, 240);
+    }
+  });
+
+  test('Mittel – Ausspielen: frisches Ass aus kurzer Farbe, Herz zuletzt; Re zieht Trumpf mit einem Buben, Kontra spielt kleines Fehl', () => {
+    assert.equal(expertCard({ ...ex, hand: ['CQa', 'D9a', 'HAa', 'SAa', 'SKa', 'CAa'], trick: [], parties: { x: 're' } }), 'CAa', 'das blanke Ass zuerst');
+    assert.equal(expertCard({ ...ex, hand: ['D9a', 'HAa', 'H9a'], trick: [], parties: { x: 'kontra' } }), 'HAa');
+    // Alle Farben liefen schon: Re zieht Trumpf – nicht mit Fuchs, Zehn oder dem Kreuz-Buben
+    const gone: Card[] = ['C9a', 'S9a', 'H9a'];
+    assert.equal(expertCard({ ...ex, gone, hand: ['CQa', 'CJa', 'SJa', 'DAa', 'DTa', 'SAa'], trick: [], parties: { x: 're' } }), 'SJa');
+    assert.equal(expertCard({ ...ex, gone, hand: ['DJa', 'DAa', 'STa', 'SKa', 'CKa', 'CKb'], trick: [], parties: { x: 'kontra' } }), 'SKa', 'Kontra: wenig Augen, kurze Farbe');
+  });
+
+  test('Mittel – dem Partner schmieren: der Fuchs zuerst; ist der Stich nicht sicher, bleiben die Augen auf der Hand', () => {
+    const mates = { x: 're' as const, p: 're' as const, q: 'kontra' as const, r: 'kontra' as const };
+    // Partner liegt mit der Herz-Zehn vorn, ich bin Letzter: Fuchs nach Hause
+    const high = [{ seatId: 'q', card: 'DJa' }, { seatId: 'p', card: 'HTa' }, { seatId: 'r', card: 'D9a' }];
+    assert.equal(expertCard({ ...ex, hand: ['DAa', 'DTa', 'DKa', 'CQa'], trick: high, parties: mates }), 'DAa');
+    // Partner liegt nur mit dem Karo-Buben vorn und ein Gegner kommt noch: nichts verschenken
+    const thin = [{ seatId: 'p', card: 'DJa' }];
+    assert.equal(expertCard({ ...ex, hand: ['DAa', 'DTa', 'D9a', 'CQa'], trick: thin, parties: mates }), 'D9a');
+    // Erster Lauf einer Farbe, Partnerin hat das Ass gelegt: die Zehn dazu
+    const first = [{ seatId: 'p', card: 'CAa' }];
+    assert.equal(expertCard({ ...ex, hand: ['CTa', 'C9a', 'HTa'], trick: first, parties: mates }), 'CTa');
+  });
+
+  test('Mittel – stechen: hinten billig und am liebsten mit Augen, im ersten Lauf mit dem Fuchs, später in der Mitte hoch', () => {
+    const foes = { x: 're' as const, p: 'kontra' as const, q: 'kontra' as const, r: null };
+    const full = [{ seatId: 'p', card: 'SAa' }, { seatId: 'q', card: 'STa' }, { seatId: 'r', card: 'SKa' }];
+    assert.equal(expertCard({ ...ex, hand: ['DAa', 'DJa', 'CQa', 'H9a'], trick: full, parties: foes }), 'DAa', 'als Letzter: der Fuchs sticht und kommt heim');
+    // Pik läuft zum ersten Mal, zwei kommen noch: klein einstechen – mit dem Fuchs
+    const fresh = [{ seatId: 'p', card: 'SAa' }];
+    assert.equal(expertCard({ ...ex, hand: ['DAa', 'D9a', 'CQa', 'H9a'], trick: fresh, parties: foes }), 'DAa');
+    // Pik lief schon: Jetzt kann hinten jemand überstechen – mit einer Dame hoch, die Herz-Zehn bleibt
+    assert.equal(expertCard({ ...ex, gone: ['S9a', 'S9b', 'SKb', 'STb', 'SAa'], hand: ['DAa', 'D9a', 'SQa', 'HTa', 'H9a'], trick: fresh, parties: foes }), 'SQa');
+    // Nichts zu holen: die wertloseste Karte weg, der Fuchs bleibt
+    const top = [{ seatId: 'p', card: 'HTa' }, { seatId: 'q', card: 'DKa' }, { seatId: 'r', card: 'D9a' }];
+    assert.equal(expertCard({ ...ex, hand: ['DAa', 'DKb', 'CQa'], trick: top, parties: foes }), 'DKb');
+  });
+
+  test('Stark rechnet mit dem, was am Tisch bekannt ist – und legt immer eine erlaubte Karte', () => {
+    const hand: Card[] = ['CQa', 'HTa', 'DJa', 'D9a', 'CAa', 'CKa', 'SAa', 'S9a', 'HAa', 'H9a', 'DKa', 'SJa'];
+    const table = {
+      ...ex, hand, trick: [], parties: { x: 're' as const, p: null, q: null, r: null }, counts: { x: 12, p: 12, q: 12, r: 12 }, voids: {}, eyes: {},
+      nines: true, specials: true, wedding: null, samples: 12, random: seeded(3),
+    };
+    assert.ok(hand.includes(smartCard(table)));
+    // Bedienen bleibt Pflicht, auch wenn gerechnet wird
+    const led = { ...table, trick: [{ seatId: 'r', card: 'S9b' }], gone: ['S9b'], counts: { x: 12, p: 12, q: 12, r: 11 } };
+    assert.ok(['SAa', 'S9a'].includes(smartCard(led)));
+    // Kurz vor Schluss, wenige Karten unbekannt: Auch dann kommt eine erlaubte Karte – Trumpf muss bedient werden
+    const end = {
+      ...table, hand: ['CJa', 'D9a', 'CAa'] as Card[], counts: { x: 3, p: 3, q: 3, r: 2 },
+      parties: { x: 're' as const, p: 're' as const, q: 'kontra' as const, r: 'kontra' as const },
+      trick: [{ seatId: 'r', card: 'DJa' }],
+      gone: fullDeck().filter((c) => !['CJa', 'D9a', 'CAa', 'DKa', 'H9a', 'S9a', 'C9a', 'D9b', 'HKa', 'SKa', 'CKa'].includes(c)),
+      eyes: { x: 60, p: 60, q: 50, r: 50 }, samples: 8,
+    };
+    assert.ok(['CJa', 'D9a'].includes(smartCard(end)));
+  });
+
+  test('Mittel ist über viele Spiele besser als Leicht (fester Zufall)', () => {
+    // Plätze 1 und 3 spielen Mittel, 2 und 4 Leicht; die Parteien wechseln mit den Karten
+    const random = seeded(11);
+    const game = new DoppelkopfGame(random);
+    for (const name of ['Anna', 'Ben', 'Cleo', 'Dora']) game.addSeat(`dev-${name}`, name);
+    assert.equal(game.setSetting('spiele', 16), null);
+    const inner = game as unknown as {
+      hands: Map<string, Card[]>; trick: { seatId: string; card: Card }[]; gone: Card[]; voids: Map<string, Set<string>>; hints: Map<string, 're' | 'kontra'>;
+      partiesFor(id: string): Record<string, 're' | 'kontra' | null>;
+    };
+    const total = [0, 0];
+    for (let match = 0; match < 12; match++) {
+      assert.equal(match ? game.restart() ?? game.start() : game.start(), null);
+      for (let guard = 0; guard < 2000 && game.phase === 'playing'; guard++) {
+        const seat = game.currentSeat();
+        if (!seat) {
+          assert.equal(game.move('next', { seatId: game.seats[0].id }), null);
+          continue;
+        }
+        const table = { hand: inner.hands.get(seat.id)!, trick: inner.trick, me: seat.id, parties: inner.partiesFor(seat.id), gone: inner.gone, secondDulle: false };
+        const card = game.seats.indexOf(seat) % 2 ? botCard(table) : expertCard({
+          ...table, seats: game.seats.map((s) => s.id),
+          voids: Object.fromEntries(game.seats.map((s) => [s.id, [...inner.voids.get(s.id)!]])),
+          hints: Object.fromEntries(game.seats.map((s) => [s.id, s.id === seat.id ? null : inner.hints.get(s.id) ?? null])),
+        });
+        assert.equal(play(game, card), null);
+      }
+      const scores = (game.view(ONLINE, 'dev-Anna') as unknown as DoppelkopfView).scores;
+      game.seats.forEach((seat, i) => { total[i % 2] += scores[seat.id]; });
+    }
+    assert.ok(total[0] > total[1] + 20, `Mittel ${total[0]} : Leicht ${total[1]}`);
   });
 });
 

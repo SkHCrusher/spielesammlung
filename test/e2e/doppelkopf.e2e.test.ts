@@ -152,6 +152,11 @@ describe('Doppelkopf im Browser', () => {
     assert.match(await anna.textContent('#lobby-settings') ?? '', /Sonderpunkte.*Mit \(Fuchs, Doppelkopf, Karlchen\).*Ohne \(klassisch\)/s);
     await anna.click('#lobby-settings [data-setting="sonder"][data-value="0"]');
     await anna.locator('#lobby-settings [data-setting="sonder"][data-value="0"].on').waitFor();
+    // Die Stärke der Computer-Spieler ist wählbar; „Mittel“ ist voreingestellt
+    assert.match(await anna.textContent('#lobby-settings') ?? '', /Computer-Spieler.*Leicht.*Mittel.*Stark/s);
+    await anna.locator('#lobby-settings [data-setting="computer"][data-value="1"].on').waitFor();
+    await anna.click('#lobby-settings [data-setting="computer"][data-value="2"]');
+    await anna.locator('#lobby-settings [data-setting="computer"][data-value="2"].on').waitFor();
     await stack(anna, HANDS);
     await startGame(anna);
     for (const p of [ben, cleo, dora]) await p.locator('#dk-hand .dk-card').first().waitFor();
