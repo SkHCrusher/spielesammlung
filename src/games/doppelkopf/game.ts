@@ -108,6 +108,8 @@ export interface DoppelkopfView {
   games: number;
   nines: boolean;
   secondDulle: boolean;
+  /** Zählen Fuchs, Doppelkopf und Karlchen? Ohne gibt es nur die klassischen Punkte. */
+  specials: boolean;
   dealerSeatId: string | null;
   /** Je Platz: Anzahl der Handkarten; die Karten selbst nur für das eigene Gerät. */
   hands: Record<string, { count: number; cards: Card[] | null }>;
@@ -200,6 +202,7 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
   private games = 0;
   private nines = true;
   private secondDulle = false;
+  private specials = true;
   private dealer = 0;
   private hands = new Map<string, Card[]>();
   private trick: Play[] = [];
@@ -251,6 +254,15 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
         ],
         default: 0,
       },
+      {
+        id: 'sonder',
+        label: 'Sonderpunkte',
+        options: [
+          { value: 1, label: 'Mit (Fuchs, Doppelkopf, Karlchen)' },
+          { value: 0, label: 'Ohne (klassisch)' },
+        ],
+        default: 1,
+      },
     ]);
   }
 
@@ -264,6 +276,7 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
     this.games = this.settings.spiele;
     this.nines = this.settings.neunen === 1;
     this.secondDulle = this.settings.dulle === 1;
+    this.specials = this.settings.sonder === 1;
     this.game = 0;
     this.dealer = this.seats.length - 1;
     this.scores = new Map(this.seats.map((seat) => [seat.id, 0]));
@@ -411,8 +424,8 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
     if (winner === 'kontra' && !solo) lines.push({ party: winner, text: 'Gegen die Alten' });
     for (const limit of [90, 60, 30]) if (eyes[loser] < limit) lines.push({ party: winner, text: `Keine ${limit}` });
     if (of(loser).every((seat) => this.tricks.get(seat.id) === 0)) lines.push({ party: winner, text: 'Schwarz' });
-    // Sonderpunkte gibt es nur im Spiel zwei gegen zwei
-    if (!solo) {
+    // Sonderpunkte gibt es nur im Spiel zwei gegen zwei – und nur, wenn sie eingeschaltet sind
+    if (!solo && this.specials) {
       for (const extra of this.extras) {
         const party = this.party.get(extra.by)!;
         if (extra.kind === 'fuchs' && this.party.get(extra.from!) === party) continue;
@@ -472,6 +485,7 @@ export class DoppelkopfGame extends TableGame<DoppelkopfView> {
       games: running ? this.games : this.settings.spiele,
       nines: running ? this.nines : this.settings.neunen === 1,
       secondDulle: running ? this.secondDulle : this.settings.dulle === 1,
+      specials: running ? this.specials : this.settings.sonder === 1,
       dealerSeatId: running ? this.seats[this.dealer]?.id ?? null : null,
       hands: Object.fromEntries(this.seats.flatMap((seat) => {
         const hand = this.hands.get(seat.id);

@@ -148,6 +148,10 @@ describe('Doppelkopf im Browser', () => {
     await joinRoom(dora, anna, 'Dora');
     await anna.click('#lobby-settings [data-setting="spiele"][data-value="4"]');
     await anna.locator('#lobby-settings [data-setting="spiele"][data-value="4"].on').waitFor();
+    // Sonderpunkte lassen sich abschalten: klassische Abrechnung
+    assert.match(await anna.textContent('#lobby-settings') ?? '', /Sonderpunkte.*Mit \(Fuchs, Doppelkopf, Karlchen\).*Ohne \(klassisch\)/s);
+    await anna.click('#lobby-settings [data-setting="sonder"][data-value="0"]');
+    await anna.locator('#lobby-settings [data-setting="sonder"][data-value="0"].on').waitFor();
     await stack(anna, HANDS);
     await startGame(anna);
     for (const p of [ben, cleo, dora]) await p.locator('#dk-hand .dk-card').first().waitFor();
@@ -203,6 +207,8 @@ describe('Doppelkopf im Browser', () => {
     assert.equal(result.delta[a] + result.delta[b] + result.delta[c] + result.delta[d], 0);
     assert.match(await dora.textContent('#dk-result h3') ?? '', new RegExp(`Spiel 1: ${result.winner === 're' ? 'Re' : 'Kontra'} gewinnt`));
     assert.equal(await dora.locator('#dk-result .dk-lines li').count(), result.lines.length + 1);
+    assert.ok(result.lines.every((l) => /^(Gewonnen|Gegen die Alten|Keine (90|60|30)|Schwarz)$/.test(l.text)), JSON.stringify(result.lines));
+    assert.match(await dora.textContent('#dk-info') ?? '', /ohne Sonderpunkte/);
     await noOverflow(dora, 'Abrechnung');
     await dora.click('#dk-next');
     await anna.locator('#dk-info', { hasText: 'Spiel 2 von 4' }).waitFor();
