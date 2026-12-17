@@ -220,7 +220,7 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.deepEqual(view(game).parts[id], [0, 0, 0, 0]);
   });
 
-  test('Schlusswertung: offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn, Wiese 1 je zwei Plättchen', () => {
+  test('Schlusswertung: offene Burg 1 je Plättchen und Turm, Kloster 1 + Nachbarn, Wiese ohne fertige Burg nichts', () => {
     const castle = started(['0010', '1010T']);
     assert.equal(place(castle, 0, 0, '0,1', 0), null);
     assert.equal(castle.end(), null);
@@ -241,9 +241,49 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.equal(place(meadow, 0, 0, '1,0', 0), null);
     assert.equal(place(meadow, 0, 0, '2,0'), null);
     assert.equal(meadow.end(), null);
-    assert.deepEqual(view(meadow).finale, [{ seatId: meadow.seats[0].id, points: 1, kind: 0 }]);
-    assert.deepEqual(view(meadow).ranking, [{ seatId: meadow.seats[0].id, total: 1 }]);
+    assert.deepEqual(view(meadow).finale, [{ seatId: meadow.seats[0].id, points: 0, kind: 0 }]);
+    assert.deepEqual(view(meadow).ranking, [{ seatId: meadow.seats[0].id, total: 0 }]);
     assert.deepEqual(view(meadow).figures, []);
+  });
+
+  test('Wiese: 3 Punkte je fertiger Burg, die an sie grenzt – jede Burg einmal, offene gar nicht', () => {
+    const field = (board: Board, x: number, y: number) => {
+      const index = features(board.get(at(x, y))!).findIndex((f) => f.kind === 0);
+      return region(board, new Map(), at(x, y), index);
+    };
+    // Burg A: Start (Burg unten) + Plättchen darunter (Burg oben) – fertig
+    const board: Board = new Map([[at(0, 0), tileOf('0010')], [at(0, 1), tileOf('1000')]]);
+    assert.equal(worth(field(board, 0, 1)), 3);
+    // Burg B rechts daneben ist noch offen: zählt nicht
+    board.set(at(1, 1), tileOf('0100'));
+    assert.equal(field(board, 0, 1).towns, 1);
+    assert.equal(worth(field(board, 0, 1)), 3);
+    // … und wird fertig: zwei Burgen an derselben Wiese
+    board.set(at(2, 1), tileOf('0001'));
+    assert.equal(worth(field(board, 0, 1)), 6);
+    // Die Wiese wächst um Burg A herum und berührt sie an zwei Plättchen: A zählt trotzdem nur einmal
+    board.set(at(1, 0), tileOf('0000'));
+    const big = field(board, 0, 1);
+    assert.ok(big.cells.has(at(0, 0)) && big.cells.has(at(1, 1)));
+    assert.equal(worth(big), 6);
+    // Ein Weg trennt: Die Wiese hinter dem Weg grenzt nicht an die Burg
+    const cut: Board = new Map([[at(0, 0), tileOf('0010')], [at(0, 1), tileOf('1202')]]);
+    const [near, far] = features(cut.get(at(0, 1))!).flatMap((f, i) => (f.kind === 0 ? [region(cut, new Map(), at(0, 1), i)] : []))
+      .sort((p, q) => q.towns - p.towns);
+    assert.deepEqual([worth(near), worth(far)], [3, 0]);
+    // Getrennte Burgen (S): Die Wiese in der Mitte grenzt an beide
+    const split: Board = new Map([[at(0, 0), tileOf('1010S')], [at(0, -1), tileOf('0010')], [at(0, 1), tileOf('1000')]]);
+    assert.equal(worth(field(split, 0, 0)), 6);
+  });
+
+  test('Wiese in der Schlusswertung: Die Figur im Ödland bekommt 3 Punkte für die fertige Stadt daneben', () => {
+    const game = started(['0010', '1000']);
+    const id = game.seats[0].id;
+    assert.equal(place(game, 0, 0, '0,1', 1), null, 'schließt die Stadt (ohne Figur darin), Figur ins Ödland');
+    assert.equal(view(game).scores[id], 0);
+    assert.equal(game.end(), null);
+    assert.deepEqual(view(game).finale, [{ seatId: id, points: 3, kind: 0 }]);
+    assert.deepEqual(view(game).ranking, [{ seatId: id, total: 3 }]);
   });
 
   test('Kreuzung: jeder Weg endet dort und wird einzeln besetzt und gewertet', () => {
@@ -273,7 +313,7 @@ describe('Flickenland: Figuren und Wertung', () => {
     assert.equal(place(game, 0, 0, '0,1', 0), null);
     assert.equal(game.end(), null);
     assert.deepEqual(view(game).lastCells, { [a]: '1,0', [b]: '0,1' });
-    assert.deepEqual(view(game).finale, [{ seatId: a, points: 1, kind: 0 }, { seatId: b, points: 1, kind: 0 }], 'je zwei Plättchen');
+    assert.deepEqual(view(game).finale, [{ seatId: a, points: 0, kind: 0 }, { seatId: b, points: 0, kind: 0 }], 'keine fertige Stadt am Ödland');
     assert.deepEqual(view(game).finaleFigures.map((list) => list.map(([x, y, seat]) => [x, y, seat])), [[[1, 0, a]], [[0, 1, b]]]);
   });
 
@@ -414,7 +454,7 @@ describe('Flickenland: Ablauf', () => {
   test('Ende, wenn alle ihre Plättchen gelegt haben; danach neu starten', () => {
     const game = started([], { names: ['Anna', 'Ben'] });
     const [a, b] = game.seats.map((s) => s.id);
-    // Anna stellt gleich eine Figur auf die große Wiese – am Ende 17 Plättchen → 8 Punkte
+    // Anna stellt gleich eine Figur auf die große Wiese – ohne fertige Stadt bringt sie nichts
     assert.equal(place(game, 0, 0, '1,0', 0), null);
     for (let i = 0; i < 15; i++) {
       const [cell, spots] = Object.entries(view(game).options![0][0])[0];
@@ -424,7 +464,7 @@ describe('Flickenland: Ablauf', () => {
     const v = view(game);
     assert.equal(v.phase, 'finished');
     assert.equal(v.options, null);
-    assert.deepEqual(v.ranking, [{ seatId: a, total: 8 }, { seatId: b, total: 0 }]);
+    assert.deepEqual(v.ranking, [{ seatId: a, total: 0 }, { seatId: b, total: 0 }]);
     assert.match(place(game, 0, 0, '9,9') ?? '', /läuft nicht/);
     assert.equal(game.restart(), null);
     assert.deepEqual(view(game).board, []);

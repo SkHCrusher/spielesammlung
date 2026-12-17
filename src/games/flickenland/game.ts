@@ -210,15 +210,28 @@ export interface Region {
   /** Hat das Gebiet noch eine Kante, an der nichts liegt? */
   open: boolean;
   towers: number;
+  /** Nur Wiese: fertige (rundum geschlossene) Burgen, die an die Wiese grenzen. */
+  towns: number;
   /** Orte der Plättchen, auf denen eine Figur in diesem Gebiet steht. */
   figures: string[];
 }
 
+/**
+ * Grenzt dieses Stück Wiese auf dem Plättchen an dieses Stück Burg? Auf Plättchen mit getrennten Burgen (S)
+ * liegt die Wiese in der Mitte und berührt jede; sonst entscheidet, ob eine halbe Wiesenkante neben der Burgkante liegt.
+ */
+function touches(tile: Tile, field: Feature, castle: Feature): boolean {
+  if (tile.extra === 'S') return true;
+  const slots = new Set(castle.where.flatMap((side) => [side * 2, side * 2 + 1]));
+  return field.where.some((slot) => slots.has((slot + 1) % 8) || slots.has((slot + 7) % 8));
+}
+
 /** Das Gebiet, zu dem ein Stück Gelände (Nummer aus `features`) eines liegenden Plättchens gehört. */
-export function region(board: Board, figures: Figures, cell: string, feature: number): Region {
-  const seen = new Set<string>();
+export function region(board: Board, figures: Figures, cell: string, feature: number, seen = new Set<string>()): Region {
   const kind = features(board.get(cell)!)[feature].kind;
-  const result: Region = { terrain: kind, cells: new Set(), pieces: 0, open: false, towers: 0, figures: [] };
+  const result: Region = { terrain: kind, cells: new Set(), pieces: 0, open: false, towers: 0, towns: 0, figures: [] };
+  /** Burgteile, die an die Wiese grenzen: Ort und Nummer des Geländes. */
+  const beside: [string, number][] = [];
   const stack: [string, number][] = [[cell, feature]];
   while (stack.length) {
     const [here, index] = stack.pop()!;
@@ -230,6 +243,11 @@ export function region(board: Board, figures: Figures, cell: string, feature: nu
     result.cells.add(here);
     result.pieces++;
     if (figures.get(here)?.spot === index) result.figures.push(here);
+    if (kind === 0) {
+      features(tile).forEach((other, i) => {
+        if (other.kind === 1 && touches(tile, part, other)) beside.push([here, i]);
+      });
+    }
     for (const place of part.where) {
       const side = kind === 0 ? place >> 1 : place;
       const mate = kind === 0 ? SLOT_MATE[place] : (side + 2) % 4;
@@ -242,6 +260,13 @@ export function region(board: Board, figures: Figures, cell: string, feature: nu
       const match = features(other).findIndex((f) => f.kind === kind && f.where.includes(mate));
       if (match >= 0) stack.push([beside, match]);
     }
+  }
+  // jede fertige Burg zählt einmal, auch wenn sie an mehreren Stellen an die Wiese grenzt
+  const counted = new Set<string>();
+  for (const [here, index] of beside) {
+    if (counted.has(`${here}:${index}`)) continue;
+    const town = region(board, figures, here, index, counted);
+    if (!town.open) result.towns++;
   }
   return result;
 }
@@ -256,12 +281,12 @@ export function around(board: Board, cell: string): number {
 
 /**
  * Punkte eines Gebiets. Weg: 1 je Plättchen. Burg: geschlossen 2 je Teil und 2 je Turm, offen
- * (Schlusswertung) je 1 – getrennte Stadtteile auf einem Plättchen zählen einzeln. Wiese (nur am Schluss): 1 je zwei Plättchen.
+ * (Schlusswertung) je 1 – getrennte Stadtteile auf einem Plättchen zählen einzeln. Wiese (nur am Schluss): 3 je fertiger Burg, die an sie grenzt.
  */
 export function worth(r: Region): number {
   if (r.terrain === 2) return r.cells.size;
   if (r.terrain === 1) return (r.pieces + r.towers) * (r.open ? 1 : 2);
-  return Math.floor(r.cells.size / 2);
+  return r.towns * 3;
 }
 
 /**
@@ -299,6 +324,8 @@ export interface Detail {
   counts: Record<string, number>;
   /** Felder des Gebiets („x,y“). */
   cells: string[];
+  /** Nur Wiese: fertige Burgen, die an sie grenzen (je 3 Punkte). */
+  towns?: number;
   /** Offen geblieben und erst in der Schlusswertung gezählt? */
   final: boolean;
 }
@@ -561,7 +588,7 @@ export class FlickenlandGame extends TableGame<FlickenlandView> {
     const points = worth(r);
     this.details.push({
       kind: r.terrain, points, winners: [...count].filter(([, n]) => n === most).map(([seatId]) => seatId),
-      counts: Object.fromEntries(count), cells: [...r.cells], final: this.closing,
+      counts: Object.fromEntries(count), cells: [...r.cells], final: this.closing, ...(r.terrain === 0 ? { towns: r.towns } : {}),
     });
     for (const [seatId, n] of count) {
       if (n !== most) continue;
