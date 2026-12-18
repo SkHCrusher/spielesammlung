@@ -129,7 +129,13 @@ describe('Doppelkopf im Browser', () => {
     await noOverflow(page, 'Hochzeit');
     // Bis feststeht, wer mitspielt (oder dass es ein Alleingang wird)
     await forward(page, (v) => !v.wedding!.open);
-    const w = (await shownState(page)).wedding!;
+    // Der Server ist schon so weit – warten, bis es auch auf dem Gerät angekommen ist
+    let w = (await shownState(page)).wedding!;
+    for (let i = 0; i < 200 && w.open; i++) {
+      await page.waitForTimeout(50);
+      w = (await shownState(page)).wedding!;
+    }
+    assert.equal(w.open, false);
     const me = (await shownState(page)).seats[0].id;
     const expected = w.solo ? `Hochzeit ohne Partner: ${holder} spielt allein gegen alle`
       : w.partnerSeatId === me ? `Du hast den Stich gewonnen – du spielst mit ${holder} (Re).`

@@ -84,7 +84,8 @@
         <button type="button" class="btn primary" data-open="${c.id}">${c.placed ? 'Weiter' : 'Anfangen'}</button>
         <button type="button" class="btn ${asking === c.id ? 'danger' : 'ghost'} ff-drop" data-drop="${c.id}" aria-label="${esc(c.title)} weglegen">${asking === c.id ? 'Wirklich weg?' : '✕'}</button>
       </li>`;
-    $('ff-top').innerHTML = `<div class="ff-desk">
+    $('ff-top').innerHTML = `<header class="ff-name" id="ff-name"><h1>Flurfunk</h1><p>Wer war’s im Büro? Lies die Hinweise und finde heraus, wer wo war.</p></header>
+      <div class="ff-desk">
         <h2>Dein Schreibtisch</h2>
         ${open.length ? `<ul class="ff-cases" id="ff-open">${open.map(item).join('')}</ul>`
           : '<p class="ff-empty" id="ff-empty">Noch kein offener Fall. Leg unten einen an – du kannst jederzeit aufhören und später weitermachen.</p>'}

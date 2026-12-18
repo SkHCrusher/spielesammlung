@@ -24,8 +24,9 @@ describe('Spieleregal', () => {
     assert.equal((await page.textContent('#shelf-count'))?.trim(), `${all} Spiele`);
     // Auf dem Handy stehen zwei Kacheln nebeneinander, nichts ragt heraus
     const boxes = await page.$$eval('#shelf .box', (els) => els.slice(0, 2).map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right]; }));
-    assert.equal(boxes[0][1], boxes[1][1]);
-    assert.ok(boxes[0][2] <= boxes[1][0]);
+    // (Bruchteile eines Pixels Unterschied kommen je nach Browser vor)
+    assert.ok(Math.abs(boxes[0][1] - boxes[1][1]) < 1, `gleiche Höhe: ${boxes[0][1]} / ${boxes[1][1]}`);
+    assert.ok(boxes[0][2] <= boxes[1][0] + 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'kein seitlicher Überlauf');
     // Der Filter ist nur eine schmale Zeile; die Auswahl klappt erst mit dem Knopf auf
     assert.equal(await page.locator('#shelf-filter-body').isVisible(), false);

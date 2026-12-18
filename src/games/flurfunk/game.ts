@@ -308,7 +308,7 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
 
   private summary(c: Case): CaseSummary {
     return {
-      id: c.id, title: storyTitle(c.seed), n: c.n, level: c.level, placed: c.place.filter((at) => at >= 0).length,
+      id: c.id, title: storyTitle(c.seed, c.v), n: c.n, level: c.level, placed: c.place.filter((at) => at >= 0).length,
       solved: c.solved, helps: c.helps, startedAt: c.startedAt,
     };
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FlurfunkGame, MAX_OPEN } from '../src/games/flurfunk/game.js';
-import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, THINGS, VERSION, type Puzzle } from '../src/games/flurfunk/puzzle.js';
+import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, storyOf, storyTitle, THINGS, VERSION, type Puzzle } from '../src/games/flurfunk/puzzle.js';
 
 const DEVICES = new Set(['dev-a']);
 
@@ -423,6 +423,40 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     const old = fresh();
     assert.equal(old.restore({ ...copy, cases: [{ ...copy.cases[0], v: VERSION + 1 }, copy.cases[1]] }), true);
     assert.deepEqual(view(old).cases.map((x) => x.id), [2], 'unbekannter Generator-Stand fällt weg');
+  });
+
+  test('Fall-Geschichten aus Bausteinen: viele verschiedene, jede vollständig – und zur Startzahl immer dieselbe', () => {
+    const texts = new Set<string>();
+    const titles = new Set<string>();
+    for (let i = 1; i <= 1500; i++) {
+      const seed = (i * 7919) % (2 ** 31 - 1);
+      const story = storyOf(seed);
+      assert.deepEqual(storyOf(seed), story, 'gleiche Startzahl, gleiche Geschichte');
+      assert.equal(storyTitle(seed), story.title);
+      assert.match(story.title, /^Der [A-ZÄÖÜ][a-zäöüß]+-Fall$/);
+      // genau eine Stelle für die betroffene Person, sonst kein offener Platzhalter
+      assert.equal(story.text.split('{gen}').length, 2, story.text);
+      assert.doesNotMatch(story.text.replace('{gen}', '') + story.tip, /[{}]/);
+      // Die Frage steht als eigener Satz am Schluss – so trennt die Oberfläche sie ab
+      assert.match(story.text, /[.!?…“] Wer [^.!?]+\?$/, story.text);
+      assert.match(story.tip, /^[A-ZÄÖÜ„].*\.$/);
+      texts.add(story.text);
+      titles.add(story.title);
+    }
+    assert.ok(titles.size >= 40, `${titles.size} Titel`);
+    assert.ok(texts.size >= 200, `${texts.size} Texte`);
+    // Der Gegenstand aus dem Titel kommt im Text vor und passt in der Form (der/die/das, ihn/sie/es)
+    const one = [...Array(400).keys()].map((i) => storyOf(i * 104729 + 5)).find((s) => s.title === 'Der Lasagne-Fall')!;
+    assert.match(one.text, /^Die Lasagne \{gen\} ist weg/);
+    assert.doesNotMatch(one.text, /\bihn\b|\ber\b/);
+    // Fälle älterer Stände behalten ihre feste Geschichte
+    assert.equal(storyTitle(0, 5), 'Der Joghurt-Fall');
+    assert.equal(storyOf(9, 5).text, storyOf(0, 5).text);
+    // Das Rätsel selbst trägt die Geschichte mit der betroffenen Person
+    const p = generate(4711, 6, 1);
+    assert.equal(p.title, storyTitle(4711));
+    assert.equal(p.story, storyOf(4711).text.replace('{gen}', p.people[p.victim].gen));
+    assert.equal(generate(4711, 6, 1, 5).title, storyTitle(4711, 5));
   });
 
   test('ältere Fälle bleiben, wie sie waren: Jeder Fall wird mit seinem Generator-Stand wieder gebaut', () => {
