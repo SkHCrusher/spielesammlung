@@ -14,8 +14,10 @@
  * 4: „im Raum, aber nicht neben …“ nur mit Möbeln, die es in diesem Raum auch gibt.
  * 5: Möbel stehen sinnvoll (Stühle am Tisch, Regale an der Wand, alles erreichbar).
  * 6: Die Geschichte des Falls wird aus Bausteinen zusammengesetzt (`storyOf`) – statt neun festen Texten.
+ * 7: Hinweise einer Person ergänzen sich: Keiner wiederholt nur, was die anderen schon sagen, und bei „entweder – oder“
+ *    bleiben beide Möglichkeiten offen.
  */
-export const VERSION = 6;
+export const VERSION = 7;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -899,7 +901,7 @@ export function countSolutions(full: Generated, max = 2): number {
 
 // ---- Hinweise --------------------------------------------------------------------------------------------------
 
-interface Option { key: string; who: number | null; tier: number; text: string; cons: Con[] }
+interface Option { key: string; who: number | null; tier: number; text: string; cons: Con[]; /** „Entweder – oder“: die beiden Möglichkeiten. */ alts?: Uint8Array[] }
 
 const ORD = ['ersten', 'zweiten', 'dritten', 'vierten', 'fünften', 'sechsten', 'siebten', 'achten', 'neunten', 'zehnten', 'elften', 'zwölften'];
 const NUM = ['null', 'eine', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf'];
@@ -935,9 +937,9 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
   const out = cellsWhere((cell) => lay.rooms[lay.room[cell]].outside);
   const anyOut = lay.rooms.some((room) => room.outside);
 
-  const unary = (who: number, tier: number, key: string, text: string, cells: Uint8Array) => {
+  const unary = (who: number, tier: number, key: string, text: string, cells: Uint8Array, alts?: Uint8Array[]) => {
     // Hinweise, die nichts oder fast alles ausschließen, sind keine
-    if (size(cells) > 0 && size(cells) < size(w.free) * 0.9) list.push({ key: `${who}:${key}`, who, tier, text, cons: [{ k: 'cells', who, cells }] });
+    if (size(cells) > 0 && size(cells) < size(w.free) * 0.9) list.push({ key: `${who}:${key}`, who, tier, text, cons: [{ k: 'cells', who, cells }], alts });
   };
 
   for (let e = 0; e < E; e++) {
@@ -972,7 +974,7 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
     for (const other of shuffle(rnd, lay.rooms.map((_, id) => id).filter((id) => id !== room)).slice(0, 3)) {
       unary(e, 2, `notroom${other}`, `${P} war *nicht ${lay.rooms[other].in}*.`, not(inRoom[other]));
       unary(e, 2, `room${Math.min(room, other)}or${Math.max(room, other)}`,
-        `${P} war entweder *${lay.rooms[Math.min(room, other)].in}* oder *${lay.rooms[Math.max(room, other)].in}*.`, either(inRoom[room], inRoom[other]));
+        `${P} war entweder *${lay.rooms[Math.min(room, other)].in}* oder *${lay.rooms[Math.max(room, other)].in}*.`, either(inRoom[room], inRoom[other]), [inRoom[room], inRoom[other]]);
     }
     for (const t of shuffle(rnd, [...far]).slice(0, 3)) {
       unary(e, 2, `notnext${t}`, `${P} war *nicht neben ${THINGS[t].dat}*.`, not(next.get(t)!));
@@ -982,13 +984,13 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
       }
       if (near.length > 0) {
         const [a, b] = [near[0], t].sort();
-        unary(e, 2, `next${a}or${b}`, `${P} war entweder neben *${THINGS[a].dat}* oder neben *${THINGS[b].dat}*.`, either(next.get(a)!, next.get(b)!));
+        unary(e, 2, `next${a}or${b}`, `${P} war entweder neben *${THINGS[a].dat}* oder neben *${THINGS[b].dat}*.`, either(next.get(a)!, next.get(b)!), [next.get(a)!, next.get(b)!]);
       }
     }
     if (thing) {
       for (const t of [...on.keys()].filter((o) => o !== thing)) {
         const [a, b] = [thing, t].sort();
-        unary(e, 2, `on${a}or${b}`, `${P} saß entweder auf *${THINGS[a].dat}* oder auf *${THINGS[b].dat}*.`, either(on.get(a)!, on.get(b)!));
+        unary(e, 2, `on${a}or${b}`, `${P} saß entweder auf *${THINGS[a].dat}* oder auf *${THINGS[b].dat}*.`, either(on.get(a)!, on.get(b)!), [on.get(a)!, on.get(b)!]);
       }
     } else if (on.size > 0) {
       const seats = [...on.values()].reduce((a, b) => either(a, b));
@@ -997,8 +999,8 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
     const [row, col] = [Math.floor(cell / n), cell % n];
     unary(e, 2, `col${col}`, `${P} war in der *${ORD[col]} Spalte*.`, cellsWhere((c) => c % n === col));
     unary(e, 2, `row${row}`, `${P} war in der *${ORD[row]} Zeile*.`, cellsWhere((c) => Math.floor(c / n) === row));
-    if (col === 0 || col === n - 1) unary(e, 2, 'coledge', `${P} war entweder in der *ersten* oder in der *letzten Spalte*.`, cellsWhere((c) => c % n === 0 || c % n === n - 1));
-    if (row === 0 || row === n - 1) unary(e, 2, 'rowedge', `${P} war entweder in der *obersten* oder in der *untersten Zeile*.`, cellsWhere((c) => Math.floor(c / n) === 0 || Math.floor(c / n) === n - 1));
+    if (col === 0 || col === n - 1) unary(e, 2, 'coledge', `${P} war entweder in der *ersten* oder in der *letzten Spalte*.`, cellsWhere((c) => c % n === 0 || c % n === n - 1), [cellsWhere((c) => c % n === 0), cellsWhere((c) => c % n === n - 1)]);
+    if (row === 0 || row === n - 1) unary(e, 2, 'rowedge', `${P} war entweder in der *obersten* oder in der *untersten Zeile*.`, cellsWhere((c) => Math.floor(c / n) === 0 || Math.floor(c / n) === n - 1), [cellsWhere((c) => Math.floor(c / n) === 0), cellsWhere((c) => Math.floor(c / n) === n - 1)]);
 
     // Stufe 3: Bezüge zu anderen
     const mates = pos.map((c, x) => (x !== e && lay.room[c] === room ? x : -1)).filter((x) => x >= 0);
@@ -1065,7 +1067,33 @@ function options(rnd: Rnd, w: World, lay: Layout, people: Person[], victim: numb
 
 // ---- Zusammenbau -----------------------------------------------------------------------------------------------
 
-export interface Generated { puzzle: Puzzle; world: World; cons: Con[] }
+/** Ein Hinweis, der nur die Felder einer Person eingrenzt – mit den beiden Möglichkeiten bei „entweder – oder“. */
+export interface Narrowing { who: number; cells: Uint8Array; alts: Uint8Array[] }
+export interface Generated { puzzle: Puzzle; world: World; cons: Con[]; narrowings: Narrowing[] }
+
+const narrowingsOf = (list: readonly Option[]): Narrowing[] => list.flatMap((o) =>
+  (o.who !== null && o.cons.length === 1 && o.cons[0].k === 'cells' ? [{ who: o.who, cells: o.cons[0].cells, alts: o.alts ?? [] }] : []));
+
+/**
+ * Ergänzen sich die Hinweise einer Person? Jeder muss von dem, was die anderen übrig lassen, noch etwas ausschließen –
+ * und bei „entweder – oder“ müssen beide Möglichkeiten übrig sein (sonst wäre es keins).
+ */
+export function sensible(narrowings: readonly Narrowing[], who: number): boolean {
+  const own = narrowings.filter((o) => o.who === who);
+  if (own.length < 2) return true;
+  return own.every((o) => {
+    let rest = 0;
+    let kept = 0;
+    const alive = o.alts.map(() => false);
+    for (let cell = 0; cell < o.cells.length; cell++) {
+      if (!own.every((x) => x === o || x.cells[cell])) continue;
+      rest++;
+      if (o.cells[cell]) kept++;
+      o.alts.forEach((alt, i) => { if (alt[cell]) alive[i] = true; });
+    }
+    return kept < rest && alive.every(Boolean);
+  });
+}
 
 /** So werden die Hinweis-Stufen je Schwierigkeit gemischt. */
 const MIX: readonly (readonly [number, number])[][] = [
@@ -1137,7 +1165,8 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): G
     const tier = weighted(rnd, MIX[level - 1]);
     // Zeile und Spalte derselben Person zusammen wären die Lösung auf dem Silbertablett
     const line = (o: Option) => /^\d+:(row|col)\d+$/.test(o.key);
-    const fits = (o: Option) => !chosen.some((c) => c.key === o.key || (line(o) && line(c) && c.who === o.who));
+    const fits = (o: Option) => !chosen.some((c) => c.key === o.key || (line(o) && line(c) && c.who === o.who))
+      && (v < 7 || o.who === null || sensible(narrowingsOf([...chosen, o]), o.who));
     const mine = pool.filter((o) => fits(o) && (o.who === who || (o.who === null && perPerson(null) < 2)));
     const sample = [
       ...shuffle(rnd, mine.filter((o) => o.tier === tier)).slice(0, 5),
@@ -1185,6 +1214,7 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): G
     const swaps = shuffle(rnd, pool.filter((o) => o.who === option.who && o.tier > option.tier && o.tier >= 3 - (level < 3 ? 1 : 0) && !chosen.some((c) => c.key === o.key))).slice(0, 4);
     for (const swap of swaps) {
       const rest = chosen.map((o) => (o === option ? swap : o));
+      if (v >= 7 && !sensible(narrowingsOf(rest), option.who!)) continue;
       const state = solve(w, n, consOf(rest), needs(), 600);
       if (!state || !solved(state)) continue;
       chosen[chosen.indexOf(option)] = swap;
@@ -1210,7 +1240,7 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): G
     solution: pos,
     culprit,
   };
-  return { puzzle, world: w, cons: consOf(chosen) };
+  return { puzzle, world: w, cons: consOf(chosen), narrowings: narrowingsOf(chosen) };
 }
 
 /** Wie gut trifft das Rätsel die Stufe? Es soll Hinweise der Stufe enthalten, nicht nur leichtere. */

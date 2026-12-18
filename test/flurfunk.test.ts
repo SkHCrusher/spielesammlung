@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { FlurfunkGame, MAX_OPEN } from '../src/games/flurfunk/game.js';
-import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, storyOf, storyTitle, THINGS, VERSION, type Puzzle } from '../src/games/flurfunk/puzzle.js';
+import { countSolutions, generate, generateFull, holds, LEVEL_SIZES, sensible, storyOf, storyTitle, THINGS, VERSION, type Puzzle } from '../src/games/flurfunk/puzzle.js';
 
 const DEVICES = new Set(['dev-a']);
 
@@ -423,6 +423,33 @@ describe('Flurfunk: Schreibtisch und Fälle', () => {
     const old = fresh();
     assert.equal(old.restore({ ...copy, cases: [{ ...copy.cases[0], v: VERSION + 1 }, copy.cases[1]] }), true);
     assert.deepEqual(view(old).cases.map((x) => x.id), [2], 'unbekannter Generator-Stand fällt weg');
+  });
+
+  test('Hinweise einer Person ergänzen sich: keiner wiederholt nur die anderen, „entweder – oder“ lässt beides offen', () => {
+    const cells = (...on: number[]) => Uint8Array.from({ length: 6 }, (_, i) => (on.includes(i) ? 1 : 0));
+    // „im Raum (0,1,2)“ und dazu „nicht neben einem Tisch (alles außer 5)“: Der zweite schließt nichts mehr aus
+    assert.equal(sensible([{ who: 0, cells: cells(0, 1, 2), alts: [] }, { who: 0, cells: cells(0, 1, 2, 3, 4), alts: [] }], 0), false);
+    assert.equal(sensible([{ who: 0, cells: cells(0, 1, 2), alts: [] }, { who: 0, cells: cells(1, 2, 3, 4), alts: [] }], 0), true);
+    // „sechste Spalte (4,5)“ und „entweder Raum A (0,4) oder Raum B (1,2)“: In der Spalte liegt nur Raum A
+    const col = { who: 0, cells: cells(4, 5), alts: [] };
+    assert.equal(sensible([col, { who: 0, cells: cells(0, 1, 2, 4), alts: [cells(0, 4), cells(1, 2)] }], 0), false);
+    assert.equal(sensible([col, { who: 0, cells: cells(0, 4, 5, 2), alts: [cells(0, 4), cells(5, 2)] }], 0), false, 'schließt in der Spalte nichts aus');
+    assert.equal(sensible([{ who: 0, cells: cells(3, 4, 5), alts: [] }, { who: 0, cells: cells(0, 4, 5, 2), alts: [cells(0, 4), cells(5, 2)] }], 0), true);
+    // Hinweise anderer Personen spielen dabei keine Rolle; ein einzelner Hinweis ist immer in Ordnung
+    assert.equal(sensible([col, { who: 1, cells: cells(4, 5), alts: [] }], 0), true);
+
+    // Der Generator hält das ein – auf allen Stufen
+    let old = 0;
+    for (let level = 1; level <= 4; level++) {
+      for (let i = 0; i < 12; i++) {
+        const n = LEVEL_SIZES[level - 1][i % 2];
+        const full = generateFull(1000 + i * 977 + level, n, level);
+        full.puzzle.people.forEach((p, e) => assert.equal(sensible(full.narrowings, e), true, `Stufe ${level}, Fall ${i}: ${p.name}`));
+        const before = generateFull(1000 + i * 977 + level, n, level, 6);
+        if (before.puzzle.people.some((_, e) => !sensible(before.narrowings, e))) old++;
+      }
+    }
+    assert.ok(old > 0, 'bis Stand 6 kam das vor – ältere Fälle bleiben trotzdem, wie sie waren');
   });
 
   test('Fall-Geschichten aus Bausteinen: viele verschiedene, jede vollständig – und zur Startzahl immer dieselbe', () => {

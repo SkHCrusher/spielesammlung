@@ -397,6 +397,8 @@ Logikrätsel für eine Person (`src/games/flurfunk/puzzle.ts`, `src/games/flurfu
   Ein Löser mit den Schlüssen der Stufe prüft, dass das Rätsel aufgeht; Überflüssiges wird gestrichen.
 - Die Geschichte eines Falls setzt `storyOf` aus Bausteinen zusammen (Thema, Gegenstand, Hergang, Frage, Auflösung –
   16 Themen, rund 50 Titel, einige hundert Texte); bis Stand 5 waren es neun feste Texte.
+- Ab Stand 7 ergänzen sich die Hinweise einer Person (`sensible`): Keiner wiederholt nur, was die anderen schon sagen,
+  und bei „entweder – oder“ bleiben beide Möglichkeiten offen.
 - Schreibtisch (mit Spielname im Kopf): bis zu 12 offene Fälle nebeneinander; gelöste bleiben nicht liegen, es zählt nur ihre Zahl.
   Setzen, Kreuzen und Abhaken zeigt der Client sofort an und sendet sie der Reihe nach hinterher. Gespeichert werden je Fall nur Startzahl, Größe, Stufe und die
   eigenen Eintragungen (`snapshot`/`restore`); der Stand wird ohne Rückfrage fortgesetzt (`alwaysContinue`).
