@@ -52,6 +52,9 @@ describe('Flurfunk im Browser', () => {
     await page.click('#modes [data-mode="alone"]');
     // … und keine Einrichtung: Es geht gleich an den Schreibtisch
     await page.locator('#ff-empty').waitFor();
+    // Der Schreibtisch sagt, welches Spiel das ist
+    assert.equal(await page.textContent('#ff-name h1'), 'Flurfunk');
+    assert.equal(await page.locator('#ff-name').isVisible(), true);
     assert.equal(await page.locator('#name-dialog[open]').count(), 0);
     assert.equal(await page.locator('#lobby:not([hidden])').count(), 0);
     assert.equal(await page.locator('[data-size]').count(), 0, 'die Größe wählt man nicht mehr selbst');

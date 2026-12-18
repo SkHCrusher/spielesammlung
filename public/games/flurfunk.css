@@ -7,6 +7,10 @@
 
 /* Schreibtisch */
 .ff-desk, .ff-new, .ff-file { background: var(--panel, #1a1f2b); border: 1px solid rgba(255, 255, 255, .08); border-radius: 18px; padding: 14px 16px 16px; }
+/* Kopf am Schreibtisch: Hier steht, welches Spiel das ist */
+.ff-name { margin: 0 2px 12px; }
+.ff-name h1 { margin: 0; font-size: 1.5rem; color: var(--accent, #f6c453); }
+.ff-name p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
 .ff-desk h2, .ff-new h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .ff-desk h3 { margin: 14px 0 6px; font-size: .9rem; color: var(--muted); }
 .ff-empty, .ff-hint { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }

@@ -12,8 +12,10 @@
  * 2: „Leicht“ geht Schritt für Schritt auf – immer hat eine Person nur noch genau ein mögliches Feld.
  * 3: Fenster nur dort, wo nichts davorsteht (kein Regal, keine Pflanze …).
  * 4: „im Raum, aber nicht neben …“ nur mit Möbeln, die es in diesem Raum auch gibt.
+ * 5: Möbel stehen sinnvoll (Stühle am Tisch, Regale an der Wand, alles erreichbar).
+ * 6: Die Geschichte des Falls wird aus Bausteinen zusammengesetzt (`storyOf`) – statt neun festen Texten.
  */
-export const VERSION = 5;
+export const VERSION = 6;
 export const SIZES = [6, 7, 8, 9, 10, 11, 12] as const;
 export const LEVELS = ['Leicht', 'Mittel', 'Schwer', 'Profi'] as const;
 /** Kleinste und größte Rastergröße je Stufe – die Stufe bestimmt, wie groß ein Fall wird. */
@@ -77,7 +79,7 @@ const OUTSIDE: readonly RoomKind[] = [
   { name: 'Raucherecke', in: 'in der Raucherecke', palette: [['bench', 3], ['plant', 2]] },
 ];
 
-/** Die Fälle: Was ist passiert (mit „wessen“), und der Satz zur Auflösung. */
+/** Die festen Fälle bis Stand 5: Was ist passiert (mit „wessen“), und der Satz zur Auflösung. */
 const STORIES: readonly { title: string; text: string; tip: string }[] = [
   { title: 'Der Joghurt-Fall', text: 'Der Joghurt {gen} ist weg – dabei stand der Name groß auf dem Deckel, und die Mittagspause ist damit gelaufen. Wer hat ihn aus dem Kühlschrank gegessen?', tip: 'Der leere Becher lag im Papierkorb.' },
   { title: 'Der Stick-Fall', text: 'Im ganzen Büro geht nichts mehr: Ein Virus hat das Netz lahmgelegt. Er kam von einem gefundenen USB-Stick, der im Rechner {gen} steckte. Wer hat ihn dort eingesteckt?', tip: 'Fremde Sticks gehören nicht in den Rechner.' },
@@ -89,7 +91,6 @@ const STORIES: readonly { title: string; text: string; tip: string }[] = [
   { title: 'Der Stuhl-Fall', text: 'Der Bürostuhl {gen} war heimlich ganz nach unten gestellt – beim Hinsetzen gab es einen bösen Schreck, der Kaffee landete auf den Unterlagen, und der Rücken zwickt bis heute. Wer hat den Stuhl verstellt?', tip: 'Der Hebel ist rechts unter dem Sitz.' },
   { title: 'Der Rundmail-Fall', text: 'Vom Rechner {gen} aus ging eine peinliche Antwort „an alle“ – die ganze Firma hat mitgelesen, was nur für eine Person bestimmt war. Wer hat sie abgeschickt?', tip: '„Allen antworten“ ist selten nötig.' },
 ];
-export const storyTitle = (seed: number): string => STORIES[seed % STORIES.length].title;
 
 export interface Clue {
   /** Zu welcher Person gehört der Hinweis (null: gilt für den ganzen Fall)? */
@@ -147,6 +148,213 @@ const weighted = <T>(rnd: Rnd, list: readonly (readonly [T, number])[]): T => {
   }
   return list[list.length - 1][0];
 };
+
+// ---- Fall-Geschichten ------------------------------------------------------------------------------------------
+// Ab Stand 6 entsteht die Geschichte aus Bausteinen: ein Thema (Essen weg, etwas zerbrochen, ein Streich …), dazu
+// ein Gegenstand, was genau passiert ist, die Frage und der Satz zur Auflösung. Die Bausteine eines Themas passen
+// alle zueinander – so kommen aus wenigen Zeilen ein paar tausend Fälle, die trotzdem Sinn ergeben.
+
+type Gender = 'm' | 'f' | 'n';
+interface Theme {
+  /** Gegenstände: Wort (steht auch im Titel) und Geschlecht. */
+  items: readonly (readonly [string, Gender])[];
+  /** Anfang des Texts. Platzhalter: {Der} {ihn} {er} {Er} {Wort} – und {gen} für die betroffene Person. */
+  open: string;
+  /** Wie es weitergeht (schließt direkt an). */
+  more: readonly string[];
+  ask: readonly string[];
+  tip: readonly string[];
+}
+const LOCK = 'Wer den Platz verlässt, sperrt den Bildschirm.';
+const THEMES: readonly Theme[] = [
+  {
+    items: [['Joghurt', 'm'], ['Nudelsalat', 'm'], ['Schokoriegel', 'm'], ['Pudding', 'm'], ['Obstsalat', 'm'], ['Pausenbrot', 'n'], ['Müsli', 'n'], ['Käsebrötchen', 'n'], ['Lasagne', 'f']],
+    open: '{Der} {Wort} {gen} ist weg',
+    more: [
+      ' – dabei stand der Name groß drauf, und die Mittagspause ist damit gelaufen.',
+      ' – obwohl ein Zettel „Finger weg“ daran klebte. Bis zum Feierabend gibt es jetzt nur trockene Kekse.',
+      ' – dabei war {er} ganz hinten im Kühlschrank versteckt. Der Magen knurrt bis in den Nachmittag.',
+      ' – extra für heute mitgebracht, und die Kantine hat schon zu.',
+    ],
+    ask: ['Wer hat {ihn} aus dem Kühlschrank gegessen?', 'Wer hat {ihn} heimlich gegessen?', 'Wer hat sich bedient?'],
+    tip: ['Die Reste lagen im Papierkorb.', 'Fremdes Essen bleibt im Kühlschrank.', 'Wer Hunger hat, fragt vorher.'],
+  },
+  {
+    items: [['Lieblingstasse', 'f'], ['Blumenvase', 'f'], ['Teekanne', 'f'], ['Müslischale', 'f'], ['Kaffeebecher', 'm'], ['Glaskrug', 'm'], ['Bilderrahmen', 'm']],
+    open: '{Der} {Wort} {gen} ist zerbrochen',
+    more: [
+      ' – ein Erbstück, nicht zu ersetzen. Und statt es zuzugeben, hat jemand die Scherben versteckt.',
+      ' – ein Geschenk zum Jubiläum. Jemand hat die Scherben einfach unter den Schrank gekehrt.',
+      ' – seit Jahren jeden Tag in Gebrauch. Gemeldet hat sich niemand, nur ein Rest Kleber klebt noch am Tisch.',
+    ],
+    ask: ['Wer war das?', 'Wer hat {ihn} fallen lassen?'],
+    tip: ['Die Scherben lagen unter der Spüle.', 'Scherben bringen Glück – Zugeben auch.', 'Ein ehrliches „Tut mir leid“ hätte gereicht.'],
+  },
+  {
+    items: [['Tacker', 'm'], ['Locher', 'm'], ['Regenschirm', 'm'], ['Taschenrechner', 'm'], ['Lieblingsstift', 'm'], ['Kopfhörer', 'm'], ['Ladekabel', 'n'], ['Sitzkissen', 'n'], ['Schere', 'f']],
+    open: '{Der} {Wort} {gen} ist verschwunden',
+    more: [
+      ' – ausgerechnet heute, wo {er} dringend gebraucht wird. Jemand hat {ihn} „nur kurz“ ausgeliehen und nie zurückgebracht.',
+      ' – schon zum dritten Mal in diesem Monat. Diesmal lag nicht einmal ein Zettel da.',
+      ' – dabei stand der Name mit dickem Filzstift drauf. Die halbe Abteilung hat schon mitgesucht.',
+    ],
+    ask: ['Wer hat {ihn} genommen?', 'Wer hat {ihn} mitgehen lassen?'],
+    tip: ['{Er} lag in einer fremden Schublade.', 'Ausleihen ist erlaubt – Zurückbringen auch.', 'Ein Zettel „Bin gleich wieder da“ hätte geholfen.'],
+  },
+  {
+    items: [['Geburtstagskuchen', 'm'], ['Marmorkuchen', 'm'], ['Abschiedstorte', 'f'], ['Pralinenschachtel', 'f'], ['Keksdose', 'f']],
+    open: '{Der} {Wort} {gen} war als Überraschung für',
+    more: [
+      ' die Feier am Nachmittag gedacht – jetzt fehlt die Hälfte, und die Überraschung ist dahin.',
+      ' das Jubiläum der Abteilung gedacht – jetzt fehlt gut ein Drittel, und für alle reicht es nicht mehr.',
+      ' den Abschied einer Kollegin gedacht – jetzt hat schon jemand zugegriffen, und neu besorgen geht nicht mehr.',
+    ],
+    ask: ['Wer hat heimlich genascht?', 'Wer konnte nicht warten?'],
+    tip: ['Die Krümel führten bis zum Schreibtisch.', 'Vorfreude ist die schönste Freude.', 'Geteilt schmeckt es besser – aber erst zur Feier.'],
+  },
+  {
+    items: [['Zimmerpflanze', 'f'], ['Orchidee', 'f'], ['Kaktus', 'm'], ['Bonsai', 'm'], ['Gummibaum', 'm'], ['Basilikum', 'n']],
+    open: '{Der} {Wort} {gen}, seit Jahren liebevoll gepflegt, lässt alles hängen: Jemand hat {ihn}',
+    more: [' mit kaltem Kaffee gegossen.', ' mit dem Rest aus der Colaflasche gegossen.', ' als Ablage für den nassen Regenschirm benutzt.', ' über das Wochenende auf die heiße Heizung gestellt.'],
+    ask: ['Wer war das?'],
+    tip: ['{Er} hat es überlebt.', 'Pflanzen trinken Wasser – sonst nichts.'],
+  },
+  {
+    items: [['Paketmail', 'f'], ['Bankmail', 'f'], ['Gewinnmail', 'f'], ['Rechnungsmail', 'f']],
+    open: 'Am Rechner {gen} hat jemand auf den Link in einer gefälschten {Wort} geklickt',
+    more: [
+      ' – jetzt sind alle Dateien gesperrt, und Fremde verlangen Lösegeld.',
+      ' – jetzt muss die IT den Rechner neu aufsetzen, und die Arbeit einer Woche ist weg.',
+      ' – jetzt verschickt das Postfach von selbst Werbung an alle Kunden.',
+    ],
+    ask: ['Wer hat geklickt?'],
+    tip: ['Erst den Absender prüfen, dann klicken.', 'Im Zweifel lieber bei der IT nachfragen.', 'Echte Absender drängeln nicht.'],
+  },
+  {
+    items: [['Stick', 'm']],
+    open: 'Im ganzen Büro geht nichts mehr: Ein Virus hat das Netz lahmgelegt. Er kam von einem fremden USB-Stick, der im Rechner {gen} steckte',
+    more: [' – gefunden auf dem Parkplatz.', ' – ein Werbegeschenk von der Messe.', ' – er lag herrenlos im Aufzug.'],
+    ask: ['Wer hat ihn dort eingesteckt?'],
+    tip: ['Fremde Sticks gehören nicht in den Rechner.', 'Fundsachen gehen zur IT, nicht in den Rechner.'],
+  },
+  {
+    items: [['Passwort', 'n']],
+    open: 'Das Passwort {gen}',
+    more: [
+      ' klebte auf einem Zettel am Bildschirm, für jeden Besucher lesbar – nun müssen alle Zugänge gesperrt und neu vergeben werden.',
+      ' hing an der Pinnwand in der Teeküche – nun kennt es auch der Getränkelieferant, und alle Zugänge werden neu vergeben.',
+      ' stand groß auf dem Whiteboard im Besprechungsraum – mitten im Kundentermin.',
+    ],
+    ask: ['Wer hat es dort hingeschrieben?'],
+    tip: ['Passwörter gehören in den Kopf, nicht an die Wand.', 'Ein Passwort, das alle kennen, ist keins.'],
+  },
+  {
+    items: [['Rundmail', 'f']],
+    open: 'Vom Rechner {gen} aus ging',
+    more: [
+      ' eine peinliche Antwort „an alle“ – die ganze Firma hat mitgelesen, was nur für eine Person bestimmt war.',
+      ' eine Einladung zur „Pflicht-Polonaise um 15 Uhr“ an die ganze Firma – und zwölf Leute haben schon zugesagt.',
+      ' eine Kündigung des Kaffee-Abos an den Lieferanten – seit heute Morgen ist die Maschine leer.',
+    ],
+    ask: ['Wer hat sie abgeschickt?'],
+    tip: ['„Allen antworten“ ist selten nötig.', LOCK],
+  },
+  {
+    items: [['Kalender', 'm']],
+    open: 'Im Kalender {gen} stand plötzlich',
+    more: [
+      ' ein Termin „Tanzkurs mit der Geschäftsführung“ – und er war schon bestätigt.',
+      ' eine Besprechung um sechs Uhr früh – und alle Eingeladenen kamen pünktlich.',
+      ' „ganztägig Urlaub“ – dabei war heute die Abgabe.',
+    ],
+    ask: ['Wer hat das eingetragen?'],
+    tip: [LOCK, 'Windows-Taste und L – mehr braucht es nicht.'],
+  },
+  {
+    items: [['Stuhl', 'm']],
+    open: 'Der Bürostuhl {gen} war heimlich ganz nach unten gestellt',
+    more: [
+      ' – beim Hinsetzen gab es einen bösen Schreck, und der Kaffee landete auf den Unterlagen.',
+      ' – ausgerechnet kurz vor der wichtigen Besprechung.',
+      ' – und der Rücken zwickt bis heute.',
+    ],
+    ask: ['Wer hat den Stuhl verstellt?'],
+    tip: ['Der Hebel ist rechts unter dem Sitz.'],
+  },
+  {
+    items: [['Bildschirm', 'm']],
+    open: 'Der Bildschirm {gen} stand plötzlich auf dem Kopf',
+    more: [
+      ' – eine halbe Stunde hat es gedauert, bis die IT die richtige Tastenkombination fand.',
+      ' – mitten in der Videokonferenz mit dem wichtigsten Kunden.',
+      ' – und jeder Versuch, ihn zurückzudrehen, machte es nur schlimmer.',
+    ],
+    ask: ['Wer hat ihn gedreht?'],
+    tip: ['Strg, Alt und Pfeil nach oben.', LOCK],
+  },
+  {
+    items: [['Maus', 'f']],
+    open: 'Die Maus {gen} wollte nicht mehr: Jemand hatte den Sensor mit einem Klebezettel zugeklebt',
+    more: [' – die IT hat schon eine neue bestellt.', ' – eine Stunde lang wurde der Rechner neu gestartet, bis es jemand merkte.', ' – auf dem Zettel war ein Smiley.'],
+    ask: ['Wer hat den Zettel aufgeklebt?'],
+    tip: ['Erst unter die Maus schauen, dann die IT rufen.'],
+  },
+  {
+    items: [['Tastatur', 'f']],
+    open: 'Auf der Tastatur {gen} waren Tasten vertauscht',
+    more: [
+      ' – nach drei falschen Passwörtern war das Konto gesperrt.',
+      ' – der Brief an den Kunden begann mit „Sehr geehrte Damen und Herrem“.',
+      ' – es fiel erst auf, als gar nichts mehr stimmte.',
+    ],
+    ask: ['Wer hat die Tasten umgesteckt?'],
+    tip: ['Tasten lassen sich einfach abziehen – und wieder aufstecken.'],
+  },
+  {
+    items: [['Parkplatz', 'm']],
+    open: 'Auf dem Parkplatz {gen} stand heute Morgen ein fremdes Auto',
+    more: [
+      ' – der eigene Wagen musste drei Straßen weiter parken, und der erste Termin war geplatzt.',
+      ' – quer über zwei Plätze, den ganzen Vormittag.',
+      ' – trotz des Schilds mit dem Namen.',
+    ],
+    ask: ['Wer hat dort geparkt?'],
+    tip: ['Das Schild mit dem Namen hängt nicht zum Spaß da.'],
+  },
+  {
+    items: [['Fenster', 'n']],
+    open: 'Das Fenster am Platz {gen} stand die ganze Nacht offen',
+    more: [
+      ' – der Regen hat die Unterlagen durchnässt.',
+      ' – die Heizung lief dagegen an, und morgens war es trotzdem eiskalt.',
+      ' – morgens saß eine Taube auf dem Schreibtisch.',
+    ],
+    ask: ['Wer hat es offen gelassen?'],
+    tip: ['Wer zuletzt geht, schließt die Fenster.'],
+  },
+];
+const FORMS: Record<Gender, Record<string, string>> = {
+  m: { Der: 'Der', ihn: 'ihn', er: 'er', Er: 'Er' },
+  f: { Der: 'Die', ihn: 'sie', er: 'sie', Er: 'Sie' },
+  n: { Der: 'Das', ihn: 'es', er: 'es', Er: 'Es' },
+};
+
+/** Die Geschichte zur Startzahl: Titel, Text (mit {gen} für die betroffene Person, die Frage am Schluss) und Auflösung. */
+export function storyOf(seed: number, v: number = VERSION): { title: string; text: string; tip: string } {
+  if (v < 6) return STORIES[seed % STORIES.length];
+  // eigener Zufall – der Titel steht so auch ohne das Rätsel fest (Schreibtisch)
+  const rnd = mulberry((seed ^ 0x5f3759df) >>> 0);
+  // Themen mit vielen Gegenständen kommen öfter, die anderen aber nicht zu selten
+  const theme = weighted(rnd, THEMES.map((t) => [t, Math.max(2, t.items.length)] as const));
+  const [word, g] = pick(rnd, theme.items);
+  const fill = (text: string) => text.replace(/\{(Der|ihn|er|Er|Wort)\}/g, (_, key: string) => (key === 'Wort' ? word : FORMS[g][key]));
+  return {
+    title: `Der ${word}-Fall`,
+    text: fill(`${theme.open}${pick(rnd, theme.more)} ${pick(rnd, theme.ask)}`),
+    tip: fill(pick(rnd, theme.tip)),
+  };
+}
+export const storyTitle = (seed: number, v: number = VERSION): string => storyOf(seed, v).title;
 
 // ---- Grundriss -------------------------------------------------------------------------------------------------
 
@@ -984,7 +1192,7 @@ function attempt(rnd: Rnd, n: number, level: number, seed: number, v: number): G
     }
   }
 
-  const story = STORIES[seed % STORIES.length];
+  const story = storyOf(seed, v);
   const order = (o: Option) => (o.who === null ? n : o.who);
   chosen.sort((a, b) => order(a) - order(b) || a.tier - b.tier);
   const puzzle: Puzzle = {
