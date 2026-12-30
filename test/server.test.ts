@@ -28,7 +28,7 @@ interface RoomState {
 }
 
 const dice = scriptedDice();
-const server = createGameServer({ random: dice, seatOrder: (_min, max) => max - 1, build: 'test-build', maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000 });
+const server = createGameServer({ random: dice, seatOrder: (_min, max) => max - 1, build: 'test-build', maxConnectionsPerIp: 10_000, maxConnectsPerMinute: 10_000, maxRoomsPerIp: 10_000, maxCreatesPerMinute: 10_000 });
 let url = '';
 const sockets: Socket[] = [];
 
@@ -263,6 +263,27 @@ describe('Sicherheit', () => {
     await new Promise((resolve) => b.own.httpServer.close(resolve));
   });
 
+  test('IPv6: wechselnde Adressen aus demselben Netz teilen sich die Grenze', async () => {
+    const own = createGameServer({ maxConnectionsPerIp: 2 });
+    await new Promise<void>((resolve) => own.httpServer.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(own.httpServer.address() as AddressInfo).port}`;
+    const from = (ip: string) => new Promise<string>((resolve) => {
+      const socket = connect(base, {
+        auth: { clientId: `netz-${++counter}-test` }, transports: ['websocket'], forceNew: true, reconnection: false,
+        extraHeaders: { 'x-forwarded-for': ip },
+      });
+      sockets.push(socket);
+      socket.once('connect_error', (e: Error) => resolve(e.message));
+      socket.once('app:hello', () => resolve('verbunden'));
+    });
+    assert.equal(await from('2001:db8:1:2::1'), 'verbunden');
+    assert.equal(await from('2001:db8:1:2::2'), 'verbunden');
+    assert.match(await from('2001:db8:1:2:abcd::3'), /Zu viele Verbindungen/);
+    assert.equal(await from('2001:db8:1:3::1'), 'verbunden', 'anderes Netz');
+    own.io.close();
+    await new Promise((resolve) => own.httpServer.close(resolve));
+  });
+
   test('übergroße Nachrichten und Unsinn werden abgewiesen', async () => {
     const { host } = await roomWith('Anna');
     assert.equal((await host.emit('game:addSeat', { name: { toString: 1 } })).ok, false);
@@ -467,6 +488,10 @@ describe('Spielleitung', () => {
     host.close();
     await ben.waitFor((s) => s.players.some((p) => p.id === host.pub && !p.connected), 'Anna offline');
     assert.deepEqual(await ben.emit('game:order', { fixed: true }), { ok: true });
+    // … aber die Vertretung sperrt niemanden aus: weder die Spielleitung noch andere
+    for (const playerId of [host.pub, carla.pub]) {
+      assert.deepEqual(await ben.emit('room:kick', { playerId }), { ok: false, error: 'Das kann nur die Spielleitung.' });
+    }
     // Verlassen: Leitung geht an das nächste Gerät
     ben.socket.emit('room:leave');
     const s = await carla.waitFor((st) => st.players.length === 2, 'Ben weg');

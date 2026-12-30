@@ -31,6 +31,8 @@ export interface Room {
   hostId: string | null;
   /** Geräte, die die Spielleitung entfernt hat – sie können nicht wieder beitreten. */
   banned: Set<string>;
+  /** Von welcher Adresse der Raum eröffnet wurde (für die Obergrenze je Adresse; wird nie gesichert). */
+  origin?: string;
   /** Zuletzt gespeicherter Stand (als Text) – nur für Räume, deren Spiel gespeichert wird. */
   saved?: string;
 }
@@ -40,6 +42,8 @@ const CODE_LENGTH = 4;
 export const MAX_PLAYERS = 8;
 /** Obergrenze offener Räume – darüber werden zuerst verlassene Räume geräumt, sonst gibt es keinen neuen. */
 export const MAX_ROOMS = 2000;
+/** So viele offene Räume darf eine Adresse haben – sonst könnte sie allein die Räume aller anderen verdrängen. */
+export const MAX_ROOMS_PER_ORIGIN = 50;
 /** Format der Raumsicherung – ändert es sich, werden ältere Sicherungen nicht mehr geladen. */
 const DUMP_VERSION = 1;
 
@@ -67,11 +71,20 @@ export class RoomStore {
 
   constructor(private readonly random?: Random) {}
 
-  /** Platz für einen weiteren Raum? Räumt dafür notfalls den am längsten verlassenen Raum. */
-  makeSpace(): boolean {
-    if (this.rooms.size < MAX_ROOMS) return true;
+  /**
+   * Platz für einen weiteren Raum? Räumt dafür notfalls den am längsten verlassenen Raum. Hat die Adresse
+   * selbst schon zu viele offen, weicht nur einer von ihren eigenen – nie der von jemand anderem.
+   */
+  makeSpace(origin?: string, maxPerOrigin = MAX_ROOMS_PER_ORIGIN): boolean {
+    const own = origin === undefined ? [] : this.all().filter((room) => room.origin === origin);
+    if (own.length >= maxPerOrigin) return this.evictOldest(own);
+    return this.rooms.size < MAX_ROOMS || this.evictOldest(this.rooms.values());
+  }
+
+  /** Löscht den am längsten verlassenen dieser Räume; false, wenn in allen noch jemand ist. */
+  private evictOldest(candidates: Iterable<Room>): boolean {
     let oldest: Room | undefined;
-    for (const room of this.rooms.values()) {
+    for (const room of candidates) {
       if (room.emptySince !== null && (!oldest || room.emptySince < oldest.emptySince!)) oldest = room;
     }
     if (!oldest) return false;
@@ -121,11 +134,17 @@ export class RoomStore {
 
   /**
    * Darf dieses Gerät leiten (starten, auslosen, andere entfernen)? Die Spielleitung – oder alle,
-   * solange sie nicht verbunden ist, damit niemand festsitzt.
+   * solange sie nicht verbunden ist, damit niemand festsitzt. Andere Geräte aussperren darf die
+   * Vertretung nicht (siehe `isHost`): Ein kurzer Funkaussetzer der Spielleitung genügte sonst dafür.
    */
   canLead(room: Room, id: string): boolean {
     if (!room.players.has(id)) return false;
     return room.hostId === id || !room.players.get(room.hostId ?? '')?.connected;
+  }
+
+  /** Ist dieses Gerät selbst die Spielleitung – nicht nur die Vertretung? */
+  isHost(room: Room, id: string): boolean {
+    return room.players.has(id) && room.hostId === id;
   }
 
   /** Spielleitung entfernt ein Gerät aus dem Raum; es kann nicht wieder beitreten. */

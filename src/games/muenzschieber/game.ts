@@ -423,6 +423,11 @@ export class MuenzschieberGame extends TableGame<MuenzschieberView> {
     }
   }
 
+  /** Jeder Einwurf rechnet die ganze Bewegung der Münzen durch. */
+  override effort(type: unknown): number {
+    return type === 'drop' ? 1 : 0;
+  }
+
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
     if (this.phase !== 'playing') return 'Das Spiel läuft nicht.';
     if (type === 'refill') return this.refill();

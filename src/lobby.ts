@@ -4,6 +4,7 @@
 
 import { getGame, isMode } from './games/registry.js';
 import { randomInt } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import type { ActionResult } from './games/table.js';
 import type { Random } from './games/table.js';
 import type { SaveStore } from './saves.js';
@@ -37,11 +38,11 @@ export class Limiter {
     return !!hit && hit.until > now && hit.count >= this.max;
   }
 
-  note(key: string, now = Date.now()): void {
+  note(key: string, now = Date.now(), amount = 1): void {
     if (this.hits.size > 10_000) for (const [k, h] of this.hits) if (h.until <= now) this.hits.delete(k);
     const hit = this.hits.get(key);
-    if (hit && hit.until > now) hit.count++;
-    else this.hits.set(key, { count: 1, until: now + this.windowMs });
+    if (hit && hit.until > now) hit.count += amount;
+    else this.hits.set(key, { count: amount, until: now + this.windowMs });
   }
 }
 
@@ -49,6 +50,28 @@ const TOO_MANY = 'Zu viele Versuche – bitte warte einen Moment.';
 /** Nachrichten je Verbindung: so viele auf einmal, danach so viele pro Sekunde. */
 const BURST = 60;
 const PER_SECOND = 20;
+/** Rechen-Budget je Adresse und Minute (Einheiten siehe `effort` in table.ts): 240 Einwürfe oder 20 Profi-Rätsel. */
+const EFFORT_PER_MINUTE = 240;
+/** Einen gespeicherten Stand fortsetzen: Dabei kann ein ganzes Rätsel neu gebaut werden. */
+const RESUME_EFFORT = 12;
+
+/**
+ * Schlüssel für Grenzen je Adresse. Ein Anschluss bekommt bei IPv6 ein ganzes /64-Netz und könnte die
+ * Adresse beliebig wechseln – darum zählt dort das Netz. In IPv6 verpackte IPv4-Adressen zählen als IPv4.
+ */
+export function addressKey(address: string): string {
+  const ip = address.replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  if (!isIPv6(ip)) return address;
+  // Der URL-Parser bringt jede Schreibweise auf eine Form: klein, ohne führende Nullen, höchstens ein „::“
+  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right];
+  if (groups.slice(0, 5).every((g) => g === '0') && groups[5] === 'ffff') {
+    return groups.slice(6).flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 255]).join('.');
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
 
 export interface LobbyOptions {
   /** Pause zwischen zwei Schritten eines Computer-Spielers (Animation + „Nachdenken“). */
@@ -57,6 +80,10 @@ export interface LobbyOptions {
   saves?: SaveStore;
   /** Zufall fürs Auslosen der Reihenfolge beim Start (Tests legen ihn fest). */
   seatOrder?: Random;
+  /** Wie viele Räume eine Adresse gleichzeitig offen haben darf (Standard MAX_ROOMS_PER_ORIGIN). */
+  maxRoomsPerIp?: number;
+  /** Wie viele Räume eine Adresse pro Minute anlegen darf (Standard 30). */
+  maxCreatesPerMinute?: number;
 }
 
 /** Zustand eines Raums für die Clients; `viewerId` = Gerät, für das er bestimmt ist (verdeckte Spiele). */
@@ -87,7 +114,12 @@ export class Lobby {
   private readonly seatOrder: Random;
   /** Fehlgeschlagene Beitritte je Adresse (Raumcodes durchprobieren) und neue Räume je Adresse. */
   private readonly joinFails = new Limiter(20, 60_000);
-  private readonly creates = new Limiter(120, 60_000);
+  private readonly creates: Limiter;
+  private readonly maxRoomsPerIp?: number;
+  /** Verbrauchtes Rechen-Budget je Adresse. */
+  private readonly efforts = new Limiter(EFFORT_PER_MINUTE, 60_000);
+  /** Vorher rechnet kein Computer-Spieler wieder (Uhrzeit) – so bleibt immer Rechenzeit für die Menschen. */
+  private botsRestUntil = 0;
 
   constructor(
     readonly rooms: RoomStore,
@@ -96,6 +128,8 @@ export class Lobby {
   ) {
     this.botDelayMs = options.botDelayMs ?? 1100;
     this.saves = options.saves;
+    this.creates = new Limiter(options.maxCreatesPerMinute ?? 30, 60_000);
+    this.maxRoomsPerIp = options.maxRoomsPerIp;
     this.seatOrder = options.seatOrder ?? randomInt;
   }
 
@@ -148,20 +182,42 @@ export class Lobby {
     if (this.botTimers.has(room.code) || !room.game.isBotTurn()) return;
     // Niemand schaut zu → Computer pausiert, bis jemand zurückkommt.
     if (this.rooms.connectedIds(room).size === 0) return;
+    this.setBotTimer(room, this.botDelayMs + (room.game.botPauseMs() * this.botDelayMs) / 1100);
+  }
+
+  private setBotTimer(room: Room, delay: number): void {
     const timer = setTimeout(() => {
       this.botTimers.delete(room.code);
-      if (this.rooms.get(room.code) !== room || !room.game.isBotTurn()) return;
-      // Inzwischen sind alle weg → pausieren; beim Wiederbeitritt geht es weiter.
-      if (this.rooms.connectedIds(room).size === 0) return;
-      const error = room.game.botStep();
-      if (error) {
-        console.error(`Computer-Zug in Raum ${room.code} fehlgeschlagen: ${error}`);
-        return;
+      // Hier fängt sonst niemand Fehler ab: Einer in einem einzigen Raum würde den ganzen Server beenden
+      try {
+        this.runBot(room);
+      } catch (error) {
+        console.error(`Computer-Zug in Raum ${room.code} (${room.type}) abgebrochen:`, error);
       }
-      this.broadcast(room);
-    }, this.botDelayMs + (room.game.botPauseMs() * this.botDelayMs) / 1100);
+    }, delay);
     timer.unref?.();
     this.botTimers.set(room.code, timer);
+  }
+
+  private runBot(room: Room): void {
+    if (this.rooms.get(room.code) !== room || !room.game.isBotTurn()) return;
+    // Inzwischen sind alle weg → pausieren; beim Wiederbeitritt geht es weiter.
+    if (this.rooms.connectedIds(room).size === 0) return;
+    const started = performance.now();
+    if (started < this.botsRestUntil) return this.setBotTimer(room, this.botsRestUntil - started);
+    let error: ActionResult;
+    try {
+      error = room.game.botStep();
+    } finally {
+      // So lange, wie der Zug gerechnet hat, ruhen alle Computer: höchstens die halbe Rechenzeit geht an sie
+      const now = performance.now();
+      this.botsRestUntil = now + (now - started);
+    }
+    if (error) {
+      console.error(`Computer-Zug in Raum ${room.code} fehlgeschlagen: ${error}`);
+      return;
+    }
+    this.broadcast(room);
   }
 
   /** Neue Verbindung eines Geräts; liefert die Funktionen für eingehende Nachrichten. */
@@ -247,10 +303,13 @@ export class Lobby {
         // Für „zusammen an einem Gerät“ braucht das Gerät selbst keinen Namen.
         if (!name && mode !== 'local') return ack({ ok: false, error: 'Bitte gib deinen Namen ein.' });
         if (this.creates.blocked(ip)) return ack({ ok: false, error: TOO_MANY });
+        if (save && this.efforts.blocked(ip)) return ack({ ok: false, error: TOO_MANY });
         this.creates.note(ip);
-        if (!this.rooms.makeSpace()) return ack({ ok: false, error: 'Gerade sind zu viele Räume offen – bitte versuche es später noch einmal.' });
+        if (save) this.efforts.note(ip, Date.now(), RESUME_EFFORT);
+        if (!this.rooms.makeSpace(link.ip, this.maxRoomsPerIp)) return ack({ ok: false, error: 'Gerade sind zu viele Räume offen – bitte versuche es später noch einmal.' });
 
         const room = this.rooms.create(definition, mode);
+        room.origin = link.ip;
         enter(room, name ?? 'Gerät', mode !== 'local');
         if (save && room.game.restore(save.data)) room.saved = JSON.stringify(save.data);
         // Gegen den Computer: so viele Computer-Mitspieler, wie das Spiel vorsieht. „Alleine“ bleibt allein.
@@ -362,7 +421,9 @@ export class Lobby {
         return stalled || this.rooms.canLead(room, clientId) ? room.game.end(stalled) : NOT_HOST;
       }),
       // Spielleitung entfernt ein anderes Gerät samt seinen Plätzen aus dem Raum.
-      'room:kick': lead((room, { playerId }) => {
+      // Das darf nur sie selbst, nicht ihre Vertretung: Das Entfernen sperrt ein Gerät dauerhaft aus.
+      'room:kick': roomAction((room, { playerId }) => {
+        if (!this.rooms.isHost(room, clientId)) return NOT_HOST;
         // Der Client kennt andere Geräte nur unter ihrer öffentlichen Kennung
         const id = [...room.players.keys()].find((p) => publicId(p) === text(playerId));
         if (id === clientId) return 'Du kannst dich nicht selbst entfernen – nutze „Verlassen“.';
@@ -380,6 +441,11 @@ export class Lobby {
         if (game.phase !== 'playing') return 'Das Spiel läuft nicht.';
         if (!game.canControl(clientId, this.rooms.connectedIds(room), payload)) {
           return game.isBotTurn() ? 'Der Computer ist gerade dran.' : 'Gerade ist jemand anderes dran.';
+        }
+        const effort = game.effort(payload.type, payload);
+        if (effort > 0) {
+          if (this.efforts.blocked(ip)) return TOO_MANY;
+          this.efforts.note(ip, Date.now(), effort);
         }
         return game.move(payload.type, payload);
       }),
@@ -406,7 +472,12 @@ export class Lobby {
         const room = detach();
         if (!room) return;
         this.rooms.disconnect(room, clientId);
-        this.broadcast(room);
+        // Kommt nicht als Nachricht an, sondern vom Verbindungsabbruch – auch hier darf kein Fehler durch
+        try {
+          this.broadcast(room);
+        } catch (error) {
+          console.error(`Fehler beim Trennen in Raum ${room.code}:`, error);
+        }
       },
     };
   }

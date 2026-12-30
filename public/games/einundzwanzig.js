@@ -357,6 +357,8 @@
     return draft;
   }
 
+  /** Zuletzt gezeichnete Einsatzleiste. */
+  let betbarHtml = '';
   function drawControls() {
     const el = $('ez-controls');
     if (holding()) {
@@ -418,7 +420,7 @@
             <b class="ez-side-amount" id="ez-side" aria-live="polite">${euro(side)}</b>
             <button class="ez-step" type="button" data-side="1" ${side >= sideMax ? 'disabled' : ''} aria-label="Seitenwette 1 € mehr">+</button>
           </div>`;
-      el.innerHTML = `
+      const html = `
         <div class="ez-betbar" style="--c:${app.seatColor(seat.id)}" data-seat="${seat.id}">
           <div class="ez-bet-head">${app.avatar(seat, 'sm')}<span class="ez-bet-who"><span><b>${esc(seat.name)}</b> setzt</span>${purse(p.chips)}</span>
             <span class="ez-bet-amount" aria-live="polite"><span>Einsatz</span><b id="ez-draft">${euro(draft)}</b></span></div>
@@ -431,6 +433,10 @@
             <button class="btn primary" type="button" data-bet ${draft < game.minBet ? 'disabled' : ''}>Setzen</button>
           </div>
         </div>`;
+      // Setzt gerade jemand anderes, bleibt die eigene Leiste stehen: Neu gezeichnet ginge ein Tipp darauf,
+      // der genau dann zwischen Drücken und Loslassen ist, verloren
+      if (html !== betbarHtml || !el.querySelector('.ez-betbar')) el.innerHTML = html;
+      betbarHtml = html;
       return;
     }
     if (game.stage === 'insurance') {

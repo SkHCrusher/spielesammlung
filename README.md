@@ -374,11 +374,15 @@ Alles rund um Mehrspieler ist zentral; ein Spiel liefert nur Regeln, Computer-Ge
 - **Verbindungen:** je Adresse höchstens 60 gleichzeitig und 300 neue pro Minute – sonst ließe sich die
   Nachrichten-Bremse mit vielen Verbindungen umgehen. Gespeicherte Stände sind auf 20 000 begrenzt (älteste weichen).
 - **Grenzen:** Nachrichten je Verbindung (Bremse), Fehlversuche beim Beitreten je Adresse (Raumcodes raten),
-  neue Räume je Adresse und insgesamt (`MAX_ROOMS`, verlassene Räume werden zuerst geräumt).
+  neue Räume je Adresse (30 pro Minute, 50 gleichzeitig – darüber weicht ihr eigener ältester verlassener Raum) und
+  insgesamt (`MAX_ROOMS`, verlassene Räume werden zuerst geräumt). Bei IPv6 zählt das /64-Netz als eine Adresse.
+- **Rechenzeit:** Teure Züge (`effort` in `src/games/table.ts`: neue Flurfunk-Rätsel, Münzeinwürfe) gehen von einem
+  Budget je Adresse ab; Computer-Spieler bekommen zusammen höchstens die halbe Rechenzeit. Neue Spiele mit teuren
+  Zügen geben dort ihren Aufwand an.
 - **Browser:** Content-Security-Policy (nur eigene Skripte, kein Inline-Skript), nicht einbettbar, `nosniff`;
   Namen werden im Client immer maskiert ausgegeben.
 - Bewusst einfach gehalten (Plattform für Freunde): kein Login; wer den Raumcode kennt, kann einem Online-Raum
-  beitreten – die Spielleitung kann Geräte entfernen.
+  beitreten – die Spielleitung kann Geräte entfernen (nur sie selbst, nicht die Vertretung, solange sie offline ist).
 
 ### Flurfunk
 

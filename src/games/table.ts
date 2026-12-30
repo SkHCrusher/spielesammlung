@@ -236,6 +236,14 @@ export abstract class TableGame<View extends object = object> {
   /** Ein Spielzug der Person, die dran ist (Rechte prüft der Aufrufer mit canControl). */
   abstract move(type: unknown, payload: Record<string, unknown>): ActionResult;
 
+  /**
+   * Wie viel Rechenzeit kostet dieser Zug den Server (1 ≈ bis 50 ms, 0 = nicht der Rede wert)? Teure Züge
+   * gehen vom Rechen-Budget der Adresse ab – sonst könnte ein Gerät allein den Server für alle ausbremsen.
+   */
+  effort(_type: unknown, _payload: Record<string, unknown>): number {
+    return 0;
+  }
+
   /** Ein Schritt des Computer-Spielers, der gerade dran ist. */
   abstract botStep(): ActionResult;
 

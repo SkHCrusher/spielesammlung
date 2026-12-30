@@ -758,7 +758,8 @@ window.Sammlung = (() => {
       const offline = !seat.bot && online && !seat.ownerConnected;
       const own = seat.ownerId === app.clientId;
       // Fremde Handys entfernt die Spielleitung als Ganzes aus dem Raum.
-      const kick = online && host && !own && !seat.bot;
+      // (nur sie selbst, nicht die Vertretung, solange sie offline ist – wie auf dem Server)
+      const kick = online && state.hostId === app.clientId && !own && !seat.bot;
       const editable = own || host;
       return `<li class="seat" style="--c:${app.seatColor(seat.id)}">
         <span class="seat-no">${fixed ? i + 1 : '·'}</span>
@@ -767,7 +768,7 @@ window.Sammlung = (() => {
           ${device ? `<span class="seat-device ${offline ? 'offline' : ''}">${device}${offline ? ' <span class="off-tag">offline</span>' : ''}</span>` : ''}</div>
         ${fixed && host && n > 1 ? `<span class="seat-move"><button class="icon-btn subtle" data-move="${seat.id}" data-by="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach vorn">▲</button>
           <button class="icon-btn subtle" data-move="${seat.id}" data-by="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(seat.name)} nach hinten">▼</button></span>` : ''}
-        ${editable ? `<button class="icon-btn subtle" data-rename=""${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
+        ${editable ? `<button class="icon-btn subtle" data-rename="${seat.id}" title="Namen ändern" aria-label="${esc(seat.name)} umbenennen">✎</button>` : ''}
         ${kick ? `<button class="icon-btn subtle" data-kick="${seat.ownerId}" title="Aus dem Raum entfernen" aria-label="${esc(seat.name)} aus dem Raum entfernen">✕</button>`
           : editable ? `<button class="icon-btn subtle" data-remove="${seat.id}" title="Entfernen" aria-label="${esc(seat.name)} entfernen">✕</button>` : ''}
       </li>`;
