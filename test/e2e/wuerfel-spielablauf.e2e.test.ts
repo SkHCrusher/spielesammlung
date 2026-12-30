@@ -179,6 +179,17 @@ describe('Würfelglück: Spielabläufe', () => {
     assert.deepEqual([...anna.errors, ...ben.errors], []);
   });
 
+  test('Platz in der Lobby umbenennen', async () => {
+    const page = await phone();
+    await createRoom(page, 'Anna');
+    await page.click('#seat-list [data-rename]');
+    assert.equal(await page.inputValue('#rename-input'), 'Anna', 'der bisherige Name steht schon da');
+    await page.fill('#rename-input', 'Annika');
+    await page.press('#rename-input', 'Enter');
+    await page.locator('#seat-list .seat', { hasText: 'Annika' }).waitFor();
+    assert.deepEqual(page.errors, []);
+  });
+
   test('Neu laden mitten im Zug: Zustand bleibt erhalten', async () => {
     const page = await phone();
     await createRoom(page, 'Rita', 'local');
