@@ -758,7 +758,8 @@ window.Sammlung = (() => {
       const offline = !seat.bot && online && !seat.ownerConnected;
       const own = seat.ownerId === app.clientId;
       // Fremde Handys entfernt die Spielleitung als Ganzes aus dem Raum.
-      const kick = online && host && !own && !seat.bot;
+      // (nur sie selbst, nicht die Vertretung, solange sie offline ist – wie auf dem Server)
+      const kick = online && state.hostId === app.clientId && !own && !seat.bot;
       const editable = own || host;
       return `<li class="seat" style="--c:${app.seatColor(seat.id)}">
         <span class="seat-no">${fixed ? i + 1 : '·'}</span>

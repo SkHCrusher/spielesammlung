@@ -7,7 +7,7 @@ import express from 'express';
 import { Server, type Socket } from 'socket.io';
 import { catalog, getGame } from './games/registry.js';
 import type { Random } from './games/table.js';
-import { Limiter, Lobby, roomState } from './lobby.js';
+import { addressKey, Limiter, Lobby, roomState } from './lobby.js';
 import { SaveStore } from './saves.js';
 import { publicId, RoomStore, sanitizeClientId } from './rooms.js';
 
@@ -31,6 +31,10 @@ export interface GameServerOptions {
   maxConnectionsPerIp?: number;
   /** Wie viele neue Verbindungen eine Adresse pro Minute aufbauen darf (Standard 300). */
   maxConnectsPerMinute?: number;
+  /** Wie viele Räume eine Adresse gleichzeitig offen haben darf (Standard 50). */
+  maxRoomsPerIp?: number;
+  /** Wie viele Räume eine Adresse pro Minute anlegen darf (Standard 30). */
+  maxCreatesPerMinute?: number;
 }
 
 /** Baut HTTP-Server, Socket.IO und Lobby auf – ohne zu lauschen (praktisch für Tests). */
@@ -100,6 +104,8 @@ export function createGameServer(options: GameServerOptions = {}) {
     botDelayMs: options.botDelayMs,
     saves,
     seatOrder: options.seatOrder,
+    maxRoomsPerIp: options.maxRoomsPerIp,
+    maxCreatesPerMinute: options.maxCreatesPerMinute,
   });
 
   // Offene Räume sichern: So übersteht eine laufende Partie einen Neustart des Servers (z. B. ein Update).
@@ -145,7 +151,7 @@ export function createGameServer(options: GameServerOptions = {}) {
 
   // Hinter dem Proxy (Coolify) steht die echte Adresse als letzter Eintrag in X-Forwarded-For
   const addressOf = (socket: Socket): string =>
-    String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() || socket.handshake.address;
+    addressKey(String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim() || socket.handshake.address);
   // Grenzen je Adresse: Jede Verbindung hat ihre eigene Nachrichten-Bremse – ohne diese Grenzen
   // ließe sie sich mit beliebig vielen Verbindungen umgehen.
   const maxOpen = options.maxConnectionsPerIp ?? 60;

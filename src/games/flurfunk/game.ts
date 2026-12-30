@@ -12,6 +12,9 @@ export const MAX_OPEN = 12;
 /** So viele gelöste Fälle konnten ältere Spielstände noch enthalten (heute bleibt keiner liegen). */
 export const MAX_DONE = 8;
 
+/** Rechenaufwand für ein Rätsel je Stufe (siehe `effort` in table.ts): „Profi“ dauert im Schnitt 140 ms, manchmal 300. */
+const LEVEL_EFFORT = [1, 1, 4, 12] as const;
+
 interface Case {
   id: number;
   seed: number;
@@ -116,6 +119,14 @@ export class FlurfunkGame extends TableGame<FlurfunkView> {
 
   private opened(): Case | null {
     return this.cases.find((c) => c.id === this.active) ?? null;
+  }
+
+  /** Teuer ist nur, was ein Rätsel neu baut: ein neuer Fall – oder einer, der nach dem Laden noch nicht gebaut ist. */
+  override effort(type: unknown, payload: Record<string, unknown>): number {
+    if (type === 'new') return whole(payload.level, 1, LEVELS.length) ? LEVEL_EFFORT[payload.level - 1] : 0;
+    if (type !== 'open') return 0;
+    const c = this.cases.find((x) => x.id === payload.id);
+    return c && !this.built[c.id] ? LEVEL_EFFORT[c.level - 1] : 0;
   }
 
   move(type: unknown, payload: Record<string, unknown>): ActionResult {
