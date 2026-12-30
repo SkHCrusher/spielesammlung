@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { devices, type Page } from 'playwright';
 import type { EinundzwanzigGame } from '../../src/games/einundzwanzig/game.js';
-import { addSeat, createRoom, dropRoom, env, joinRoom, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
+import { addSeat, broadcast, createRoom, dropRoom, env, joinRoom, phone as newPhone, saves, serverRoom, startGame } from './setup.js';
 
 const phone = (options: Parameters<typeof newPhone>[0] = devices['iPhone 13']) => newPhone(options);
 
@@ -580,6 +580,21 @@ describe('Einundzwanzig im Browser', () => {
     assert.deepEqual(page.errors, []);
   });
 
+  test('Setzen kommt an, auch wenn der Computer genau während des Tippens setzt', async () => {
+    const page = await phone();
+    await createRoom(page, 'Tobias', 'solo', 'einundzwanzig');
+    await startGame(page);
+    const button = (await page.locator('[data-bet]').boundingBox())!;
+    await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
+    await page.mouse.down();
+    // Neuer Stand für alle, während der Finger noch auf dem Knopf liegt
+    broadcast(await serverRoom(page));
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await page.locator('.ez-betbar').waitFor({ state: 'detached' });
+    assert.deepEqual(page.errors, []);
+  });
+
   for (const name of ['iPhone SE', 'iPhone SE landscape', 'iPhone 17 Pro landscape'] as const) {
     test(`Layout ${name}: kein Überlauf, Knöpfe groß genug und sichtbar`, async () => {
       const page = await phone(devices[name]);
@@ -597,8 +612,9 @@ describe('Einundzwanzig im Browser', () => {
       assert.equal(chips.length, 5);
       for (const [w, h] of chips) assert.ok(w >= 44 && h >= 44, `Chip ${w}px`);
       await stack(page, ['8♠', '8♥', '8♦', '9♣', '6♠', '6♥', '6♦', '10♣', '10♠']);
-      for (let i = 0; i < 3; i++) {
-        await page.locator('.ez-betbar').waitFor();
+      // Auf die Leiste der jeweiligen Person warten – sonst trifft ein schneller Klick noch die vorige und verpufft
+      for (const person of ['Maximilian', 'Bea', 'Carla']) {
+        await page.locator('.ez-betbar', { hasText: person }).waitFor();
         await page.click('[data-bet]');
       }
       await page.locator('.ez-actions').waitFor();
